@@ -1,0 +1,310 @@
+import {
+  addDays,
+  differenceInCalendarDays,
+  format,
+  parseISO,
+  startOfDay,
+} from "date-fns";
+import type {
+  Bot,
+  BotRole,
+  BotStatus,
+  DensityLevel,
+  GEvent,
+  Jot,
+  Personality,
+  Repeat,
+  Stage,
+} from "./types";
+
+const STAGE_DAYS: { stage: Stage; min: number }[] = [
+  { stage: "legend", min: 730 },
+  { stage: "senior", min: 365 },
+  { stage: "adult", min: 90 },
+  { stage: "junior", min: 30 },
+  { stage: "toddler", min: 7 },
+  { stage: "baby", min: 0 },
+];
+
+const REPEAT_FACTOR: Record<Repeat, number> = {
+  none: 1,
+  monthly: 0.85,
+  weekly: 0.5,
+  daily: 0.12,
+};
+
+export const ROLE_BLURB: Record<BotRole, string> = {
+  research: "Finds and files what you asked.",
+  writing: "Keeps drafts moving.",
+  ops: "Clears the small logistics.",
+  wellness: "Reminds you to come back to yourself.",
+  creative: "Collects sparks before they fade.",
+};
+
+export const STAGE_LABEL: Record<Stage, string> = {
+  baby: "Baby",
+  toddler: "Toddler",
+  junior: "Junior",
+  adult: "Adult",
+  senior: "Senior",
+  legend: "Legend",
+};
+
+export const DENSITY_COPY: Record<DensityLevel, { title: string; hint: string }> = {
+  calm: {
+    title: "Open space",
+    hint: "The days ahead are quiet. Plenty of room around you.",
+  },
+  light: {
+    title: "A light step",
+    hint: "A few things sit nearby. Easy to move through.",
+  },
+  busy: {
+    title: "Filling up",
+    hint: "The next stretch has real weight. One checkoff loosens it.",
+  },
+  emergency: {
+    title: "A lot is waiting",
+    hint: "Crowded, not a verdict. Clearing one thing makes room.",
+  },
+};
+
+export function dayKey(date: Date): string {
+  return format(date, "yyyy-MM-dd");
+}
+
+export function ageDays(createdAt: string, now: Date): number {
+  return Math.max(0, differenceInCalendarDays(now, parseISO(createdAt)));
+}
+
+export function stageFor(createdAt: string, now: Date): Stage {
+  const days = ageDays(createdAt, now);
+  return STAGE_DAYS.find((row) => days >= row.min)?.stage ?? "baby";
+}
+
+export function stageRank(stage: Stage): number {
+  return ["baby", "toddler", "junior", "adult", "senior", "legend"].indexOf(stage);
+}
+
+export function ageLabel(createdAt: string, now: Date): string {
+  const days = ageDays(createdAt, now);
+  if (days < 14) return days === 1 ? "1 day" : `${days} days`;
+  if (days < 60) {
+    const weeks = Math.max(1, Math.round(days / 7));
+    return weeks === 1 ? "1 week" : `${weeks} weeks`;
+  }
+  if (days < 365) {
+    const months = Math.max(1, Math.floor(days / 30));
+    return months === 1 ? "1 month" : `${months} months`;
+  }
+  const years = Math.floor(days / 365);
+  const months = Math.floor((days % 365) / 30);
+  if (!months) return years === 1 ? "1 year" : `${years} years`;
+  return `${years}y ${months}m`;
+}
+
+export function personalityFor(role: BotRole): Personality {
+  if (role === "writing") return "precise";
+  if (role === "ops") return "energetic";
+  if (role === "wellness") return "calm";
+  return "curious";
+}
+
+function minutesOf(time: string): number {
+  const [h, m] = time.split(":").map((part) => Number(part));
+  return (h || 0) * 60 + (m || 0);
+}
+
+export function routineRuns(bot: Bot, until: Date): number {
+  const end = bot.discontinuedAt ? parseISO(bot.discontinuedAt) : until;
+  const start = startOfDay(parseISO(bot.createdAt));
+  const last = startOfDay(end);
+  if (last < start) return 0;
+  let count = 0;
+  const span = differenceInCalendarDays(last, start);
+  const capped = Math.min(span, 800);
+  for (let i = 0; i <= capped; i += 1) {
+    const day = addDays(start, i);
+    const dow = day.getDay();
+    for (const routine of bot.routines) {
+      if (!routine.enabled || routine.paused) continue;
+      if (routine.days.includes(dow)) count += 1;
+    }
+  }
+  return count;
+}
+
+export function bondFor(bot: Bot, now: Date): number {
+  const age = Math.min(ageDays(bot.createdAt, now), 500);
+  const runs = Math.min(routineRuns(bot, now), 260);
+  const score = age * 0.07 + runs * 0.3 + bot.interactions * 1.5;
+  return Math.round(Math.max(0, Math.min(100, score)));
+}
+
+export function statusFor(bot: Bot, now: Date): BotStatus {
+  if (bot.discontinued) return "sleeping";
+  const live = bot.routines.filter((routine) => routine.enabled && !routine.paused);
+  if (live.length === 0) return "sleeping";
+  const dow = now.getDay();
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const working = live.some((routine) => {
+    if (!routine.days.includes(dow)) return false;
+    const start = minutesOf(routine.time);
+    return minutes >= start && minutes < start + 50;
+  });
+  if (working) return "working";
+  const hour = now.getHours();
+  if (hour >= 22 || hour < 6) return "sleeping";
+  return "idle";
+}
+
+export type GearFlags = {
+  roleTool: boolean;
+  glasses: boolean;
+  cane: boolean;
+  legend: boolean;
+};
+
+export function gearFor(bot: Bot, now: Date): GearFlags {
+  const stage = stageFor(bot.createdAt, now);
+  const bond = bondFor(bot, now);
+  const rank = stageRank(stage);
+  return {
+    roleTool: rank >= 2 || bond >= 18,
+    glasses: stage === "senior" || stage === "legend",
+    cane:
+      (stage === "senior" || stage === "legend") &&
+      (bot.role === "ops" || bot.role === "wellness" || bot.role === "writing"),
+    legend: stage === "legend",
+  };
+}
+
+export function jotOccursOn(jot: Jot, date: Date): boolean {
+  const start = startOfDay(parseISO(jot.date));
+  const day = startOfDay(date);
+  if (day < start) return false;
+  if (jot.repeat === "none") return day.getTime() === start.getTime();
+  if (jot.repeat === "daily") return true;
+  if (jot.repeat === "weekly") return day.getDay() === start.getDay();
+  return day.getDate() === start.getDate();
+}
+
+export function jotDoneOn(jot: Jot, date: Date): boolean {
+  if (!jotOccursOn(jot, date)) return false;
+  if (jot.repeat === "none") return jot.done;
+  return jot.completedOn.includes(dayKey(date));
+}
+
+export function eventOnDay(event: GEvent, key: string): boolean {
+  if (event.allDay) return event.start.slice(0, 10) === key;
+  const start = parseISO(event.start);
+  return dayKey(start) === key;
+}
+
+export function eventMinutes(event: GEvent): number {
+  if (event.allDay) return 0;
+  const start = parseISO(event.start);
+  return start.getHours() * 60 + start.getMinutes();
+}
+
+export function bandWeight(offset: number): number {
+  if (offset < 0 || offset > 27) return 0;
+  if (offset <= 6) return 4;
+  if (offset <= 13) return 3;
+  if (offset <= 20) return 2;
+  return 1;
+}
+
+export function densityLevel(score: number): DensityLevel {
+  if (score >= 40) return "emergency";
+  if (score >= 20) return "busy";
+  if (score >= 8) return "light";
+  return "calm";
+}
+
+export function densityScore(anchor: Date, jots: Jot[], events: GEvent[]): number {
+  const start = startOfDay(anchor);
+  let score = 0;
+  for (let offset = 0; offset <= 27; offset += 1) {
+    const weight = bandWeight(offset);
+    const day = addDays(start, offset);
+    const key = dayKey(day);
+    for (const jot of jots) {
+      if (!jotOccursOn(jot, day) || jotDoneOn(jot, day)) continue;
+      score += weight * REPEAT_FACTOR[jot.repeat];
+    }
+    for (const event of events) {
+      if (eventOnDay(event, key)) score += weight;
+    }
+  }
+  return Math.round(score * 10) / 10;
+}
+
+export function openCount(anchor: Date, days: number, jots: Jot[], events: GEvent[]): number {
+  const start = startOfDay(anchor);
+  let count = 0;
+  for (let offset = 0; offset < days; offset += 1) {
+    const day = addDays(start, offset);
+    const key = dayKey(day);
+    for (const jot of jots) {
+      if (jotOccursOn(jot, day) && !jotDoneOn(jot, day)) count += 1;
+    }
+    for (const event of events) {
+      if (eventOnDay(event, key)) count += 1;
+    }
+  }
+  return count;
+}
+
+export function sampleEvents(now: Date): GEvent[] {
+  const at = (
+    offset: number,
+    hour: number,
+    minute: number,
+    title: string,
+    minutes = 60,
+  ): GEvent => {
+    const start = new Date(now);
+    start.setDate(start.getDate() + offset);
+    start.setHours(hour, minute, 0, 0);
+    const end = new Date(start.getTime() + minutes * 60_000);
+    return {
+      id: `sample-${offset}-${hour}-${title}`,
+      title,
+      start: start.toISOString(),
+      end: end.toISOString(),
+      allDay: false,
+      sample: true,
+    };
+  };
+  return [
+    at(0, 10, 0, "Design review"),
+    at(2, 9, 0, "Dentist"),
+    at(9, 14, 0, "Apartment walkthrough", 90),
+  ];
+}
+
+export function formatClock(time: string): string {
+  const [hRaw, mRaw] = time.split(":");
+  const h = Number(hRaw);
+  const m = Number(mRaw);
+  const suffix = h >= 12 ? "pm" : "am";
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  return m ? `${hour}:${String(m).padStart(2, "0")}${suffix}` : `${hour}${suffix}`;
+}
+
+export function formatEventTime(event: GEvent): string {
+  if (event.allDay) return "All day";
+  const start = parseISO(event.start);
+  return format(start, "h:mm a").toLowerCase();
+}
+
+export function dayLetters(weekStartsOn: 0 | 1): string[] {
+  const letters = ["S", "M", "T", "W", "T", "F", "S"];
+  return weekStartsOn === 1 ? [...letters.slice(1), letters[0]!] : letters;
+}
+
+export function weekdayNames(weekStartsOn: 0 | 1): string[] {
+  const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  return weekStartsOn === 1 ? [...names.slice(1), names[0]!] : names;
+}

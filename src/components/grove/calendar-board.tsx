@@ -1,0 +1,495 @@
+import {
+  addDays,
+  addMonths,
+  addWeeks,
+  endOfMonth,
+  endOfWeek,
+  format,
+  isSameMonth,
+  parseISO,
+  startOfMonth,
+  startOfWeek,
+  subMonths,
+  subWeeks,
+} from "date-fns";
+import { useEffect, useState } from "react";
+import { cn } from "@/lib/cn";
+import {
+  dayKey,
+  dayLetters,
+  densityLevel,
+  densityScore,
+  eventMinutes,
+  eventOnDay,
+  formatEventTime,
+  jotDoneOn,
+  jotOccursOn,
+  openCount,
+  statusFor,
+  weekdayNames,
+} from "@/lib/grove/model";
+import { useGrove } from "@/lib/grove/store";
+import type { Bot, GEvent, Jot } from "@/lib/grove/types";
+import { ActivityFeed } from "./activity-feed";
+import { ConnectDialog } from "./connect-dialog";
+import { DensityScene } from "./density";
+import { Robot } from "./robot";
+import { continueCalendarLogin, eventsFor } from "./shell";
+import { Button, fieldClass } from "./ui";
+
+export function CalendarBoard({ now }: { now: Date }) {
+  const view = useGrove((state) => state.view);
+  const weekStartsOn = useGrove((state) => state.weekStartsOn);
+  const sources = useGrove((state) => state.sources);
+  const toggleSource = useGrove((state) => state.toggleSource);
+  const cursor = useGrove((state) => state.cursor);
+  const selected = useGrove((state) => state.selected);
+  const setCursor = useGrove((state) => state.setCursor);
+  const setSelected = useGrove((state) => state.setSelected);
+  const jots = useGrove((state) => state.jots);
+  const bots = useGrove((state) => state.bots);
+  const remote = useGrove((state) => state.remote);
+  const remoteEvents = useGrove((state) => state.remoteEvents);
+  const remoteMessage = useGrove((state) => state.remoteMessage);
+  const showSample = useGrove((state) => state.showSample);
+  const today = dayKey(now);
+
+  useEffect(() => {
+    if (!useGrove.getState().selected) {
+      setSelected(today);
+      setCursor(today);
+    }
+  }, [today, setSelected, setCursor]);
+
+  const focus = cursor ? parseISO(cursor) : now;
+  const selectedDate = selected ? parseISO(selected) : now;
+  const events = eventsFor(now, remote, remoteEvents, showSample);
+  const activeBots = bots.filter((bot) => !bot.discontinued);
+  const level = densityLevel(densityScore(selectedDate < startOfDaySafe(now) ? startOfDaySafe(now) : selectedDate, jots, events));
+  const anchor = selectedDate < startOfDaySafe(now) ? startOfDaySafe(now) : selectedDate;
+  const count = openCount(anchor, 7, jots, events);
+
+  const shift = (dir: -1 | 1) => {
+    const next = view === "week"
+      ? (dir < 0 ? subWeeks(focus, 1) : addWeeks(focus, 1))
+      : (dir < 0 ? subMonths(focus, 1) : addMonths(focus, 1));
+    setCursor(dayKey(next));
+  };
+
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="min-w-0 space-y-4">
+        <Roster now={now} bots={activeBots} />
+        <JotComposer selected={selected || today} />
+        <div className="flex flex-wrap items-center gap-2">
+          <SourceToggle on={sources.bots} onClick={() => toggleSource("bots")} label="Bots" />
+          <SourceToggle on={sources.events} onClick={() => toggleSource("events")} label="Calendar" />
+          <SourceToggle on={sources.jots} onClick={() => toggleSource("jots")} label="Jots" />
+          <span className="text-xs text-mute">
+            {remote === "google" ? "Google Calendar" : showSample ? "Sample calendar" : "Calendar hidden"}
+          </span>
+        </div>
+        {remote !== "google" && remote !== "idle" ? (
+          <p className="text-sm text-mute">
+            {remoteMessage || "Google Calendar isn't available yet."}{" "}
+            {remote === "login" ? (
+              <button type="button" className="text-teal-deep underline" onClick={continueCalendarLogin}>
+                Continue with Grok
+              </button>
+            ) : null}
+          </p>
+        ) : null}
+        <section className="rounded-3xl bg-paper p-3 shadow-card sm:p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-2xl sm:text-3xl">
+              {view === "week" ? `Week of ${format(startOfWeek(focus, { weekStartsOn }), "MMM d")}` : format(focus, "MMMM yyyy")}
+            </h2>
+            <div className="flex gap-1">
+              <Button variant="quiet" className="size-11 px-0" onClick={() => shift(-1)} aria-label="Previous">
+                ‹
+              </Button>
+              <Button variant="quiet" className="h-11" onClick={() => { setCursor(today); setSelected(today); }}>
+                Today
+              </Button>
+              <Button variant="quiet" className="size-11 px-0" onClick={() => shift(1)} aria-label="Next">
+                ›
+              </Button>
+            </div>
+          </div>
+          {view === "week" ? (
+            <WeekGrid
+              now={now}
+              focus={focus}
+              weekStartsOn={weekStartsOn}
+              selected={selected || today}
+              bots={sources.bots ? activeBots : []}
+              events={sources.events ? events : []}
+              jots={sources.jots ? jots : []}
+            />
+          ) : (
+            <MonthGrid
+              now={now}
+              focus={focus}
+              weekStartsOn={weekStartsOn}
+              selected={selected || today}
+              bots={sources.bots ? activeBots : []}
+              events={sources.events ? events : []}
+              jots={sources.jots ? jots : []}
+            />
+          )}
+        </section>
+        <div className="grid items-end gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
+          <DensityScene level={level} count={count} />
+          <DayDetail
+            now={now}
+            date={selectedDate}
+            bots={sources.bots ? activeBots : []}
+            events={sources.events ? events : []}
+            jots={sources.jots ? jots : []}
+          />
+        </div>
+      </div>
+      <ActivityFeed />
+    </div>
+  );
+}
+
+function startOfDaySafe(date: Date): Date {
+  const copy = new Date(date);
+  copy.setHours(0, 0, 0, 0);
+  return copy;
+}
+
+function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
+  const setOpenBot = useGrove((state) => state.setOpenBot);
+  const [connect, setConnect] = useState(false);
+  return (
+    <>
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {bots.map((bot) => (
+          <button
+            key={bot.id}
+            type="button"
+            onClick={() => setOpenBot(bot.id)}
+            className="flex w-24 shrink-0 flex-col items-center rounded-2xl bg-paper px-2 py-2 shadow-card"
+          >
+            <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-12" />
+            <span className="mt-1 max-w-full truncate text-sm">{bot.name}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setConnect(true)}
+          className="flex h-auto w-24 shrink-0 flex-col items-center justify-center rounded-2xl border border-dashed border-line text-sm text-mute"
+        >
+          Connect
+        </button>
+      </div>
+      {connect ? <ConnectDialog onClose={() => setConnect(false)} /> : null}
+    </>
+  );
+}
+
+function JotComposer({ selected }: { selected: string }) {
+  const addJot = useGrove((state) => state.addJot);
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState(selected);
+  const [repeat, setRepeat] = useState<"none" | "daily" | "weekly" | "monthly">("none");
+
+  useEffect(() => {
+    setDate(selected);
+  }, [selected]);
+
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-3xl bg-paper p-3 shadow-card sm:flex-row sm:items-center"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!title.trim()) return;
+        addJot(title, date, repeat);
+        setTitle("");
+      }}
+    >
+      <input
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        placeholder="Jot a task"
+        aria-label="Jot a task"
+        className={cn(fieldClass, "sm:flex-1")}
+      />
+      <input type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="Jot date" className={cn(fieldClass, "sm:w-40")} />
+      <select
+        value={repeat}
+        onChange={(event) => setRepeat(event.target.value as typeof repeat)}
+        aria-label="Repeat"
+        className={cn(fieldClass, "sm:w-32")}
+      >
+        <option value="none">Once</option>
+        <option value="daily">Daily</option>
+        <option value="weekly">Weekly</option>
+        <option value="monthly">Monthly</option>
+      </select>
+      <Button type="submit" disabled={!title.trim()}>
+        Add
+      </Button>
+    </form>
+  );
+}
+
+function SourceToggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn("h-9 rounded-full px-3 text-sm", on ? "bg-teal text-paper" : "bg-paper text-mute shadow-card")}
+    >
+      {label}
+    </button>
+  );
+}
+
+function markersFor(date: Date, bots: Bot[], events: GEvent[], jots: Jot[]) {
+  const key = dayKey(date);
+  const dow = date.getDay();
+  const botHits = bots.filter((bot) =>
+    bot.routines.some((routine) => routine.enabled && !routine.paused && routine.days.includes(dow)),
+  );
+  const dayEvents = events.filter((event) => eventOnDay(event, key)).sort((a, b) => eventMinutes(a) - eventMinutes(b));
+  const dayJots = jots.filter((jot) => jotOccursOn(jot, date));
+  return { key, botHits, dayEvents, dayJots };
+}
+
+function MonthGrid(props: GridProps) {
+  const start = startOfWeek(startOfMonth(props.focus), { weekStartsOn: props.weekStartsOn });
+  const end = endOfWeek(endOfMonth(props.focus), { weekStartsOn: props.weekStartsOn });
+  const days: Date[] = [];
+  for (let cursor = start; cursor <= end; cursor = addDays(cursor, 1)) days.push(cursor);
+  const letters = dayLetters(props.weekStartsOn);
+  return (
+    <div>
+      <div className="grid grid-cols-7 gap-1 text-center text-xs text-mute">
+        {letters.map((letter, index) => (
+          <div key={`${letter}-${index}`} className="py-1">{letter}</div>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {days.map((date) => (
+          <DayCell key={dayKey(date)} date={date} muted={!isSameMonth(date, props.focus)} {...props} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function WeekGrid(props: GridProps) {
+  const start = startOfWeek(props.focus, { weekStartsOn: props.weekStartsOn });
+  const days = Array.from({ length: 7 }, (_, index) => addDays(start, index));
+  const names = weekdayNames(props.weekStartsOn);
+  return (
+    <div className="grid grid-cols-7 gap-1 sm:gap-2">
+        {days.map((date, index) => {
+          const packed = markersFor(date, props.bots, props.events, props.jots);
+          const selected = packed.key === props.selected;
+          const today = packed.key === dayKey(props.now);
+          return (
+            <div key={packed.key} className={cn("min-h-64 rounded-2xl p-2", today && "bg-mist", selected && "ring-2 ring-teal")}>
+              <button type="button" onClick={() => useGrove.getState().setSelected(packed.key)} className="text-left">
+                <span className="block text-xs text-mute">{names[index]}</span>
+                <span className={cn("inline-flex size-9 items-center justify-center rounded-full font-display text-2xl tabular-nums", today && "bg-teal text-paper")}>{format(date, "d")}</span>
+              </button>
+              <div className="mt-2 space-y-1">
+                {packed.botHits.map((bot) => (
+                  <BotChip key={bot.id} bot={bot} now={props.now} />
+                ))}
+                {packed.dayEvents.map((event) => (
+                  <p key={event.id} className="truncate text-xs text-teal-deep">
+                    <span className="mr-1 inline-block size-1.5 rounded-full bg-teal align-middle" />
+                    {formatEventTime(event)} {event.title}
+                  </p>
+                ))}
+                {packed.dayJots.map((jot) => (
+                  <JotRow key={jot.id} jot={jot} date={packed.key} />
+                ))}
+              </div>
+            </div>
+          );
+        })}
+    </div>
+  );
+}
+
+type GridProps = {
+  now: Date;
+  focus: Date;
+  weekStartsOn: 0 | 1;
+  selected: string;
+  bots: Bot[];
+  events: GEvent[];
+  jots: Jot[];
+};
+
+function DayCell({
+  date,
+  muted,
+  ...props
+}: GridProps & { date: Date; muted?: boolean }) {
+  const packed = markersFor(date, props.bots, props.events, props.jots);
+  const selected = packed.key === props.selected;
+  const today = packed.key === dayKey(props.now);
+  const setSelected = useGrove((state) => state.setSelected);
+  const hidden = Math.max(0, packed.botHits.length - 3);
+  return (
+    <div className={cn("min-h-16 rounded-xl p-1 sm:min-h-24", muted && "opacity-45", today && "bg-mist", selected && "ring-2 ring-teal")}>
+      <button
+        type="button"
+        onClick={() => setSelected(packed.key)}
+        className={cn(
+          "flex size-7 items-center justify-center rounded-full text-sm tabular-nums",
+          today && "bg-teal text-paper",
+        )}
+        aria-current={today ? "date" : undefined}
+        aria-pressed={selected}
+      >
+        {format(date, "d")}
+      </button>
+      <div className="mt-1 flex flex-wrap items-center gap-0.5">
+        {packed.botHits.slice(0, 3).map((bot) => (
+          <button key={bot.id} type="button" className="size-5" onClick={() => useGrove.getState().setOpenBot(bot.id)} aria-label={bot.name}>
+            <Robot bot={bot} now={props.now} status={statusFor(bot, props.now)} className="size-5" />
+          </button>
+        ))}
+        {hidden > 0 ? <span className="text-xs text-mute">+{hidden}</span> : null}
+        {packed.dayEvents.length > 0 ? (
+          <span className="size-2 rounded-full bg-teal" title={packed.dayEvents.map((event) => event.title).join(", ")} />
+        ) : null}
+        {packed.dayJots.slice(0, 2).map((jot) => {
+          const done = jotDoneOn(jot, date);
+          return (
+            <button
+              key={jot.id}
+              type="button"
+              aria-label={`${done ? "Restore" : "Check off"} ${jot.title}`}
+              aria-pressed={done}
+              onClick={() => useGrove.getState().toggleJot(jot.id, packed.key)}
+              className={cn("size-3.5 rounded-sm border-2 border-clay", done ? "bg-clay" : "bg-paper")}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function BotChip({ bot, now }: { bot: Bot; now: Date }) {
+  return (
+    <button
+      type="button"
+      onClick={() => useGrove.getState().setOpenBot(bot.id)}
+      className="flex w-full min-w-0 items-center gap-1 rounded-lg bg-cream px-1 py-1 text-left text-xs"
+    >
+      <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-6 shrink-0" />
+      <span className="min-w-0 truncate">{bot.name}</span>
+    </button>
+  );
+}
+
+function JotRow({ jot, date }: { jot: Jot; date: string }) {
+  const done = jot.repeat === "none" ? jot.done : jot.completedOn.includes(date);
+  return (
+    <button
+      type="button"
+      onClick={() => useGrove.getState().toggleJot(jot.id, date)}
+      className="flex w-full items-start gap-2 text-left text-xs"
+      aria-pressed={done}
+    >
+      <span className={cn("mt-0.5 size-3.5 shrink-0 rounded-sm border border-clay", done && "bg-clay")} />
+      <span className={cn(done && "text-mute line-through")}>{jot.title}</span>
+    </button>
+  );
+}
+
+function DayDetail({
+  now,
+  date,
+  bots,
+  events,
+  jots,
+}: {
+  now: Date;
+  date: Date;
+  bots: Bot[];
+  events: GEvent[];
+  jots: Jot[];
+}) {
+  const packed = markersFor(date, bots, events, jots);
+  const removeJot = useGrove((state) => state.removeJot);
+  return (
+    <section className="rounded-3xl bg-paper p-4 shadow-card">
+      <h2 className="font-display text-2xl">{format(date, "EEEE, MMM d")}</h2>
+      <div className="mt-3 space-y-4">
+        <DetailBlock title="Routines" empty="No bot routines.">
+          {packed.botHits.flatMap((bot) =>
+            bot.routines
+              .filter((routine) => routine.enabled && !routine.paused && routine.days.includes(date.getDay()))
+              .map((routine) => (
+                <button
+                  key={routine.id}
+                  type="button"
+                  onClick={() => useGrove.getState().setOpenBot(bot.id)}
+                  className="flex h-11 w-full items-center gap-2 text-left text-sm"
+                >
+                  <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-8" />
+                  <span className="truncate">{bot.name} · {routine.title}</span>
+                </button>
+              )),
+          )}
+        </DetailBlock>
+        <DetailBlock title="Calendar" empty="No events.">
+          {packed.dayEvents.map((event) => (
+            <p key={event.id} className="flex h-11 items-center gap-2 text-sm">
+              <span className="size-2 rounded-full bg-teal" />
+              <span className="truncate">{formatEventTime(event)} · {event.title}</span>
+            </p>
+          ))}
+        </DetailBlock>
+        <DetailBlock title="Jots" empty="Nothing jotted.">
+          {packed.dayJots.map((jot) => {
+            const done = jotDoneOn(jot, date);
+            return (
+              <div key={jot.id} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="flex h-11 flex-1 items-center gap-2 text-left text-sm"
+                  aria-pressed={done}
+                  onClick={() => useGrove.getState().toggleJot(jot.id, packed.key)}
+                >
+                  <span className={cn("size-4 rounded-sm border border-clay", done && "bg-clay")} />
+                  <span className={cn("truncate", done && "text-mute line-through")}>{jot.title}</span>
+                </button>
+                {jot.repeat === "none" ? (
+                  <button type="button" className="h-11 px-2 text-xs text-mute" onClick={() => removeJot(jot.id)}>
+                    Remove
+                  </button>
+                ) : (
+                  <span className="text-xs text-mute">{jot.repeat}</span>
+                )}
+              </div>
+            );
+          })}
+        </DetailBlock>
+      </div>
+    </section>
+  );
+}
+
+function DetailBlock({ title, empty, children }: { title: string; empty: string; children: React.ReactNode }) {
+  const list = Array.isArray(children) ? children.flat() : [children];
+  const filled = list.some(Boolean);
+  return (
+    <div>
+      <h3 className="text-xs font-medium tracking-wide text-mute uppercase">{title}</h3>
+      <div className="mt-1">{filled ? children : <p className="text-sm text-mute">{empty}</p>}</div>
+    </div>
+  );
+}

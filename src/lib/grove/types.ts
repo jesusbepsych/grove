@@ -1,0 +1,73 @@
+export type Repeat = "none" | "daily" | "weekly" | "monthly";
+
+export type Jot = {
+  id: string;
+  title: string;
+  date: string;
+  repeat: Repeat;
+  done: boolean;
+  completedOn: string[];
+};
+
+export type BotRole = "research" | "writing" | "ops" | "wellness" | "creative";
+
+export type Personality = "precise" | "energetic" | "calm" | "curious";
+
+export type Stage = "baby" | "toddler" | "junior" | "adult" | "senior" | "legend";
+
+export type BotStatus = "idle" | "working" | "sleeping";
+
+export type Routine = {
+  id: string;
+  title: string;
+  days: number[];
+  time: string;
+  enabled: boolean;
+  paused: boolean;
+  promptPreview: string;
+};
+
+export type Report = {
+  id: string;
+  at: string;
+  summary: string;
+  detail: string;
+};
+
+export type Bot = {
+  id: string;
+  name: string;
+  grokId: string;
+  role: BotRole;
+  personality: Personality;
+  createdAt: string;
+  interactions: number;
+  routines: Routine[];
+  reports: Report[];
+  discontinued: boolean;
+  discontinuedAt?: string;
+};
+
+export type GEvent = {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  location?: string;
+  sample?: boolean;
+};
+
+export type ViewMode = "week" | "month";
+
+export type WeekStart = 0 | 1;
+
+export type SourceFlags = {
+  bots: boolean;
+  events: boolean;
+  jots: boolean;
+};
+
+export type RemoteKind = "idle" | "google" | "pending" | "error" | "login";
+
+export type DensityLevel = "calm" | "light" | "busy" | "emergency";

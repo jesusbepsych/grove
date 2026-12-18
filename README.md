@@ -1,0 +1,12 @@
+# Grove
+
+A calm calendar for companion Grok bots, Google Calendar days, and personal jots, with a density figure that reacts to what is coming up.
+
+## Run
+
+```bash
+npm install
+npm run dev
+```
+
+The app serves the calendar, bot roster, memoire, and settings. Jots and bots stay in the browser. Google Calendar uses the connected calendar when it is available, and sample days otherwise.

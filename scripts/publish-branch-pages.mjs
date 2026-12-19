@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const site = resolve(root, ".output/public");
-const names = ["index.html", "404.html", ".nojekyll", "favicon.svg", "og.jpg", "assets", "figures", "__grok", "bots", "memoire", "settings"];
+const names = ["index.html", "404.html", ".nojekyll", "favicon.svg", "og.jpg", "assets", "__grok", "bots", "memoire", "settings"];
 
 const present = new Set(await readdir(site));
 if (!present.has("index.html")) throw new Error("missing .output/public/index.html — run the pages build first");

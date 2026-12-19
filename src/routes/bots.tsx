@@ -83,7 +83,7 @@ function RosterCard({ bot, now }: { bot: Bot; now: Date }) {
         <button
           type="button"
           onClick={present}
-          className="rounded-3xl bg-cream px-3 py-2 transition-colors duration-300 hover:bg-mist"
+          className="rounded-3xl px-3 py-2 transition-colors duration-300 hover:bg-mist/70"
           aria-label={`${bot.name}, ${POSE_LABEL[pose]}`}
         >
           <Robot bot={bot} now={now} status={pose} className="h-36 w-28 sm:h-44 sm:w-32" />

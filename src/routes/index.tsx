@@ -8,7 +8,7 @@ export const Route = createFileRoute("/")({ component: Home });
 function Home() {
   const now = useNow();
   return (
-    <Shell showViewToggle>
+    <Shell>
       {now ? <CalendarBoard now={now} /> : <BoardSkeleton />}
     </Shell>
   );

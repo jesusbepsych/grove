@@ -172,7 +172,7 @@ export function RoutineEditor({
           className="h-11 rounded-xl border border-line bg-paper px-2 text-sm"
           aria-label={`${routine.title} time`}
         />
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {DAY.map((letter, index) => {
             const on = draft.days.includes(index);
             return (

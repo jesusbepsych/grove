@@ -164,10 +164,11 @@ export function nextRoutineMinutes(bot: Bot, now: Date): number | null {
 
 export function figurePose(bot: Bot, now: Date): FigurePose {
   if (bot.discontinued) return "sleeping";
-  if (statusFor(bot, now) === "working") return "working";
+  const status = statusFor(bot, now);
+  if (status === "working") return "working";
+  if (status === "sleeping") return "sleeping";
   const next = nextRoutineMinutes(bot, now);
-  if (next === null) return "sleeping";
-  if (next <= 24 * 60) return "preparing";
+  if (next !== null && next <= 24 * 60) return "preparing";
   return "sleeping";
 }
 

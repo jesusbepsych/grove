@@ -2,7 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { addDays, endOfMonth, format, max, min, parseISO, startOfDay, startOfMonth } from "date-fns";
 import { BookOpen, Bot, CalendarDays, Search, Settings } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { redirectToLoginIfRequired } from "@/lib/app-data/login";
 import { useRefetchWhenConnectorReady } from "@/lib/app-data/use-connector-readiness";
 import { cn } from "@/lib/cn";
@@ -14,6 +14,7 @@ import { useNow } from "./clock";
 import { DensityChip, DensityScene } from "./density";
 import { BotPanel } from "./bot-panel";
 import { SearchDialog } from "./search-dialog";
+import { useEscape } from "./ui";
 
 const NAV = [
   { to: "/", label: "Calendar", icon: CalendarDays },
@@ -22,17 +23,9 @@ const NAV = [
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
-export function Shell({
-  children,
-  showViewToggle = false,
-}: {
-  children: ReactNode;
-  showViewToggle?: boolean;
-}) {
+export function Shell({ children }: { children: ReactNode }) {
   const now = useNow();
   const path = useRouterState({ select: (state) => state.location.pathname });
-  const view = useGrove((state) => state.view);
-  const setView = useGrove((state) => state.setView);
   const onCalendar = path === "/";
   const density = useDensityReading();
 
@@ -77,24 +70,6 @@ export function Shell({
             </p>
           </div>
           <SearchButton />
-          {showViewToggle ? (
-            <div className="flex rounded-full bg-paper p-1 shadow-card">
-              {(["week", "month"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setView(mode)}
-                  className={cn(
-                    "h-9 rounded-full px-3 text-sm capitalize",
-                    view === mode ? "bg-teal text-paper" : "text-mute",
-                  )}
-                  aria-pressed={view === mode}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-          ) : null}
         </header>
         <CalendarSync />
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 py-4 md:px-6">{children}</main>
@@ -142,10 +117,20 @@ function SearchButton() {
 
 function MobileDensity({ level, count }: { level: ReturnType<typeof densityLevel>; count: number }) {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEscape(open, () => setOpen(false));
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointer);
+    return () => window.removeEventListener("pointerdown", onPointer);
+  }, [open]);
   return (
-    <div className="relative shrink-0 px-3 pt-1 pb-2 md:hidden">
+    <div ref={rootRef} className="relative z-10 shrink-0 px-3 pt-1 pb-2 md:hidden">
       {open ? (
-        <div className="absolute bottom-full left-3 z-20 mb-2 w-56 max-w-[calc(100vw-1.5rem)]">
+        <div className="absolute bottom-full left-3 z-40 mb-2 max-h-[calc(100dvh-9rem)] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
           <DensityScene level={level} count={count} compact className="w-full" />
         </div>
       ) : null}
@@ -194,9 +179,10 @@ function CalendarSync() {
       }
     : null;
 
+  const staticSite = import.meta.env.BASE_URL !== "/";
   const query = useQuery({
     queryKey: ["gcal", range?.timeMin, range?.timeMax],
-    enabled: Boolean(range),
+    enabled: Boolean(range) && !staticSite,
     queryFn: () => searchCalendar({ data: range! }),
     staleTime: 60_000,
   });

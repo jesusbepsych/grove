@@ -35,6 +35,7 @@ import { Button, fieldClass } from "./ui";
 
 export function CalendarBoard({ now }: { now: Date }) {
   const view = useGrove((state) => state.view);
+  const setView = useGrove((state) => state.setView);
   const weekStartsOn = useGrove((state) => state.weekStartsOn);
   const sources = useGrove((state) => state.sources);
   const toggleSource = useGrove((state) => state.toggleSource);
@@ -63,6 +64,11 @@ export function CalendarBoard({ now }: { now: Date }) {
   const events = eventsFor(now, remote, remoteEvents, showSample);
   const activeBots = bots.filter((bot) => !bot.discontinued);
 
+  useEffect(() => {
+    if (!filtersOpen) return;
+    document.getElementById("calendar-filters")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [filtersOpen]);
+
   const shift = (dir: -1 | 1) => {
     const next = view === "week"
       ? (dir < 0 ? subWeeks(focus, 1) : addWeeks(focus, 1))
@@ -71,7 +77,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   };
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="min-w-0 space-y-4">
         <Roster now={now} bots={activeBots} />
         <JotComposer selected={selected || today} />
@@ -100,12 +106,28 @@ export function CalendarBoard({ now }: { now: Date }) {
               </Button>
             </div>
           </div>
-          <div className="fold" data-open={filtersOpen ? "true" : "false"}>
+          <div id="calendar-filters" className="fold relative z-20 scroll-mb-32" data-open={filtersOpen ? "true" : "false"}>
             <div className="fold-inner">
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <SourceToggle on={sources.bots} onClick={() => toggleSource("bots")} label="Bots" />
                 <SourceToggle on={sources.events} onClick={() => toggleSource("events")} label="Calendar" />
                 <SourceToggle on={sources.jots} onClick={() => toggleSource("jots")} label="Jots" />
+                <div className="flex rounded-full bg-cream p-1" role="group" aria-label="Calendar view">
+                  {(["week", "month"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setView(mode)}
+                      className={cn(
+                        "h-9 rounded-full px-3 text-sm capitalize",
+                        view === mode ? "bg-teal text-paper" : "text-mute",
+                      )}
+                      aria-pressed={view === mode}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
                 <span className="text-xs text-mute">
                   {remote === "google" ? "Google Calendar" : showSample ? "Sample calendar" : "Calendar hidden"}
                 </span>

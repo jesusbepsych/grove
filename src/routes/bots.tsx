@@ -25,7 +25,6 @@ function BotsPage() {
   const roster = useGrove((state) => state.bots);
   const bots = useMemo(() => roster.filter((bot) => !bot.discontinued), [roster]);
   const [connect, setConnect] = useState(false);
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   return (
     <Shell>
@@ -39,15 +38,9 @@ function BotsPage() {
         <Button onClick={() => setConnect(true)}>Connect bot</Button>
       </div>
       {now ? (
-        <ul className="mt-6 grid grid-cols-2 items-start gap-3">
+        <ul className="mt-6 grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
           {bots.map((bot) => (
-            <RosterCard
-              key={bot.id}
-              bot={bot}
-              now={now}
-              open={!collapsed[bot.id]}
-              onToggle={() => setCollapsed((current) => ({ ...current, [bot.id]: !current[bot.id] }))}
-            />
+            <RosterCard key={bot.id} bot={bot} now={now} />
           ))}
         </ul>
       ) : (
@@ -58,74 +51,67 @@ function BotsPage() {
   );
 }
 
-function RosterCard({
-  bot,
-  now,
-  open,
-  onToggle,
-}: {
-  bot: Bot;
-  now: Date;
-  open: boolean;
-  onToggle: () => void;
-}) {
+const POSE_LABEL: Record<FigurePose, string> = {
+  idle: "standing",
+  working: "working",
+  sleeping: "resting",
+  preparing: "stretching",
+};
+
+function RosterCard({ bot, now }: { bot: Bot; now: Date }) {
   const stage = stageFor(bot.createdAt, now);
   const bond = bondFor(bot, now);
   const base = figurePose(bot, now);
   const { pose, present } = usePresentedPose(base);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   return (
     <li className="roster-card overflow-hidden rounded-3xl bg-paper shadow-card">
-      <div className="flex flex-col items-center px-3 pt-4">
+      <div className="flex flex-col items-center px-3 pt-4 pb-4">
         <button
           type="button"
           onClick={present}
-          className="rounded-3xl bg-cream px-3 py-2 transition-colors hover:bg-mist"
-          aria-label={`${bot.name}, standing still`}
+          className="rounded-3xl bg-cream px-3 py-2 transition-colors duration-300 hover:bg-mist"
+          aria-label={`${bot.name}, ${POSE_LABEL[pose]}`}
         >
           <Robot bot={bot} now={now} status={pose} className="h-36 w-28 sm:h-44 sm:w-32" />
         </button>
-        <div className="mt-3 flex w-full items-center justify-between gap-2 pb-3">
-          <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="truncate font-display text-2xl leading-none">{bot.name}</span>
-              {bot.placeholder ? (
-                <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Placeholder</span>
-              ) : null}
-            </p>
-            <p className="mt-1 truncate text-xs text-mute">{ROLE_BLURB[bot.role]}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-expanded={open}
-            className="h-9 shrink-0 rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
-          >
-            {open ? "Collapse" : "Details"}
-          </button>
+        <div className="mt-3 w-full">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="font-display text-2xl leading-none">{bot.name}</span>
+            {bot.placeholder ? (
+              <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Placeholder</span>
+            ) : null}
+          </p>
+          <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
         </div>
+        <dl className="mt-3 grid w-full grid-cols-3 gap-2 text-center">
+          <Mini label="Stage" value={STAGE_LABEL[stage]} />
+          <Mini label="Age" value={ageLabel(bot.createdAt, now)} />
+          <Mini label="Bond" value={`${bond}`} />
+        </dl>
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-mist">
+          <div className="h-full rounded-full bg-teal transition-[width] duration-500" style={{ width: `${bond}%` }} />
+        </div>
+        <p className="mt-2 w-full text-xs text-teal-deep">Status: {POSE_LABEL[base]}</p>
+        <button
+          type="button"
+          onClick={() => setScheduleOpen((open) => !open)}
+          aria-expanded={scheduleOpen}
+          className="mt-3 h-9 self-start rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
+        >
+          {scheduleOpen ? "Hide schedule" : "Schedule"}
+        </button>
       </div>
-      <div className="fold" data-open={open ? "true" : "false"}>
+      <div className="fold" data-open={scheduleOpen ? "true" : "false"}>
         <div className="fold-inner">
           <div className="space-y-3 border-t border-line/70 px-3 py-3">
-            <dl className="grid grid-cols-3 gap-2 text-center">
-              <Mini label="Stage" value={STAGE_LABEL[stage]} />
-              <Mini label="Age" value={ageLabel(bot.createdAt, now)} />
-              <Mini label="Bond" value={`${bond}`} />
-            </dl>
-            <div className="h-1.5 overflow-hidden rounded-full bg-mist">
-              <div className="h-full rounded-full bg-teal transition-[width] duration-500" style={{ width: `${bond}%` }} />
-            </div>
-            <div>
-              <p className="text-xs font-medium text-mute">Schedule</p>
-              <ul className="mt-1 space-y-1 text-sm">
-                {bot.routines.map((routine) => (
-                  <li key={routine.id}>
-                    {routine.title} · {formatClock(routine.time)} ·{" "}
-                    {routine.paused ? "Paused" : routine.enabled ? "On" : "Off"}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ul className="space-y-1 text-sm">
+              {bot.routines.map((routine) => (
+                <li key={routine.id}>
+                  {routine.title} · {formatClock(routine.time)} · {routine.paused ? "Paused" : routine.enabled ? "On" : "Off"}
+                </li>
+              ))}
+            </ul>
             {bot.placeholder ? (
               <p className="text-xs text-mute">Placeholder schedule. Confirming a change stays on this device.</p>
             ) : null}

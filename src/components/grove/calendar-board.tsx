@@ -13,6 +13,7 @@ import {
   subWeeks,
 } from "date-fns";
 import { useEffect, useState } from "react";
+import { Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   dayKey,
@@ -78,7 +79,7 @@ export function CalendarBoard({ now }: { now: Date }) {
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-      <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-3">
         <Roster now={now} bots={activeBots} />
         <JotComposer selected={selected || today} />
         <section className="rounded-3xl bg-paper p-3 shadow-card sm:p-4">
@@ -87,6 +88,14 @@ export function CalendarBoard({ now }: { now: Date }) {
               {view === "week" ? `Week of ${format(startOfWeek(focus, { weekStartsOn }), "MMM d")}` : format(focus, "MMMM yyyy")}
             </h2>
             <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="inline-flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-mist"
+                onClick={() => useGrove.getState().setSearchOpen(true)}
+                aria-label="Search"
+              >
+                <Search className="size-4" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 className="h-11 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"
@@ -320,7 +329,7 @@ function WeekGrid(props: GridProps) {
           const selected = packed.key === props.selected;
           const today = packed.key === dayKey(props.now);
           return (
-            <div key={packed.key} className={cn("min-h-64 rounded-2xl p-2", today && "bg-mist", selected && "ring-2 ring-teal")}>
+            <div key={packed.key} className={cn("min-h-80 rounded-2xl p-2", today && "bg-mist", selected && "ring-2 ring-teal")}>
               <button type="button" onClick={() => useGrove.getState().setSelected(packed.key)} className="text-left">
                 <span className="block text-xs text-mute">{names[index]}</span>
                 <span className={cn("inline-flex size-9 items-center justify-center rounded-full font-display text-2xl tabular-nums", today && "bg-teal text-paper")}>{format(date, "d")}</span>
@@ -368,7 +377,7 @@ function DayCell({
   const hidden = Math.max(0, packed.botHits.length - 3);
   const hiddenJots = Math.max(0, packed.dayJots.length - 2);
   return (
-    <div className={cn("min-h-16 rounded-xl p-1 sm:min-h-24", muted && "opacity-45", today && "bg-mist", selected && "ring-2 ring-teal")}>
+    <div className={cn("min-h-24 rounded-xl p-1 sm:min-h-32", muted && "opacity-45", today && "bg-mist", selected && "ring-2 ring-teal")}>
       <button
         type="button"
         onClick={() => setSelected(packed.key)}

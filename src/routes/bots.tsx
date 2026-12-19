@@ -38,11 +38,24 @@ function BotsPage() {
         <Button onClick={() => setConnect(true)}>Connect bot</Button>
       </div>
       {now ? (
-        <ul className="mt-6 grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
-          {bots.map((bot) => (
-            <RosterCard key={bot.id} bot={bot} now={now} />
-          ))}
-        </ul>
+        <>
+          <ul className="mt-6 flex flex-col gap-3 sm:hidden">
+            {bots.map((bot) => (
+              <RosterCard key={bot.id} bot={bot} now={now} />
+            ))}
+          </ul>
+          <div className="mt-6 hidden items-start gap-3 sm:flex">
+            {[0, 1].map((column) => (
+              <ul key={column} className="flex min-w-0 flex-1 flex-col gap-3">
+                {bots
+                  .filter((_, index) => index % 2 === column)
+                  .map((bot) => (
+                    <RosterCard key={bot.id} bot={bot} now={now} />
+                  ))}
+              </ul>
+            ))}
+          </div>
+        </>
       ) : (
         <div className="mt-6 h-40 rounded-3xl bg-paper shadow-card" />
       )}

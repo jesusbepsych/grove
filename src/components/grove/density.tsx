@@ -30,24 +30,24 @@ export function DensityScene({
     >
       <div className={cn("overflow-hidden", compact ? "h-16" : "h-24")}>
         <svg viewBox="0 0 160 100" className="density-scene h-full w-full" aria-hidden="true">
-          <ellipse cx="80" cy="90" rx="46" ry="4" fill="currentColor" opacity="0.14" />
-          <path d="M18 84c18-10 106-10 124 0" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.2" />
-          <SceneObject show={rank >= 1} x={22} y={64} kind="pebble" />
-          <SceneObject show={rank >= 1} x={132} y={60} kind="page" />
-          <SceneObject show={rank >= 2} x={26} y={36} kind="cup" />
-          <SceneObject show={rank >= 2} x={128} y={32} kind="leaf" />
-          <SceneObject show={rank >= 3} x={10} y={50} kind="page" />
+          <path d="M8 78c24-16 120-16 144 0v14H8z" fill="currentColor" opacity="0.08" />
+          <ellipse cx="80" cy="90" rx="42" ry="4" fill="currentColor" opacity="0.14" />
+          <SceneObject show={rank >= 1} x={24} y={66} kind="pebble" />
+          <SceneObject show={rank >= 1} x={132} y={62} kind="page" />
+          <SceneObject show={rank >= 2} x={28} y={38} kind="cup" />
+          <SceneObject show={rank >= 2} x={126} y={34} kind="leaf" />
+          <SceneObject show={rank >= 3} x={12} y={52} kind="page" />
           <SceneObject show={rank >= 3} x={146} y={72} kind="pebble" />
           <g className="density-figure">
-            <ellipse cx="80" cy="30" rx="8" ry="9" fill="currentColor" />
-            <path d="M72 26c2-8 14-8 16 0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            <path d="M70 48c2 8 6 14 10 16 4-2 8-8 10-16 2 2 4 8 2 14-6 4-18 4-24 0-2-6 0-12 2-14z" fill="currentColor" />
+            <path d="M80 18c6 0 10 5 10 11 0 8-5 13-10 13s-10-5-10-13c0-6 4-11 10-11z" fill="currentColor" />
+            <path d="M70 20c2-8 18-8 20 0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M68 40c2 2 4 10 12 14 8-4 10-12 12-14 3 3 6 12 2 18-8 6-20 6-28 0-4-6-1-15 2-18z" fill="currentColor" />
             <g className="density-legs">
-              <rect x="73" y="64" width="5.5" height="16" rx="2.6" fill="currentColor" />
-              <rect x="82" y="64" width="5.5" height="16" rx="2.6" fill="currentColor" />
+              <path d="M74 62c-1 8 0 14 2 18 2 1 5 0 5-2 0-6-1-12-1-16z" fill="currentColor" />
+              <path d="M86 62c1 8 0 14-2 18-2 1-5 0-5-2 0-6 1-12 1-16z" fill="currentColor" />
             </g>
-            <rect x={rank >= 1 ? 54 : 60} y={rank >= 3 ? 46 : 50} width="14" height="4.2" rx="2" fill="currentColor" />
-            <rect x={rank >= 1 ? 92 : 86} y={rank >= 3 ? 44 : 50} width="14" height="4.2" rx="2" fill="currentColor" />
+            <path d={rank >= 3 ? "M52 42c8 2 12 6 14 10" : "M58 50c8 1 12 2 16 2"} fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+            <path d={rank >= 3 ? "M108 40c-8 2-12 6-14 10" : "M102 50c-8 1-12 2-16 2"} fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
           </g>
         </svg>
       </div>
@@ -107,20 +107,15 @@ function SceneObject({
 }) {
   return (
     <g className="density-obj" opacity={show ? 0.85 : 0} transform={`translate(${x} ${y})`}>
-      {kind === "pebble" ? <circle cx="0" cy="0" r="6" fill="currentColor" /> : null}
-      {kind === "page" ? <rect x="-7" y="-8" width="14" height="16" rx="2" fill="currentColor" /> : null}
+      {kind === "pebble" ? <ellipse cx="0" cy="0" rx="7" ry="5" fill="currentColor" /> : null}
+      {kind === "page" ? <path d="M-7-8h10l4 4v12h-14z" fill="currentColor" /> : null}
       {kind === "cup" ? (
         <>
-          <rect x="-6" y="-4" width="12" height="10" rx="2" fill="currentColor" />
-          <path d="M6 -1h3a4 4 0 0 1 0 8h-3" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          <path d="M-6-2h12l-1 10h-10z" fill="currentColor" />
+          <path d="M6 0c4 0 4 8 0 8" fill="none" stroke="currentColor" strokeWidth="1.6" />
         </>
       ) : null}
-      {kind === "leaf" ? (
-        <>
-          <circle cx="0" cy="2" r="6" fill="currentColor" />
-          <path d="M0 8v8" stroke="currentColor" strokeWidth="1.6" />
-        </>
-      ) : null}
+      {kind === "leaf" ? <path d="M0 8C8 4 10-4 0-8-10-4-8 4 0 8z" fill="currentColor" /> : null}
     </g>
   );
 }

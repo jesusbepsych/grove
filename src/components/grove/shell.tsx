@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { addDays, endOfMonth, format, max, min, parseISO, startOfDay, startOfMonth } from "date-fns";
+import { addDays, endOfMonth, max, min, parseISO, startOfDay, startOfMonth } from "date-fns";
 import { BookOpen, Bot, CalendarDays, Search, Settings } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { redirectToLoginIfRequired } from "@/lib/app-data/login";
@@ -24,10 +24,7 @@ const NAV = [
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
-  const now = useNow();
   const path = useRouterState({ select: (state) => state.location.pathname });
-  const view = useGrove((state) => state.view);
-  const setView = useGrove((state) => state.setView);
   const onCalendar = path === "/";
   const density = useDensityReading();
 
@@ -64,35 +61,14 @@ export function Shell({ children }: { children: ReactNode }) {
         ) : null}
       </aside>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="z-30 flex shrink-0 items-center gap-2 border-b border-line/70 bg-cream/90 px-3 py-3 backdrop-blur-md md:px-6">
-          <div className="min-w-0 flex-1">
-            <p className="font-display text-2xl leading-none md:hidden">Grove</p>
-            <p className="hidden text-sm text-mute md:block">
-              {now ? format(now, "EEEE, MMMM d") : "Loading your days"}
-            </p>
-          </div>
-          <SearchButton />
-          {onCalendar ? (
-            <div className="flex rounded-full bg-paper p-1 shadow-card">
-              {(["week", "month"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setView(mode)}
-                  className={cn(
-                    "h-9 rounded-full px-3 text-sm capitalize",
-                    view === mode ? "bg-teal text-paper" : "text-mute",
-                  )}
-                  aria-pressed={view === mode}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </header>
+        {onCalendar ? null : (
+          <header className="z-30 flex shrink-0 items-center gap-2 border-b border-line/70 bg-cream/90 px-3 py-3 backdrop-blur-md md:px-6">
+            <p className="min-w-0 flex-1 font-display text-2xl leading-none">Grove</p>
+            <SearchButton />
+          </header>
+        )}
         <CalendarSync />
-        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 py-4 md:px-6">{children}</main>
+        <main className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto px-3 md:px-6", onCalendar ? "py-3" : "py-4")}>{children}</main>
         {onCalendar && density ? <MobileDensity level={density.level} count={density.count} /> : null}
         <div className="h-16 shrink-0 md:hidden" />
       </div>

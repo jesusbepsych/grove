@@ -143,8 +143,12 @@ function SearchButton() {
 function MobileDensity({ level, count }: { level: ReturnType<typeof densityLevel>; count: number }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="shrink-0 px-3 pt-1 pb-2 md:hidden">
-      {open ? <DensityScene level={level} count={count} className="mb-2 w-60 max-w-full" /> : null}
+    <div className="relative shrink-0 px-3 pt-1 pb-2 md:hidden">
+      {open ? (
+        <div className="absolute bottom-full left-3 z-20 mb-2 w-56 max-w-[calc(100vw-1.5rem)]">
+          <DensityScene level={level} count={count} compact className="w-full" />
+        </div>
+      ) : null}
       <DensityChip level={level} open={open} onToggle={() => setOpen((value) => !value)} />
     </div>
   );

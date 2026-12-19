@@ -12,10 +12,12 @@ const RANK: Record<DensityLevel, number> = {
 export function DensityScene({
   level,
   count,
+  compact = false,
   className,
 }: {
   level: DensityLevel;
   count?: number;
+  compact?: boolean;
   className?: string;
 }) {
   const copy = DENSITY_COPY[level];
@@ -26,7 +28,7 @@ export function DensityScene({
       data-level={level}
       aria-label={`${copy.title}. ${copy.hint}`}
     >
-      <div className="h-24 overflow-hidden">
+      <div className={cn("overflow-hidden", compact ? "h-16" : "h-24")}>
         <svg viewBox="0 0 160 100" className="density-scene h-full w-full" aria-hidden="true">
           <ellipse cx="80" cy="88" rx="54" ry="5" fill="currentColor" opacity="0.12" />
           <SceneObject show={rank >= 1} x={18} y={62} kind="pebble" />
@@ -46,8 +48,8 @@ export function DensityScene({
         </svg>
       </div>
       <div className="mt-1 px-1">
-        <p className="font-display text-xl leading-tight text-ink">{copy.title}</p>
-        <p className="mt-1 text-sm text-ink/80">{copy.hint}</p>
+        <p className={cn("font-display leading-tight text-ink", compact ? "text-lg" : "text-xl")}>{copy.title}</p>
+        <p className={cn("mt-1 text-ink/80", compact ? "line-clamp-2 text-xs" : "text-sm")}>{copy.hint}</p>
         {typeof count === "number" ? (
           <p className="mt-2 text-xs tabular-nums text-mute">
             {count} open {count === 1 ? "thing" : "things"} in the next 7 days

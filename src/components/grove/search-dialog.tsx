@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useGrove } from "@/lib/grove/store";
 import { eventsFor } from "./shell";
 import { useNow } from "./clock";
-import { fieldClass } from "./ui";
+import { fieldClass, useEscape } from "./ui";
 
 export function SearchDialog() {
   const open = useGrove((state) => state.searchOpen);
@@ -20,6 +20,7 @@ export function SearchDialog() {
   const now = useNow();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
+  useEscape(open, () => setSearchOpen(false));
 
   const needle = query.trim().toLowerCase();
   const results = useMemo(() => {

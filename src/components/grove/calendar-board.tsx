@@ -17,14 +17,11 @@ import { cn } from "@/lib/cn";
 import {
   dayKey,
   dayLetters,
-  densityLevel,
-  densityScore,
   eventMinutes,
   eventOnDay,
   formatEventTime,
   jotDoneOn,
   jotOccursOn,
-  openCount,
   statusFor,
   weekdayNames,
 } from "@/lib/grove/model";
@@ -32,7 +29,6 @@ import { useGrove } from "@/lib/grove/store";
 import type { Bot, GEvent, Jot } from "@/lib/grove/types";
 import { ActivityFeed } from "./activity-feed";
 import { ConnectDialog } from "./connect-dialog";
-import { DensityScene } from "./density";
 import { Robot } from "./robot";
 import { continueCalendarLogin, eventsFor } from "./shell";
 import { Button, fieldClass } from "./ui";
@@ -65,9 +61,6 @@ export function CalendarBoard({ now }: { now: Date }) {
   const selectedDate = selected ? parseISO(selected) : now;
   const events = eventsFor(now, remote, remoteEvents, showSample);
   const activeBots = bots.filter((bot) => !bot.discontinued);
-  const level = densityLevel(densityScore(selectedDate < startOfDaySafe(now) ? startOfDaySafe(now) : selectedDate, jots, events));
-  const anchor = selectedDate < startOfDaySafe(now) ? startOfDaySafe(now) : selectedDate;
-  const count = openCount(anchor, 7, jots, events);
 
   const shift = (dir: -1 | 1) => {
     const next = view === "week"
@@ -138,26 +131,17 @@ export function CalendarBoard({ now }: { now: Date }) {
             />
           )}
         </section>
-        <div className="grid items-end gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
-          <DensityScene level={level} count={count} />
-          <DayDetail
+        <DayDetail
             now={now}
             date={selectedDate}
             bots={sources.bots ? activeBots : []}
             events={sources.events ? events : []}
             jots={sources.jots ? jots : []}
           />
-        </div>
       </div>
       <ActivityFeed />
     </div>
   );
-}
-
-function startOfDaySafe(date: Date): Date {
-  const copy = new Date(date);
-  copy.setHours(0, 0, 0, 0);
-  return copy;
 }
 
 function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
@@ -339,6 +323,7 @@ function DayCell({
   const today = packed.key === dayKey(props.now);
   const setSelected = useGrove((state) => state.setSelected);
   const hidden = Math.max(0, packed.botHits.length - 3);
+  const hiddenJots = Math.max(0, packed.dayJots.length - 2);
   return (
     <div className={cn("min-h-16 rounded-xl p-1 sm:min-h-24", muted && "opacity-45", today && "bg-mist", selected && "ring-2 ring-teal")}>
       <button
@@ -376,6 +361,7 @@ function DayCell({
             />
           );
         })}
+        {hiddenJots > 0 ? <span className="text-xs text-mute">+{hiddenJots}</span> : null}
       </div>
     </div>
   );
@@ -467,13 +453,10 @@ function DayDetail({
                   <span className={cn("size-4 rounded-sm border border-clay", done && "bg-clay")} />
                   <span className={cn("truncate", done && "text-mute line-through")}>{jot.title}</span>
                 </button>
-                {jot.repeat === "none" ? (
-                  <button type="button" className="h-11 px-2 text-xs text-mute" onClick={() => removeJot(jot.id)}>
-                    Remove
-                  </button>
-                ) : (
-                  <span className="text-xs text-mute">{jot.repeat}</span>
-                )}
+                {jot.repeat !== "none" ? <span className="text-xs text-mute">{jot.repeat}</span> : null}
+                <button type="button" className="h-11 px-2 text-xs text-mute" onClick={() => removeJot(jot.id)}>
+                  Remove
+                </button>
               </div>
             );
           })}

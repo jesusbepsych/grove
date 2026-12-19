@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ConnectDialog } from "@/components/grove/connect-dialog";
 import { useNow } from "@/components/grove/clock";
 import { Robot } from "@/components/grove/robot";
@@ -12,7 +12,8 @@ export const Route = createFileRoute("/bots")({ component: BotsPage });
 
 function BotsPage() {
   const now = useNow();
-  const bots = useGrove((state) => state.bots.filter((bot) => !bot.discontinued));
+  const roster = useGrove((state) => state.bots);
+  const bots = useMemo(() => roster.filter((bot) => !bot.discontinued), [roster]);
   const setOpenBot = useGrove((state) => state.setOpenBot);
   const [connect, setConnect] = useState(false);
 

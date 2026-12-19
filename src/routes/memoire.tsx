@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { useNow } from "@/components/grove/clock";
 import { Robot } from "@/components/grove/robot";
 import { Shell } from "@/components/grove/shell";
@@ -9,7 +10,8 @@ export const Route = createFileRoute("/memoire")({ component: MemoirePage });
 
 function MemoirePage() {
   const now = useNow();
-  const bots = useGrove((state) => state.bots.filter((bot) => bot.discontinued));
+  const roster = useGrove((state) => state.bots);
+  const bots = useMemo(() => roster.filter((bot) => bot.discontinued), [roster]);
 
   return (
     <Shell>
@@ -39,7 +41,7 @@ function MemoirePage() {
                     <h2 className="font-display text-3xl leading-none">{bot.name}</h2>
                     <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
                     <p className="mt-2 text-sm tabular-nums">
-                      {STAGE_LABEL[stage]} · {ageLabel(bot.createdAt, when)} · {routineRuns(bot, when)} routines
+                      {STAGE_LABEL[stage]} · {ageLabel(bot.createdAt, when)} · {routineRuns(bot, when)} routines, estimated
                     </p>
                   </div>
                 </div>

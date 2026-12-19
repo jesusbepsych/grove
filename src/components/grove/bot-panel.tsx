@@ -15,7 +15,7 @@ import { useGrove } from "@/lib/grove/store";
 import type { Routine } from "@/lib/grove/types";
 import { useNow } from "./clock";
 import { Robot } from "./robot";
-import { Button } from "./ui";
+import { Button, useEscape } from "./ui";
 
 const DAY = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -26,6 +26,7 @@ export function BotPanel() {
   const setOpenBot = useGrove((state) => state.setOpenBot);
   const noteInteraction = useGrove((state) => state.noteInteraction);
   const bot = bots.find((item) => item.id === openBotId && !item.discontinued);
+  useEscape(Boolean(bot), () => setOpenBot(null));
 
   useEffect(() => {
     if (!bot) return;
@@ -82,6 +83,15 @@ export function BotPanel() {
         </div>
         <div className="mt-6 space-y-4 px-5">
           <h3 className="font-display text-2xl">Schedule</h3>
+          {bot.placeholder ? (
+            <p className="text-sm text-mute">
+              Placeholder schedule. Grove could not reach a live Grok Bot, so nothing here is sent when you confirm.
+            </p>
+          ) : (
+            <p className="text-sm text-mute">
+              Confirming a change saves it on this device. It is not sent to a Grok Bot until a live bridge is connected.
+            </p>
+          )}
           {bot.routines.map((routine) => (
             <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} />
           ))}
@@ -124,7 +134,6 @@ function RoutineEditor({
   const applyRoutine = useGrove((state) => state.applyRoutine);
   const [draft, setDraft] = useState(routine);
   const [preview, setPreview] = useState(false);
-  const [applying, setApplying] = useState(false);
   const [note, setNote] = useState("");
 
   useEffect(() => {
@@ -139,13 +148,9 @@ function RoutineEditor({
     draft.days.join(",") !== routine.days.join(",");
 
   const confirm = () => {
-    setApplying(true);
-    window.setTimeout(() => {
-      applyRoutine(botId, draft);
-      setApplying(false);
-      setPreview(false);
-      setNote(`${botName} applied it.`);
-    }, 500);
+    const saved = applyRoutine(botId, draft);
+    setPreview(false);
+    setNote(saved ? "Saved on this device. Not sent to a Grok Bot." : "Couldn't save that change.");
   };
 
   return (
@@ -210,7 +215,8 @@ function RoutineEditor({
           className="h-9"
           onClick={() => {
             setDraft({ ...draft, enabled: !draft.enabled });
-            setPreview(false);
+            setPreview(true);
+            setNote("");
           }}
         >
           {draft.enabled ? "Disable" : "Enable"}
@@ -221,13 +227,10 @@ function RoutineEditor({
       </div>
       {preview && dirty ? (
         <div className="mt-3 rounded-2xl bg-paper p-3">
-          <p className="text-sm">
-            {botName} will {draft.paused ? "pause" : "run"} {draft.title} at {formatClock(draft.time)} on{" "}
-            {draft.days.length ? draft.days.map((day) => DAY[day]).join(" ") : "no days"}. The prompt stays the same.
-          </p>
+          <p className="text-sm">{routineChangeCopy(botName, draft)}</p>
           <div className="mt-3 flex gap-2">
-            <Button variant="primary" className="h-9" onClick={confirm} disabled={applying}>
-              {applying ? "Applying…" : "Confirm"}
+            <Button variant="primary" className="h-9" onClick={confirm}>
+              Confirm
             </Button>
             <Button
               variant="ghost"
@@ -245,6 +248,15 @@ function RoutineEditor({
       {note ? <p className="mt-2 text-sm text-teal-deep">{note}</p> : null}
     </div>
   );
+}
+
+function routineChangeCopy(name: string, draft: Routine): string {
+  const local = " This stays on this device until a Grok Bot can take it. The prompt stays the same.";
+  if (!draft.enabled) return `${name} will disable ${draft.title}.${local}`;
+  if (draft.paused) return `${name} will pause ${draft.title}.${local}`;
+  if (draft.days.length === 0) return `${name} will not run ${draft.title} on any day.${local}`;
+  const days = draft.days.map((day) => DAY[day]).join(" ");
+  return `${name} will run ${draft.title} at ${formatClock(draft.time)} on ${days}.${local}`;
 }
 
 function Retire({ botId, name, baby }: { botId: string; name: string; baby: boolean }) {

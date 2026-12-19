@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export function Button({
@@ -42,3 +42,27 @@ export function Field({
 
 export const fieldClass =
   "h-11 w-full rounded-xl border border-line bg-paper px-3 text-sm text-ink outline-none focus-visible:border-teal";
+
+const escapeStack: Array<() => void> = [];
+
+export function useEscape(active: boolean, onClose: () => void) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!active) return;
+    const close = () => closeRef.current();
+    escapeStack.push(close);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (escapeStack[escapeStack.length - 1] !== close) return;
+      event.preventDefault();
+      close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      const index = escapeStack.lastIndexOf(close);
+      if (index >= 0) escapeStack.splice(index, 1);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [active]);
+}

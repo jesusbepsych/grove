@@ -46,6 +46,8 @@ export type Bot = {
   reports: Report[];
   discontinued: boolean;
   discontinuedAt?: string;
+  /** Starter schedule, not pulled from a live Grok Bot. */
+  placeholder?: boolean;
 };
 
 export type GEvent = {

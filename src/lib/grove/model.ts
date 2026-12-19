@@ -145,12 +145,14 @@ export function statusFor(bot: Bot, now: Date): BotStatus {
   if (bot.discontinued) return "sleeping";
   const live = bot.routines.filter((routine) => routine.enabled && !routine.paused);
   if (live.length === 0) return "sleeping";
-  const dow = now.getDay();
   const minutes = now.getHours() * 60 + now.getMinutes();
+  const dow = now.getDay();
+  const prevDow = (dow + 6) % 7;
   const working = live.some((routine) => {
-    if (!routine.days.includes(dow)) return false;
     const start = minutesOf(routine.time);
-    return minutes >= start && minutes < start + 50;
+    if (routine.days.includes(dow) && minutes >= start && minutes < start + 50) return true;
+    const overflow = start + 50 - 24 * 60;
+    return overflow > 0 && routine.days.includes(prevDow) && minutes < overflow;
   });
   if (working) return "working";
   const hour = now.getHours();
@@ -186,7 +188,8 @@ export function jotOccursOn(jot: Jot, date: Date): boolean {
   if (jot.repeat === "none") return day.getTime() === start.getTime();
   if (jot.repeat === "daily") return true;
   if (jot.repeat === "weekly") return day.getDay() === start.getDay();
-  return day.getDate() === start.getDate();
+  const last = new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
+  return day.getDate() === Math.min(start.getDate(), last);
 }
 
 export function jotDoneOn(jot: Jot, date: Date): boolean {

@@ -193,6 +193,19 @@ export function seedBots(): Bot[] {
   ];
 }
 
+export function findKnownBot(query: string): Bot | null {
+  const key = query.trim().toLowerCase();
+  if (!key) return null;
+  return (
+    seedBots().find(
+      (bot) =>
+        bot.id.toLowerCase() === key ||
+        bot.grokId.toLowerCase() === key ||
+        bot.name.toLowerCase() === key,
+    ) ?? null
+  );
+}
+
 export function seedJots(): Jot[] {
   return [
     {

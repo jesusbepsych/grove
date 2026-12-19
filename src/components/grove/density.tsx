@@ -12,35 +12,14 @@ const RANK: Record<DensityLevel, number> = {
 export function DensityScene({
   level,
   count,
-  compact = false,
   className,
 }: {
   level: DensityLevel;
   count?: number;
-  compact?: boolean;
   className?: string;
 }) {
   const copy = DENSITY_COPY[level];
   const rank = RANK[level];
-  if (compact) {
-    return (
-      <div
-        className={cn("density-card grid size-11 place-items-center rounded-full shadow-card", className)}
-        data-level={level}
-        title={copy.title}
-        aria-label={copy.title}
-      >
-        <svg viewBox="58 18 44 62" className="size-7" aria-hidden="true">
-          <g className="density-figure">
-            <circle cx="80" cy="34" r="9" fill="currentColor" />
-            <rect x="71" y="45" width="18" height="20" rx="8" fill="currentColor" />
-            <rect x="72" y="64" width="6" height="14" rx="3" fill="currentColor" />
-            <rect x="82" y="64" width="6" height="14" rx="3" fill="currentColor" />
-          </g>
-        </svg>
-      </div>
-    );
-  }
   return (
     <section
       className={cn("density-card rounded-3xl p-3 text-ink shadow-card", className)}

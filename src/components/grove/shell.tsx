@@ -7,7 +7,7 @@ import { redirectToLoginIfRequired } from "@/lib/app-data/login";
 import { useRefetchWhenConnectorReady } from "@/lib/app-data/use-connector-readiness";
 import { cn } from "@/lib/cn";
 import { searchCalendar } from "@/lib/grove/calendar.functions";
-import { densityLevel, densityScore, sampleEvents } from "@/lib/grove/model";
+import { densityLevel, densityScore, openCount, sampleEvents } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
 import type { GEvent } from "@/lib/grove/types";
 import { useNow } from "./clock";
@@ -69,7 +69,6 @@ export function Shell({
               {now ? format(now, "EEEE, MMMM d") : "Loading your days"}
             </p>
           </div>
-          <HeaderDensity />
           <SearchButton />
           {showViewToggle ? (
             <div className="flex rounded-full bg-paper p-1 shadow-card">
@@ -91,8 +90,9 @@ export function Shell({
           ) : null}
         </header>
         <CalendarSync />
-        <main className="min-w-0 flex-1 px-3 py-4 pb-24 md:px-6 md:pb-8">{children}</main>
+        <main className="min-w-0 flex-1 px-3 py-4 pb-80 md:px-6 md:pb-72">{children}</main>
       </div>
+      <DensityDock />
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper md:hidden">
         {NAV.map((item) => {
           const active = item.to === "/" ? path === "/" : path.startsWith(item.to);
@@ -132,19 +132,24 @@ function SearchButton() {
   );
 }
 
-function HeaderDensity() {
+function DensityDock() {
   const now = useNow();
   const jots = useGrove((state) => state.jots);
   const showSample = useGrove((state) => state.showSample);
   const remote = useGrove((state) => state.remote);
   const remoteEvents = useGrove((state) => state.remoteEvents);
   const selected = useGrove((state) => state.selected);
-  if (!now) return <span className="size-11 rounded-full bg-mist" />;
+  if (!now) return null;
   const events = eventsFor(now, remote, remoteEvents, showSample);
   const picked = selected ? parseISO(selected) : now;
   const anchor = picked < startOfDay(now) ? startOfDay(now) : startOfDay(picked);
   const level = densityLevel(densityScore(anchor, jots, events));
-  return <DensityScene level={level} compact />;
+  const count = openCount(anchor, 7, jots, events);
+  return (
+    <div className="fixed bottom-20 left-3 z-20 w-60 md:bottom-4 md:left-[15.5rem]">
+      <DensityScene level={level} count={count} />
+    </div>
+  );
 }
 
 export function eventsFor(
@@ -166,7 +171,7 @@ function CalendarSync() {
   const range = now && anchor
     ? {
         timeMin: min([startOfDay(now), startOfMonth(anchor)]).toISOString(),
-        timeMax: max([addDays(startOfDay(now), 32), endOfMonth(anchor)]).toISOString(),
+        timeMax: max([addDays(startOfDay(now), 28), addDays(endOfMonth(anchor), 28)]).toISOString(),
       }
     : null;
 

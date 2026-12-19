@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { stageRank, stageFor } from "./model";
-import { routinesFor, seedBots, seedJots } from "./seed";
+import { personalityFor, stageRank, stageFor } from "./model";
+import { findKnownBot, routinesFor, seedBots, seedJots } from "./seed";
 import type {
   Bot,
   BotRole,
@@ -45,9 +45,9 @@ type GroveState = {
   addJot: (title: string, date: string, repeat: Repeat) => void;
   toggleJot: (id: string, date: string) => void;
   removeJot: (id: string) => void;
-  connectBot: (input: { name: string; grokId: string; role: BotRole; createdAt: string }) => string;
+  connectBot: (query: string) => { ok: true; id: string; placeholder: boolean } | { ok: false; reason: "empty" | "duplicate" };
   noteInteraction: (id: string) => void;
-  applyRoutine: (botId: string, routine: Routine) => void;
+  applyRoutine: (botId: string, routine: Routine) => boolean;
   retireBot: (id: string, now: Date) => "memoire" | "released" | "missing";
 };
 
@@ -115,30 +115,56 @@ export const useGrove = create<GroveState>()(
           }),
         }),
       removeJot: (id) => set({ jots: get().jots.filter((jot) => jot.id !== id) }),
-      connectBot: ({ name, grokId, role, createdAt }) => {
+      connectBot: (query) => {
+        const name = query.trim();
+        if (!name) return { ok: false, reason: "empty" };
+        const key = name.toLowerCase();
+        const existing = get().bots.find(
+          (bot) =>
+            bot.id.toLowerCase() === key ||
+            bot.grokId.toLowerCase() === key ||
+            bot.name.toLowerCase() === key,
+        );
+        if (existing && !existing.discontinued) return { ok: false, reason: "duplicate" };
+        if (existing) {
+          set({
+            bots: get().bots.map((bot) =>
+              bot.id === existing.id ? { ...bot, discontinued: false, discontinuedAt: undefined } : bot,
+            ),
+            openBotId: existing.id,
+          });
+          return { ok: true, id: existing.id, placeholder: false };
+        }
+        const known = findKnownBot(name);
+        if (known) {
+          set({ bots: [known, ...get().bots], openBotId: known.id });
+          return { ok: true, id: known.id, placeholder: false };
+        }
         const id = uid("bot");
+        const role: BotRole = "research";
         const bot: Bot = {
           id,
-          name: name.trim(),
-          grokId: grokId.trim() || id,
+          name,
+          grokId: name,
           role,
-          personality: role === "writing" ? "precise" : role === "ops" ? "energetic" : role === "wellness" ? "calm" : "curious",
-          createdAt,
+          personality: personalityFor(role),
+          createdAt: new Date().toISOString(),
           interactions: 1,
           routines: routinesFor(role, id),
+          placeholder: true,
           reports: [
             {
               id: uid("report"),
               at: new Date().toISOString(),
-              summary: `${name.trim()} connected and pulled a starter schedule.`,
+              summary: `${name} is a placeholder. No live Grok Bot was found.`,
               detail:
-                "The routines are a working copy you can retune. Confirming a change applies it to this bot. Prompts stay as they are.",
+                "Grove has no live bot bridge yet, so this is a starter research schedule saved on this device. Confirming a change does not send it anywhere.",
             },
           ],
           discontinued: false,
         };
         set({ bots: [bot, ...get().bots], openBotId: id });
-        return id;
+        return { ok: true, id, placeholder: true };
       },
       noteInteraction: (id) =>
         set({
@@ -146,7 +172,17 @@ export const useGrove = create<GroveState>()(
             bot.id === id ? { ...bot, interactions: bot.interactions + 1 } : bot,
           ),
         }),
-      applyRoutine: (botId, routine) =>
+      applyRoutine: (botId, routine) => {
+        const current = get().bots.find((bot) => bot.id === botId);
+        if (!current) return false;
+        const local = "Saved on this device only. Not sent to a Grok Bot.";
+        const summary = !routine.enabled
+          ? `${current.name} disabled ${routine.title} locally.`
+          : routine.paused
+            ? `${current.name} paused ${routine.title} locally.`
+            : routine.days.length === 0
+              ? `${current.name} set ${routine.title} to no days, locally.`
+              : `${current.name} saved a new time for ${routine.title} locally.`;
         set({
           bots: get().bots.map((bot) => {
             if (bot.id !== botId) return bot;
@@ -158,16 +194,16 @@ export const useGrove = create<GroveState>()(
                 {
                   id: uid("report"),
                   at: new Date().toISOString(),
-                  summary: `${bot.name} applied the new time for ${routine.title}.`,
-                  detail: routine.paused
-                    ? `${routine.title} is paused. The prompt is unchanged.`
-                    : `${routine.title} now runs at ${routine.time}. The prompt is unchanged.`,
+                  summary,
+                  detail: `${local} The prompt is unchanged.`,
                 },
                 ...bot.reports,
               ].slice(0, 8),
             };
           }),
-        }),
+        });
+        return true;
+      },
       retireBot: (id, now) => {
         const bot = get().bots.find((item) => item.id === id);
         if (!bot) return "missing";

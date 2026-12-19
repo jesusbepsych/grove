@@ -159,6 +159,7 @@ function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
           >
             <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-12" />
             <span className="mt-1 max-w-full truncate text-sm">{bot.name}</span>
+            {bot.placeholder ? <span className="text-[10px] leading-tight text-clay">Placeholder</span> : null}
           </button>
         ))}
         <button

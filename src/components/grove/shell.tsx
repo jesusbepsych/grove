@@ -2,7 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { addDays, endOfMonth, format, max, min, parseISO, startOfDay, startOfMonth } from "date-fns";
 import { BookOpen, Bot, CalendarDays, Search, Settings } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { redirectToLoginIfRequired } from "@/lib/app-data/login";
 import { useRefetchWhenConnectorReady } from "@/lib/app-data/use-connector-readiness";
 import { cn } from "@/lib/cn";
@@ -11,7 +11,7 @@ import { densityLevel, densityScore, openCount, sampleEvents } from "@/lib/grove
 import { useGrove } from "@/lib/grove/store";
 import type { GEvent } from "@/lib/grove/types";
 import { useNow } from "./clock";
-import { DensityScene } from "./density";
+import { DensityChip, DensityScene } from "./density";
 import { BotPanel } from "./bot-panel";
 import { SearchDialog } from "./search-dialog";
 
@@ -33,15 +33,17 @@ export function Shell({
   const path = useRouterState({ select: (state) => state.location.pathname });
   const view = useGrove((state) => state.view);
   const setView = useGrove((state) => state.setView);
+  const onCalendar = path === "/";
+  const density = useDensityReading();
 
   return (
-    <div className="flex min-h-dvh bg-cream text-ink">
-      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-line/80 px-4 py-6 md:flex">
+    <div className="flex h-dvh overflow-hidden bg-cream text-ink">
+      <aside className="hidden h-full w-56 shrink-0 flex-col border-r border-line/80 px-4 py-6 md:flex">
         <Link to="/" className="px-2">
           <p className="font-display text-3xl leading-none">Grove</p>
           <p className="mt-1 text-sm text-mute">Days, bots, and the room they leave.</p>
         </Link>
-        <nav className="mt-8 flex flex-col gap-1">
+        <nav className="mt-8 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
           {NAV.map((item) => {
             const active = item.to === "/" ? path === "/" : path.startsWith(item.to);
             const Icon = item.icon;
@@ -50,7 +52,7 @@ export function Shell({
                 key={item.to}
                 to={item.to}
                 className={cn(
-                  "flex h-11 items-center gap-3 rounded-2xl px-3 text-sm font-medium",
+                  "flex h-11 shrink-0 items-center gap-3 rounded-2xl px-3 text-sm font-medium",
                   active ? "bg-mist text-teal-deep" : "text-ink hover:bg-paper",
                 )}
               >
@@ -60,9 +62,14 @@ export function Shell({
             );
           })}
         </nav>
+        {onCalendar && density ? (
+          <div className="mt-4 shrink-0">
+            <DensityScene level={density.level} count={density.count} className="w-full" />
+          </div>
+        ) : null}
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-line/70 bg-cream/90 px-3 py-3 backdrop-blur-md md:px-6">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="z-30 flex shrink-0 items-center gap-2 border-b border-line/70 bg-cream/90 px-3 py-3 backdrop-blur-md md:px-6">
           <div className="min-w-0 flex-1">
             <p className="font-display text-2xl leading-none md:hidden">Grove</p>
             <p className="hidden text-sm text-mute md:block">
@@ -90,9 +97,10 @@ export function Shell({
           ) : null}
         </header>
         <CalendarSync />
-        <main className="min-w-0 flex-1 px-3 py-4 pb-80 md:px-6 md:pb-72">{children}</main>
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 py-4 md:px-6">{children}</main>
+        {onCalendar && density ? <MobileDensity level={density.level} count={density.count} /> : null}
+        <div className="h-16 shrink-0 md:hidden" />
       </div>
-      <DensityDock />
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper md:hidden">
         {NAV.map((item) => {
           const active = item.to === "/" ? path === "/" : path.startsWith(item.to);
@@ -132,7 +140,17 @@ function SearchButton() {
   );
 }
 
-function DensityDock() {
+function MobileDensity({ level, count }: { level: ReturnType<typeof densityLevel>; count: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="shrink-0 px-3 pt-1 pb-2 md:hidden">
+      {open ? <DensityScene level={level} count={count} className="mb-2 w-60 max-w-full" /> : null}
+      <DensityChip level={level} open={open} onToggle={() => setOpen((value) => !value)} />
+    </div>
+  );
+}
+
+function useDensityReading() {
   const now = useNow();
   const jots = useGrove((state) => state.jots);
   const showSample = useGrove((state) => state.showSample);
@@ -143,13 +161,10 @@ function DensityDock() {
   const events = eventsFor(now, remote, remoteEvents, showSample);
   const picked = selected ? parseISO(selected) : now;
   const anchor = picked < startOfDay(now) ? startOfDay(now) : startOfDay(picked);
-  const level = densityLevel(densityScore(anchor, jots, events));
-  const count = openCount(anchor, 7, jots, events);
-  return (
-    <div className="fixed bottom-20 left-3 z-20 w-60 md:bottom-4 md:left-[15.5rem]">
-      <DensityScene level={level} count={count} />
-    </div>
-  );
+  return {
+    level: densityLevel(densityScore(anchor, jots, events)),
+    count: openCount(anchor, 7, jots, events),
+  };
 }
 
 export function eventsFor(

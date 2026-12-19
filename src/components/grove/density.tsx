@@ -26,7 +26,7 @@ export function DensityScene({
       data-level={level}
       aria-label={`${copy.title}. ${copy.hint}`}
     >
-      <div className="h-28 overflow-hidden">
+      <div className="h-24 overflow-hidden">
         <svg viewBox="0 0 160 100" className="density-scene h-full w-full" aria-hidden="true">
           <ellipse cx="80" cy="88" rx="54" ry="5" fill="currentColor" opacity="0.12" />
           <SceneObject show={rank >= 1} x={18} y={62} kind="pebble" />
@@ -55,6 +55,36 @@ export function DensityScene({
         ) : null}
       </div>
     </section>
+  );
+}
+
+export function DensityChip({
+  level,
+  open,
+  onToggle,
+}: {
+  level: DensityLevel;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const copy = DENSITY_COPY[level];
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="inline-flex h-11 max-w-full items-center gap-2 rounded-full bg-paper px-3 text-sm text-ink shadow-card"
+    >
+      <svg viewBox="58 18 44 62" className="size-6 shrink-0" aria-hidden="true">
+        <g className="density-figure">
+          <circle cx="80" cy="34" r="9" fill="currentColor" />
+          <rect x="71" y="45" width="18" height="20" rx="8" fill="currentColor" />
+          <rect x="72" y="64" width="6" height="14" rx="3" fill="currentColor" />
+          <rect x="82" y="64" width="6" height="14" rx="3" fill="currentColor" />
+        </g>
+      </svg>
+      <span className="truncate">{open ? "Hide density" : copy.title}</span>
+    </button>
   );
 }
 

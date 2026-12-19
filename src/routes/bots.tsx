@@ -42,7 +42,14 @@ function BotsPage() {
                 >
                   <Robot bot={bot} now={now} status={status} className="size-16 shrink-0" />
                   <span className="min-w-0">
-                    <span className="block font-display text-2xl leading-none">{bot.name}</span>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-display text-2xl leading-none">{bot.name}</span>
+                      {bot.placeholder ? (
+                        <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">
+                          Placeholder
+                        </span>
+                      ) : null}
+                    </span>
                     <span className="mt-1 block text-sm text-mute">{ROLE_BLURB[bot.role]}</span>
                     <span className="mt-2 block text-xs tabular-nums text-teal-deep">
                       {STAGE_LABEL[stage]} · {ageLabel(bot.createdAt, now)} · bond {bondFor(bot, now)}

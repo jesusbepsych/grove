@@ -9,7 +9,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const names = ["index.html", "404.html", ".nojekyll", "favicon.svg", "og.jpg", "assets", "__grok", "bots", "memoire", "settings"];
+const names = ["index.html", "404.html", ".nojekyll", "favicon.svg", "og.jpg", "assets", "figures", "__grok", "bots", "memoire", "settings"];
 
 for (const name of names) {
   await rm(resolve(root, name), { recursive: true, force: true });

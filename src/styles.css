@@ -63,96 +63,36 @@
 
 .robot {
   transform-origin: 50% 92%;
-  transition: rotate 0.7s ease, translate 0.7s ease;
+  background: #f4efe6;
 }
 
-.robot .arm-l,
-.robot .arm-r,
-.robot .leg-l,
-.robot .leg-r,
-.robot .head,
-.robot .eye,
-.robot .sleep-mark {
-  transform-box: fill-box;
-  transition: transform 0.7s ease, opacity 0.6s ease;
+.robot[data-stage="baby"],
+.robot[data-stage="toddler"] {
+  scale: 0.82;
 }
-
-.robot .arm-l { transform-origin: 92% 50%; }
-.robot .arm-r { transform-origin: 8% 50%; }
-.robot .leg-l,
-.robot .leg-r { transform-origin: 50% 0%; }
-.robot .head { transform-origin: 50% 100%; }
-.robot .eye { transform-origin: center; }
-.robot .sleep-mark { opacity: 0; }
 
 .robot[data-status="idle"] {
   animation: robot-bob 3.8s ease-in-out infinite;
 }
 
 .robot[data-status="idle"][data-personality="energetic"] {
-  animation-duration: 2.2s;
+  animation-duration: 2.4s;
 }
 
 .robot[data-status="idle"][data-personality="calm"] {
-  animation-duration: 5s;
+  animation-duration: 5.2s;
 }
 
 .robot[data-status="working"] {
-  animation: robot-work 0.7s ease-in-out infinite;
+  animation: robot-work 1.1s ease-in-out infinite;
 }
 
-.robot[data-status="working"] .arm-l {
-  animation: arm-swing-l 0.55s ease-in-out infinite;
-}
-
-.robot[data-status="working"] .arm-r {
-  animation: arm-swing-r 0.55s ease-in-out infinite;
-}
-
-.robot[data-status="working"] .leg-l {
-  animation: leg-step 0.55s ease-in-out infinite;
-}
-
-.robot[data-status="working"] .leg-r {
-  animation: leg-step 0.55s ease-in-out infinite reverse;
-}
-
-.robot[data-status="preparing"] .arm-l {
-  animation: arm-stretch-l 1.8s ease-in-out infinite;
-}
-
-.robot[data-status="preparing"] .arm-r {
-  animation: arm-stretch-r 1.8s ease-in-out infinite;
-}
-
-.robot[data-status="preparing"] .head {
-  animation: head-nod 1.8s ease-in-out infinite;
+.robot[data-status="preparing"] {
+  animation: robot-stretch 2.4s ease-in-out infinite;
 }
 
 .robot[data-status="sleeping"] {
-  animation: robot-breathe 3.4s ease-in-out infinite;
-}
-
-.robot[data-status="sleeping"] .eye {
-  transform: scaleY(0.14);
-}
-
-.robot[data-status="sleeping"] .head {
-  transform: rotate(8deg);
-}
-
-.robot[data-status="sleeping"] .antenna {
-  opacity: 0.35;
-}
-
-.robot[data-status="sleeping"] .sleep-mark {
-  opacity: 0.7;
-  animation: zzz 2.6s ease-in-out infinite;
-}
-
-.robot[data-stage="senior"] .torso,
-.robot[data-stage="legend"] .head {
-  transform: rotate(2deg);
+  animation: robot-breathe 3.6s ease-in-out infinite;
 }
 
 .fold {
@@ -255,39 +195,9 @@
   50% { translate: 0 -1px; }
 }
 
-@keyframes arm-swing-l {
-  0%, 100% { transform: rotate(18deg); }
-  50% { transform: rotate(-36deg); }
-}
-
-@keyframes arm-swing-r {
-  0%, 100% { transform: rotate(-14deg); }
-  50% { transform: rotate(32deg); }
-}
-
-@keyframes arm-stretch-l {
-  0%, 100% { transform: rotate(12deg); }
-  45%, 70% { transform: rotate(-72deg); }
-}
-
-@keyframes arm-stretch-r {
-  0%, 100% { transform: rotate(-10deg); }
-  45%, 70% { transform: rotate(70deg); }
-}
-
-@keyframes head-nod {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(-6deg); }
-}
-
-@keyframes leg-step {
-  0%, 100% { transform: rotate(8deg); }
-  50% { transform: rotate(-8deg); }
-}
-
-@keyframes zzz {
-  0%, 100% { transform: translate(0, 0); opacity: 0.35; }
-  50% { transform: translate(2px, -3px); opacity: 0.85; }
+@keyframes robot-stretch {
+  0%, 100% { translate: 0 0; }
+  40%, 70% { translate: 0 -4px; }
 }
 
 @keyframes density-breathe {
@@ -301,8 +211,8 @@
 }
 
 @keyframes density-run {
-  0%, 100% { transform: translateX(-8px) rotate(-6deg); }
-  50% { transform: translateX(8px) rotate(6deg); }
+  0%, 100% { transform: translateX(-2px) rotate(-1deg); }
+  50% { transform: translateX(2px) rotate(1deg); }
 }
 
 @keyframes density-step {

@@ -30,20 +30,24 @@ export function DensityScene({
     >
       <div className={cn("overflow-hidden", compact ? "h-16" : "h-24")}>
         <svg viewBox="0 0 160 100" className="density-scene h-full w-full" aria-hidden="true">
-          <ellipse cx="80" cy="88" rx="54" ry="5" fill="currentColor" opacity="0.12" />
-          <SceneObject show={rank >= 1} x={18} y={62} kind="pebble" />
-          <SceneObject show={rank >= 1} x={128} y={58} kind="page" />
-          <SceneObject show={rank >= 2} x={22} y={34} kind="cup" />
-          <SceneObject show={rank >= 2} x={126} y={30} kind="leaf" />
-          <SceneObject show={rank >= 3} x={8} y={48} kind="page" />
-          <SceneObject show={rank >= 3} x={138} y={70} kind="pebble" />
+          <ellipse cx="80" cy="90" rx="46" ry="4" fill="currentColor" opacity="0.14" />
+          <path d="M18 84c18-10 106-10 124 0" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.2" />
+          <SceneObject show={rank >= 1} x={22} y={64} kind="pebble" />
+          <SceneObject show={rank >= 1} x={132} y={60} kind="page" />
+          <SceneObject show={rank >= 2} x={26} y={36} kind="cup" />
+          <SceneObject show={rank >= 2} x={128} y={32} kind="leaf" />
+          <SceneObject show={rank >= 3} x={10} y={50} kind="page" />
+          <SceneObject show={rank >= 3} x={146} y={72} kind="pebble" />
           <g className="density-figure">
-            <circle cx="80" cy="34" r="9" fill="currentColor" />
-            <rect x="71" y="45" width="18" height="20" rx="8" fill="currentColor" />
-            <rect x="72" y="64" width="6" height="16" rx="3" fill="currentColor" />
-            <rect x="82" y="64" width="6" height="16" rx="3" fill="currentColor" />
-            <rect x={rank >= 1 ? 54 : 58} y={rank >= 3 ? 46 : 50} width="14" height="4.5" rx="2" fill="currentColor" />
-            <rect x={rank >= 1 ? 92 : 88} y={rank >= 3 ? 44 : 50} width="14" height="4.5" rx="2" fill="currentColor" />
+            <ellipse cx="80" cy="30" rx="8" ry="9" fill="currentColor" />
+            <path d="M72 26c2-8 14-8 16 0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            <path d="M70 48c2 8 6 14 10 16 4-2 8-8 10-16 2 2 4 8 2 14-6 4-18 4-24 0-2-6 0-12 2-14z" fill="currentColor" />
+            <g className="density-legs">
+              <rect x="73" y="64" width="5.5" height="16" rx="2.6" fill="currentColor" />
+              <rect x="82" y="64" width="5.5" height="16" rx="2.6" fill="currentColor" />
+            </g>
+            <rect x={rank >= 1 ? 54 : 60} y={rank >= 3 ? 46 : 50} width="14" height="4.2" rx="2" fill="currentColor" />
+            <rect x={rank >= 1 ? 92 : 86} y={rank >= 3 ? 44 : 50} width="14" height="4.2" rx="2" fill="currentColor" />
           </g>
         </svg>
       </div>

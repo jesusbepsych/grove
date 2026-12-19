@@ -17,6 +17,8 @@ export type Stage = "baby" | "toddler" | "junior" | "adult" | "senior" | "legend
 
 export type BotStatus = "idle" | "working" | "sleeping";
 
+export type FigurePose = BotStatus | "preparing";
+
 export type Routine = {
   id: string;
   title: string;

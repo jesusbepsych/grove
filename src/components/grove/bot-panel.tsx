@@ -122,7 +122,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function RoutineEditor({
+export function RoutineEditor({
   botId,
   botName,
   routine,
@@ -259,7 +259,7 @@ function routineChangeCopy(name: string, draft: Routine): string {
   return `${name} will run ${draft.title} at ${formatClock(draft.time)} on ${days}.${local}`;
 }
 
-function Retire({ botId, name, baby }: { botId: string; name: string; baby: boolean }) {
+export function Retire({ botId, name, baby }: { botId: string; name: string; baby: boolean }) {
   const now = useNow();
   const retireBot = useGrove((state) => state.retireBot);
   const [ask, setAsk] = useState(false);

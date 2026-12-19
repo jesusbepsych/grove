@@ -10,6 +10,7 @@ import type {
   BotRole,
   BotStatus,
   DensityLevel,
+  FigurePose,
   GEvent,
   Jot,
   Personality,
@@ -139,6 +140,35 @@ export function bondFor(bot: Bot, now: Date): number {
   const runs = Math.min(routineRuns(bot, now), 260);
   const score = age * 0.07 + runs * 0.3 + bot.interactions * 1.5;
   return Math.round(Math.max(0, Math.min(100, score)));
+}
+
+export function nextRoutineMinutes(bot: Bot, now: Date): number | null {
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const dow = now.getDay();
+  let best: number | null = null;
+  for (const routine of bot.routines) {
+    if (!routine.enabled || routine.paused || routine.days.length === 0) continue;
+    const start = minutesOf(routine.time);
+    for (let ahead = 0; ahead < 8; ahead += 1) {
+      const day = (dow + ahead) % 7;
+      if (!routine.days.includes(day)) continue;
+      let delta = ahead * 24 * 60 + start - minutes;
+      if (delta < -50) continue;
+      if (delta < 0) delta = 0;
+      if (best === null || delta < best) best = delta;
+      break;
+    }
+  }
+  return best;
+}
+
+export function figurePose(bot: Bot, now: Date): FigurePose {
+  if (bot.discontinued) return "sleeping";
+  if (statusFor(bot, now) === "working") return "working";
+  const next = nextRoutineMinutes(bot, now);
+  if (next === null) return "sleeping";
+  if (next <= 24 * 60) return "preparing";
+  return "sleeping";
 }
 
 export function statusFor(bot: Bot, now: Date): BotStatus {

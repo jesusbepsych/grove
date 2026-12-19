@@ -62,54 +62,124 @@
 }
 
 .robot {
-  transform-origin: 50% 86%;
+  transform-origin: 50% 92%;
+  transition: rotate 0.7s ease, translate 0.7s ease;
 }
 
+.robot .arm-l,
+.robot .arm-r,
+.robot .leg-l,
+.robot .leg-r,
+.robot .head,
+.robot .eye,
+.robot .sleep-mark {
+  transform-box: fill-box;
+  transition: transform 0.7s ease, opacity 0.6s ease;
+}
+
+.robot .arm-l { transform-origin: 92% 50%; }
+.robot .arm-r { transform-origin: 8% 50%; }
+.robot .leg-l,
+.robot .leg-r { transform-origin: 50% 0%; }
+.robot .head { transform-origin: 50% 100%; }
+.robot .eye { transform-origin: center; }
+.robot .sleep-mark { opacity: 0; }
+
 .robot[data-status="idle"] {
-  animation: robot-bob 3.6s ease-in-out infinite;
+  animation: robot-bob 3.8s ease-in-out infinite;
 }
 
 .robot[data-status="idle"][data-personality="energetic"] {
-  animation-duration: 1.7s;
+  animation-duration: 2.2s;
 }
 
 .robot[data-status="idle"][data-personality="calm"] {
-  animation-duration: 4.8s;
+  animation-duration: 5s;
 }
 
-.robot[data-status="idle"][data-personality="curious"] {
-  animation-name: robot-tilt;
+.robot[data-status="working"] {
+  animation: robot-work 0.7s ease-in-out infinite;
 }
 
 .robot[data-status="working"] .arm-l {
-  transform-box: fill-box;
-  transform-origin: center;
   animation: arm-swing-l 0.55s ease-in-out infinite;
 }
 
 .robot[data-status="working"] .arm-r {
-  transform-box: fill-box;
-  transform-origin: center;
   animation: arm-swing-r 0.55s ease-in-out infinite;
 }
 
+.robot[data-status="working"] .leg-l {
+  animation: leg-step 0.55s ease-in-out infinite;
+}
+
+.robot[data-status="working"] .leg-r {
+  animation: leg-step 0.55s ease-in-out infinite reverse;
+}
+
+.robot[data-status="preparing"] .arm-l {
+  animation: arm-stretch-l 1.8s ease-in-out infinite;
+}
+
+.robot[data-status="preparing"] .arm-r {
+  animation: arm-stretch-r 1.8s ease-in-out infinite;
+}
+
+.robot[data-status="preparing"] .head {
+  animation: head-nod 1.8s ease-in-out infinite;
+}
+
+.robot[data-status="sleeping"] {
+  animation: robot-breathe 3.4s ease-in-out infinite;
+}
+
 .robot[data-status="sleeping"] .eye {
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: scaleY(0.16);
+  transform: scaleY(0.14);
+}
+
+.robot[data-status="sleeping"] .head {
+  transform: rotate(8deg);
 }
 
 .robot[data-status="sleeping"] .antenna {
   opacity: 0.35;
 }
 
+.robot[data-status="sleeping"] .sleep-mark {
+  opacity: 0.7;
+  animation: zzz 2.6s ease-in-out infinite;
+}
+
+.robot[data-stage="senior"] .torso,
+.robot[data-stage="legend"] .head {
+  transform: rotate(2deg);
+}
+
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.4s ease;
+}
+
+.fold[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.fold-inner {
+  overflow: hidden;
+}
+
+.roster-card {
+  transition: box-shadow 0.3s ease, transform 0.3s ease;
+}
+
 .density-figure {
-  transform-origin: 50% 80%;
+  transform-origin: 50% 85%;
 }
 
 .density-card[data-level="calm"] .density-figure,
 .density-card[data-level="light"] .density-figure {
-  color: var(--color-teal);
+  color: var(--color-teal-deep);
 }
 
 .density-card[data-level="busy"] .density-figure,
@@ -118,11 +188,11 @@
 }
 
 .density-card[data-level="calm"] {
-  background: var(--color-mist);
+  background: color-mix(in srgb, var(--color-mist) 80%, white);
 }
 
 .density-card[data-level="light"] {
-  background: color-mix(in srgb, var(--color-mist) 70%, var(--color-sand));
+  background: color-mix(in srgb, var(--color-mist) 55%, var(--color-sand));
 }
 
 .density-card[data-level="busy"] {
@@ -130,77 +200,128 @@
 }
 
 .density-card[data-level="emergency"] {
-  background: color-mix(in srgb, var(--color-sand) 55%, var(--color-clay));
+  background: color-mix(in srgb, var(--color-sand) 42%, var(--color-clay));
+  color: var(--color-ink);
 }
 
 .density-card[data-level="calm"] .density-scene {
-  transform: scale(0.9);
+  transform: scale(0.92);
 }
 
 .density-card[data-level="emergency"] .density-scene {
-  transform: scale(1.06);
+  transform: scale(1.05);
 }
 
 .density-card[data-level="calm"] .density-figure {
-  animation: density-breathe 4.6s ease-in-out infinite;
+  animation: density-breathe 4.8s ease-in-out infinite;
 }
 
 .density-card[data-level="light"] .density-figure {
-  animation: density-hasty 1.5s ease-in-out infinite;
+  animation: density-hasty 1.6s ease-in-out infinite;
+}
+
+.density-card[data-level="light"] .density-legs {
+  animation: density-step 1.6s ease-in-out infinite;
 }
 
 .density-card[data-level="busy"] .density-figure {
-  animation: density-hasty 1s ease-in-out infinite;
+  animation: density-hasty 0.95s ease-in-out infinite;
 }
 
 .density-card[data-level="emergency"] .density-figure {
-  animation: density-run 0.42s ease-in-out infinite;
+  animation: density-run 0.38s ease-in-out infinite;
+}
+
+.density-card[data-level="emergency"] .density-legs {
+  animation: density-step 0.38s linear infinite;
 }
 
 .density-obj {
-  transition: opacity 240ms ease-out;
+  transition: opacity 420ms ease, transform 420ms ease;
 }
 
 @keyframes robot-bob {
   0%, 100% { translate: 0 0; }
-  50% { translate: 0 -2px; }
+  50% { translate: 0 -3px; }
 }
 
-@keyframes robot-tilt {
-  0%, 100% { rotate: -2deg; }
-  50% { rotate: 3deg; }
+@keyframes robot-work {
+  0%, 100% { translate: 0 0; rotate: -1deg; }
+  50% { translate: 0 -2px; rotate: 1.5deg; }
+}
+
+@keyframes robot-breathe {
+  0%, 100% { translate: 0 1px; }
+  50% { translate: 0 -1px; }
 }
 
 @keyframes arm-swing-l {
-  0%, 100% { rotate: 8deg; }
-  50% { rotate: -22deg; }
+  0%, 100% { transform: rotate(18deg); }
+  50% { transform: rotate(-36deg); }
 }
 
 @keyframes arm-swing-r {
-  0%, 100% { rotate: -6deg; }
-  50% { rotate: 24deg; }
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(32deg); }
+}
+
+@keyframes arm-stretch-l {
+  0%, 100% { transform: rotate(12deg); }
+  45%, 70% { transform: rotate(-72deg); }
+}
+
+@keyframes arm-stretch-r {
+  0%, 100% { transform: rotate(-10deg); }
+  45%, 70% { transform: rotate(70deg); }
+}
+
+@keyframes head-nod {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-6deg); }
+}
+
+@keyframes leg-step {
+  0%, 100% { transform: rotate(8deg); }
+  50% { transform: rotate(-8deg); }
+}
+
+@keyframes zzz {
+  0%, 100% { transform: translate(0, 0); opacity: 0.35; }
+  50% { transform: translate(2px, -3px); opacity: 0.85; }
 }
 
 @keyframes density-breathe {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2px); }
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(-1deg); }
 }
 
 @keyframes density-hasty {
   0%, 100% { transform: translate(0, 0) rotate(0deg); }
-  50% { transform: translate(4px, -1px) rotate(3deg); }
+  50% { transform: translate(5px, -2px) rotate(4deg); }
 }
 
 @keyframes density-run {
-  0%, 100% { transform: translateX(-7px) rotate(-4deg); }
-  50% { transform: translateX(8px) rotate(4deg); }
+  0%, 100% { transform: translateX(-8px) rotate(-6deg); }
+  50% { transform: translateX(8px) rotate(6deg); }
+}
+
+@keyframes density-step {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(0.86); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .robot,
-  .robot[data-status="working"] .arm-l,
-  .robot[data-status="working"] .arm-r,
-  .density-figure {
+  .robot .arm-l,
+  .robot .arm-r,
+  .robot .leg-l,
+  .robot .leg-r,
+  .robot .head,
+  .robot .sleep-mark,
+  .density-figure,
+  .density-legs,
+  .fold {
     animation: none !important;
+    transition: none !important;
   }
 }

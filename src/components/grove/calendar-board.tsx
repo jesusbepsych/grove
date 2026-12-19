@@ -48,6 +48,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   const remoteEvents = useGrove((state) => state.remoteEvents);
   const remoteMessage = useGrove((state) => state.remoteMessage);
   const showSample = useGrove((state) => state.showSample);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const today = dayKey(now);
 
   useEffect(() => {
@@ -70,34 +71,24 @@ export function CalendarBoard({ now }: { now: Date }) {
   };
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 space-y-4">
         <Roster now={now} bots={activeBots} />
         <JotComposer selected={selected || today} />
-        <div className="flex flex-wrap items-center gap-2">
-          <SourceToggle on={sources.bots} onClick={() => toggleSource("bots")} label="Bots" />
-          <SourceToggle on={sources.events} onClick={() => toggleSource("events")} label="Calendar" />
-          <SourceToggle on={sources.jots} onClick={() => toggleSource("jots")} label="Jots" />
-          <span className="text-xs text-mute">
-            {remote === "google" ? "Google Calendar" : showSample ? "Sample calendar" : "Calendar hidden"}
-          </span>
-        </div>
-        {remote !== "google" && remote !== "idle" ? (
-          <p className="text-sm text-mute">
-            {remoteMessage || "Google Calendar isn't available yet."}{" "}
-            {remote === "login" ? (
-              <button type="button" className="text-teal-deep underline" onClick={continueCalendarLogin}>
-                Continue with Grok
-              </button>
-            ) : null}
-          </p>
-        ) : null}
         <section className="rounded-3xl bg-paper p-3 shadow-card sm:p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-2xl sm:text-3xl">
               {view === "week" ? `Week of ${format(startOfWeek(focus, { weekStartsOn }), "MMM d")}` : format(focus, "MMMM yyyy")}
             </h2>
-            <div className="flex gap-1">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="h-11 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"
+                aria-expanded={filtersOpen}
+                onClick={() => setFiltersOpen((open) => !open)}
+              >
+                Filters
+              </button>
               <Button variant="quiet" className="size-11 px-0" onClick={() => shift(-1)} aria-label="Previous">
                 ‹
               </Button>
@@ -109,6 +100,28 @@ export function CalendarBoard({ now }: { now: Date }) {
               </Button>
             </div>
           </div>
+          <div className="fold" data-open={filtersOpen ? "true" : "false"}>
+            <div className="fold-inner">
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <SourceToggle on={sources.bots} onClick={() => toggleSource("bots")} label="Bots" />
+                <SourceToggle on={sources.events} onClick={() => toggleSource("events")} label="Calendar" />
+                <SourceToggle on={sources.jots} onClick={() => toggleSource("jots")} label="Jots" />
+                <span className="text-xs text-mute">
+                  {remote === "google" ? "Google Calendar" : showSample ? "Sample calendar" : "Calendar hidden"}
+                </span>
+              </div>
+            </div>
+          </div>
+          {remote !== "google" && remote !== "idle" ? (
+            <p className="mb-3 text-sm text-mute">
+              {remoteMessage || "Google Calendar isn't available yet."}{" "}
+              {remote === "login" ? (
+                <button type="button" className="text-teal-deep underline" onClick={continueCalendarLogin}>
+                  Continue with Grok
+                </button>
+              ) : null}
+            </p>
+          ) : null}
           {view === "week" ? (
             <WeekGrid
               now={now}
@@ -131,15 +144,17 @@ export function CalendarBoard({ now }: { now: Date }) {
             />
           )}
         </section>
-        <DayDetail
-            now={now}
-            date={selectedDate}
-            bots={sources.bots ? activeBots : []}
-            events={sources.events ? events : []}
-            jots={sources.jots ? jots : []}
-          />
       </div>
-      <ActivityFeed />
+      <div className="space-y-4 lg:sticky lg:top-0">
+        <DayDetail
+          now={now}
+          date={selectedDate}
+          bots={sources.bots ? activeBots : []}
+          events={sources.events ? events : []}
+          jots={sources.jots ? jots : []}
+        />
+        <ActivityFeed />
+      </div>
     </div>
   );
 }

@@ -24,6 +24,7 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
+      - run: node scripts/unpublish-branch-pages.mjs
       - run: npm run build:pages
       - run: npm run preview:restart
       - run: node scripts/assemble-pages.mjs

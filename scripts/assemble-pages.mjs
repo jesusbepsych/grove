@@ -22,9 +22,11 @@ function tidy(html) {
   return html.replace(/<link rel="manifest" href="\/__grok\/manifest\.webmanifest">/g, "");
 }
 
-async function html(pathname) {
+async function html(pathname, allowMissing = false) {
   const response = await fetch(new URL(pathname, origin));
-  if (!response.ok) throw new Error(`${pathname} returned ${response.status}`);
+  if (!response.ok && !(allowMissing && response.status === 404)) {
+    throw new Error(`${pathname} returned ${response.status}`);
+  }
   const text = tidy(await response.text());
   if (!text.includes("Grove") || !text.includes("/grove/assets/")) {
     throw new Error(`${pathname} is not the Grove app shell`);
@@ -35,16 +37,18 @@ async function html(pathname) {
 await mkdir(out, { recursive: true });
 await cp(resolve(root, ".vercel/output/static"), out, { recursive: true });
 
-let home = "";
 for (const [route, file] of ROUTES) {
   const body = await html(route === "/" ? "/grove/" : `/grove${route}`);
-  if (route === "/") home = body;
   const dest = resolve(out, file);
   await mkdir(dirname(dest), { recursive: true });
   await writeFile(dest, body);
 }
 
-await writeFile(resolve(out, "404.html"), home);
+const missing = await html("/grove/does-not-exist", true);
+if (!missing.includes("Not found")) {
+  throw new Error("404 page did not render the Grove not-found view");
+}
+await writeFile(resolve(out, "404.html"), missing);
 await mkdir(resolve(out, "__grok"), { recursive: true });
 await writeFile(
   resolve(out, "__grok/manifest.webmanifest"),

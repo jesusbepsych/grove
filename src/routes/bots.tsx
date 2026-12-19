@@ -102,7 +102,7 @@ function RosterCard({ bot, now }: { bot: Bot; now: Date }) {
           {scheduleOpen ? "Hide schedule" : "Schedule"}
         </button>
       </div>
-      <div className="fold" data-open={scheduleOpen ? "true" : "false"}>
+      <div className="fold" data-open={scheduleOpen ? "true" : "false"} inert={scheduleOpen ? undefined : true}>
         <div className="fold-inner">
           <div className="space-y-3 border-t border-line/70 px-3 py-3">
             <ul className="space-y-1 text-sm">

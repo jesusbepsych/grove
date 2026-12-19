@@ -26,6 +26,8 @@ const NAV = [
 export function Shell({ children }: { children: ReactNode }) {
   const now = useNow();
   const path = useRouterState({ select: (state) => state.location.pathname });
+  const view = useGrove((state) => state.view);
+  const setView = useGrove((state) => state.setView);
   const onCalendar = path === "/";
   const density = useDensityReading();
 
@@ -70,6 +72,24 @@ export function Shell({ children }: { children: ReactNode }) {
             </p>
           </div>
           <SearchButton />
+          {onCalendar ? (
+            <div className="flex rounded-full bg-paper p-1 shadow-card">
+              {(["week", "month"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setView(mode)}
+                  className={cn(
+                    "h-9 rounded-full px-3 text-sm capitalize",
+                    view === mode ? "bg-teal text-paper" : "text-mute",
+                  )}
+                  aria-pressed={view === mode}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </header>
         <CalendarSync />
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 py-4 md:px-6">{children}</main>
@@ -128,9 +148,9 @@ function MobileDensity({ level, count }: { level: ReturnType<typeof densityLevel
     return () => window.removeEventListener("pointerdown", onPointer);
   }, [open]);
   return (
-    <div ref={rootRef} className="relative z-10 shrink-0 px-3 pt-1 pb-2 md:hidden">
+    <div ref={rootRef} className={cn("relative shrink-0 px-3 pt-1 pb-2 md:hidden", open ? "z-40" : "z-10")}>
       {open ? (
-        <div className="absolute bottom-full left-3 z-40 mb-2 max-h-[calc(100dvh-9rem)] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
+        <div className="absolute bottom-full left-3 mb-2 max-h-[calc(100dvh-9rem)] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
           <DensityScene level={level} count={count} compact className="w-full" />
         </div>
       ) : null}

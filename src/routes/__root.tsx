@@ -1,9 +1,10 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { ClockProvider } from "@/components/grove/clock";
+import { Shell } from "@/components/grove/shell";
 import appCss from "../styles.css?url";
 
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path.replace(/^\//, "")}`;
@@ -33,6 +34,7 @@ export const Route = createRootRoute({
     ],
   }),
   component: RootComponent,
+  notFoundComponent: NotFound,
 });
 
 function RootComponent() {
@@ -59,5 +61,19 @@ function RootComponent() {
         <Scripts />
       </body>
     </html>
+  );
+}
+
+function NotFound() {
+  return (
+    <Shell>
+      <div className="mx-auto max-w-md rounded-3xl bg-paper p-6 shadow-card">
+        <h1 className="font-display text-4xl">Not found</h1>
+        <p className="mt-2 text-sm text-mute">That page isn't in Grove. The calendar is still here.</p>
+        <Link to="/" className="mt-4 inline-flex h-11 items-center rounded-full bg-teal px-4 text-sm font-medium text-paper">
+          Back to the calendar
+        </Link>
+      </div>
+    </Shell>
   );
 }

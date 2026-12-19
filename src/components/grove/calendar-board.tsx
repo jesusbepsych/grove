@@ -106,7 +106,12 @@ export function CalendarBoard({ now }: { now: Date }) {
               </Button>
             </div>
           </div>
-          <div id="calendar-filters" className="fold relative z-20 scroll-mb-32" data-open={filtersOpen ? "true" : "false"}>
+          <div
+            id="calendar-filters"
+            className="fold relative z-20 scroll-mb-32"
+            data-open={filtersOpen ? "true" : "false"}
+            inert={filtersOpen ? undefined : true}
+          >
             <div className="fold-inner">
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <SourceToggle on={sources.bots} onClick={() => toggleSource("bots")} label="Bots" />

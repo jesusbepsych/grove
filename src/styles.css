@@ -110,19 +110,19 @@
 }
 
 .density-card[data-level="calm"] {
-  background: color-mix(in srgb, var(--color-mist) 80%, white);
+  background: #d7efe9;
 }
 
 .density-card[data-level="light"] {
-  background: color-mix(in srgb, var(--color-mist) 55%, var(--color-sand));
+  background: #e7f4ef;
 }
 
 .density-card[data-level="busy"] {
-  background: var(--color-sand);
+  background: #f6d3ae;
 }
 
 .density-card[data-level="emergency"] {
-  background: color-mix(in srgb, var(--color-sand) 42%, var(--color-clay));
+  background: #e8915a;
   color: var(--color-ink);
 }
 

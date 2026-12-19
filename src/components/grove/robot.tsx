@@ -1,23 +1,15 @@
 import { cn } from "@/lib/cn";
 import { stageFor } from "@/lib/grove/model";
-import type { Bot, BotRole, BotStatus, FigurePose } from "@/lib/grove/types";
+import type { Bot, BotRole, BotStatus, FigurePose, Stage } from "@/lib/grove/types";
 import { useMotion } from "./motion";
 import { useId } from "react";
 
-const HEADS: Record<BotRole, string> = {
-  research: "M26 36c0-13 6-22 14-22s14 9 14 22c0 11-6 17-14 17s-14-6-14-17z",
-  writing: "M29 37c0-13 5-21 11-21s11 8 11 21c1 9-4 15-11 15s-12-6-11-15z",
-  ops: "M24 38c0-11 7-20 16-20s16 9 16 20c0 10-7 16-16 16s-16-6-16-16z",
-  wellness: "M25 38c0-13 7-22 15-22s15 9 15 22-7 17-15 17-15-4-15-17z",
-  creative: "M27 38c0-12 5-20 13-20s13 8 13 20c0 10-6 16-13 16s-13-6-13-16z",
-};
-
-const TORSOS: Record<BotRole, string> = {
-  research: "M29 62c0-8 5-13 11-13s11 5 11 13c2 14 3 24 0 32-3 6-6 8-11 8s-8-2-11-8c-3-8-2-18 0-32z",
-  writing: "M31 62c0-8 4-13 9-13s9 5 9 13c1 14 2 24 0 32-2 6-5 8-9 8s-7-2-9-8c-2-8-1-18 0-32z",
-  ops: "M23 64c0-9 7-15 17-15s17 6 17 15c2 13 2 22-2 30-4 6-9 8-15 8s-11-2-15-8c-4-8-4-17-2-30z",
-  wellness: "M27 66c0-11 6-17 13-17s13 6 13 17c2 12 2 20-1 28-4 7-7 9-12 9s-8-2-12-9c-3-8-3-16-1-28z",
-  creative: "M28 60c1-8 5-13 12-13s11 5 12 13c2 15 3 26 0 34-3 6-6 8-12 8s-9-2-12-8c-3-8-2-19 0-34z",
+const CAST: Record<BotRole, { body: string; shade: string; accent: string; face: string }> = {
+  research: { body: "#0e7c72", shade: "#063f3b", accent: "#9ee7de", face: "#fffaf2" },
+  writing: { body: "#243044", shade: "#141b2b", accent: "#f0d48a", face: "#fff8ee" },
+  ops: { body: "#e07a3d", shade: "#9a4318", accent: "#143f3b", face: "#ffe4cc" },
+  wellness: { body: "#2f9d6a", shade: "#1a6844", accent: "#b6e38a", face: "#fff4ea" },
+  creative: { body: "#6a56d6", shade: "#3a2d86", accent: "#ff8b62", face: "#fff6ef" },
 };
 
 export function Robot({
@@ -35,10 +27,10 @@ export function Robot({
 }) {
   const stage = stageFor(bot.createdAt, now);
   const pose: FigurePose = status ?? "idle";
-  const role: BotRole = bot.role in HEADS ? bot.role : "research";
+  const role: BotRole = bot.role in CAST ? bot.role : "research";
   const ref = useMotion<SVGSVGElement>();
   const uid = useId().replace(/:/g, "");
-  const aged = stage === "senior" || stage === "legend";
+  const ink = CAST[role];
 
   return (
     <svg
@@ -49,68 +41,210 @@ export function Robot({
       data-status={pose}
       data-personality={bot.personality}
       data-stage={stage}
+      data-role={role}
       role="img"
       aria-label={label ?? `${bot.name}, ${pose}`}
     >
       <defs>
         <linearGradient id={`${uid}-body`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#8b9894" />
-          <stop offset="0.42" stopColor="#4a5a56" />
-          <stop offset="1" stopColor="#2c3835" />
+          <stop offset="0" stopColor={ink.body} />
+          <stop offset="1" stopColor={ink.shade} />
         </linearGradient>
-        <radialGradient id={`${uid}-face`} cx="40%" cy="35%" r="70%">
-          <stop offset="0" stopColor="#fffaf2" />
-          <stop offset="1" stopColor="#e7dfd2" />
-        </radialGradient>
       </defs>
-      <ellipse cx="40" cy="106" rx="14" ry="2.4" fill="#24302e" opacity="0.14" />
-      <g className="leg leg-l">
-        <path d="M30 84c-1 8 0 14 2 18 1 1 5 1 6-1 0-6-1-12-1-17z" fill={`url(#${uid}-body)`} />
-        <ellipse cx="34" cy="104" rx="5.5" ry="2.1" fill="#2c3835" />
-      </g>
-      <g className="leg leg-r">
-        <path d="M50 84c1 8 0 14-2 18-1 1-5 1-6-1 0-6 1-12 1-17z" fill={`url(#${uid}-body)`} />
-        <ellipse cx="46" cy="104" rx="5.5" ry="2.1" fill="#2c3835" />
-      </g>
+      <ellipse cx="40" cy="106" rx="16" ry="2.6" fill="#24302e" opacity="0.16" />
+      <Cast role={role} uid={uid} stage={stage} />
+    </svg>
+  );
+}
+
+function Cast({ role, uid, stage }: { role: BotRole; uid: string; stage: Stage }) {
+  const ink = CAST[role];
+  const fill = `url(#${uid}-body)`;
+  const aged = stage === "senior" || stage === "legend";
+  return (
+    <>
+      <g className="leg leg-l">{role === "ops" ? <Boot side="l" ink={ink} /> : <Limb side="l" fill={fill} thin={role === "research" || role === "writing"} />}</g>
+      <g className="leg leg-r">{role === "ops" ? <Boot side="r" ink={ink} /> : <Limb side="r" fill={fill} thin={role === "research" || role === "writing"} />}</g>
       <g className="arm arm-l">
-        <path d="M27 64c-9 2-13 10-11 16 1 3 6 4 8 1 4-5 6-11 4-16z" fill={`url(#${uid}-body)`} />
-        {role === "creative" ? <path d="M16 78l-7 8" stroke="#c47a55" strokeWidth="1.7" strokeLinecap="round" /> : null}
+        <Arm side="l" fill={role === "wellness" ? ink.accent : fill} />
+        {role === "creative" ? <path d="M14 70c2-14 6-20 8-22" stroke={ink.accent} strokeWidth="3" strokeLinecap="round" /> : null}
+        {role === "ops" ? <path d="M16 78h8v3h-5l1 6h-4z" fill={ink.accent} /> : null}
       </g>
       <g className="arm arm-r">
-        <path d="M53 64c9 2 13 10 11 16-1 3-6 4-8 1-4-5-6-11-4-16z" fill={`url(#${uid}-body)`} />
-        {role === "writing" ? <path d="M62 74h7l1 10h-7z" fill="#f7f3ea" stroke="#24302e" strokeWidth="0.6" /> : null}
+        <Arm side="r" fill={role === "wellness" ? ink.accent : fill} />
+        {role === "writing" ? <path d="M60 66c8-16 14-18 16-14" stroke={ink.accent} strokeWidth="2.4" strokeLinecap="round" /> : null}
       </g>
       <g className="torso">
-        <path d={TORSOS[role]} fill={`url(#${uid}-body)`} />
-        <path d="M34 64c4-4 10-4 14 0" fill="none" stroke="#d5ddd9" strokeWidth="1.1" strokeLinecap="round" opacity="0.55" />
-        {role === "research" ? <circle cx="40" cy="76" r="3.1" fill="#1f7a74" /> : null}
-        {role === "ops" ? <path d="M30 70h22" stroke="#c47a55" strokeWidth="2.2" strokeLinecap="round" /> : null}
-        {role === "wellness" ? <path d="M40 74c4-6 8 0 0 7-8-7-4-13 0-7z" fill="#1f7a74" /> : null}
-        {role === "creative" ? <circle cx="48" cy="78" r="2.2" fill="#c47a55" /> : null}
-        {role === "writing" ? <path d="M36 78h8" stroke="#1f7a74" strokeWidth="1.4" strokeLinecap="round" /> : null}
+        {role === "research" ? <ResearchBody fill={fill} ink={ink} /> : null}
+        {role === "writing" ? <WritingBody fill={fill} ink={ink} /> : null}
+        {role === "ops" ? <OpsBody fill={fill} ink={ink} /> : null}
+        {role === "wellness" ? <WellnessBody fill={fill} ink={ink} /> : null}
+        {role === "creative" ? <CreativeBody fill={fill} ink={ink} /> : null}
       </g>
       <g className="head">
-        {role === "creative" ? <path d="M30 22c4-10 16-8 16 2" fill="#c47a55" /> : null}
-        <path d={HEADS[role]} fill={`url(#${uid}-body)`} />
-        <path d="M30 26c3-8 12-12 18-7" fill="none" stroke="#d7e0dc" strokeWidth="1.4" strokeLinecap="round" opacity="0.7" />
-        <ellipse cx="40" cy="38" rx="11" ry="9" fill={`url(#${uid}-face)`} />
-        <ellipse className="eye" cx="36" cy="37.5" rx="1.45" ry="2.05" fill="#24302e" />
-        <ellipse className="eye" cx="44.5" cy="37.5" rx="1.45" ry="2.05" fill="#24302e" />
-        <circle cx="36.6" cy="36.8" r="0.45" fill="#fffaf2" />
-        {role === "research" ? (
-          <circle cx="44.5" cy="37.5" r="3.6" fill="none" stroke="#1f7a74" strokeWidth="1.3" />
-        ) : null}
-        {aged ? (
-          <g fill="none" stroke="#24302e" strokeWidth="1" opacity="0.75">
-            <ellipse cx="36" cy="37.5" rx="3.4" ry="2.6" />
-            <ellipse cx="44.5" cy="37.5" rx="3.4" ry="2.6" />
-            <path d="M39.4 37.5h1.6" />
-          </g>
-        ) : null}
+        {role === "research" ? <ResearchHead ink={ink} /> : null}
+        {role === "writing" ? <WritingHead ink={ink} /> : null}
+        {role === "ops" ? <OpsHead ink={ink} /> : null}
+        {role === "wellness" ? <WellnessHead ink={ink} /> : null}
+        {role === "creative" ? <CreativeHead ink={ink} /> : null}
+        {aged ? <Glasses y={role === "research" ? 30 : role === "ops" ? 38 : 34} /> : null}
         {stage === "legend" ? (
-          <path d="M30 24c4-6 16-6 20 0" fill="none" stroke="#c47a55" strokeWidth="1.3" strokeLinecap="round" opacity="0.8" />
+          <path d="M24 16c6-7 26-7 32 0" fill="none" stroke={ink.accent} strokeWidth="1.6" strokeLinecap="round" />
         ) : null}
       </g>
-    </svg>
+    </>
+  );
+}
+
+function Arm({ side, fill }: { side: "l" | "r"; fill: string }) {
+  const d = side === "l" ? "M27 64c-3 1-8 8-7 16 1 4 6 4 7 1 2-6 3-12 0-17z" : "M53 64c3 1 8 8 7 16-1 4-6 4-7 1-2-6-3-12 0-17z";
+  return <path d={d} fill={fill} />;
+}
+
+function Limb({ side, fill, thin }: { side: "l" | "r"; fill: string; thin: boolean }) {
+  const x = side === "l" ? 32 : 48;
+  return (
+    <>
+      <path d={`M${x} 84c${side === "l" ? -1 : 1} 8 0 14 0 18`} stroke={fill} strokeWidth={thin ? 4.4 : 6} strokeLinecap="round" />
+      <ellipse cx={x} cy="104" rx={thin ? 4.2 : 5.4} ry="2.2" fill="#1c2422" />
+    </>
+  );
+}
+
+function Boot({ side, ink }: { side: "l" | "r"; ink: (typeof CAST)["ops"] }) {
+  const x = side === "l" ? 24 : 44;
+  return (
+    <>
+      <path d={`M${x + 6} 82c-1 8 0 12 1 16h8c1-6 0-12-1-16z`} fill={ink.shade} />
+      <path d={`M${x} 98h16v6h-16z`} fill="#2a2420" />
+    </>
+  );
+}
+
+function ResearchBody({ fill, ink }: { fill: string; ink: (typeof CAST)["research"] }) {
+  return (
+    <>
+      <path d="M31 60c0-6 4-10 9-10s9 4 9 10c1 12 2 22 0 30-2 5-5 7-9 7s-7-2-9-7c-2-8-1-18 0-30z" fill={fill} />
+      <path d="M30 66c6 8 14 8 20 0v8c-6 6-14 6-20 0z" fill={ink.accent} />
+    </>
+  );
+}
+
+function WritingBody({ fill, ink }: { fill: string; ink: (typeof CAST)["writing"] }) {
+  return (
+    <>
+      <path d="M30 58h20v40c0 4-4 6-10 6s-10-2-10-6z" fill={fill} />
+      <path d="M34 70h12v14h-12z" fill={ink.face} />
+      <path d="M36 74h8M36 78h6" stroke={ink.shade} strokeWidth="1.2" strokeLinecap="round" />
+    </>
+  );
+}
+
+function OpsBody({ fill, ink }: { fill: string; ink: (typeof CAST)["ops"] }) {
+  return (
+    <>
+      <path d="M20 62c0-8 8-14 20-14s20 6 20 14v28c0 6-8 10-20 10s-20-4-20-10z" fill={fill} />
+      <path d="M24 74h32v5H24z" fill={ink.accent} />
+      <circle cx="40" cy="76.5" r="2" fill={ink.body} />
+    </>
+  );
+}
+
+function WellnessBody({ fill, ink }: { fill: string; ink: (typeof CAST)["wellness"] }) {
+  return (
+    <>
+      <ellipse cx="40" cy="78" rx="16" ry="18" fill={fill} />
+      <path d="M40 68c5-8 12-2 6 6-6 4-10 2-6-6z" fill={ink.accent} />
+    </>
+  );
+}
+
+function CreativeBody({ fill, ink }: { fill: string; ink: (typeof CAST)["creative"] }) {
+  return (
+    <>
+      <path d="M26 60c2-10 8-14 14-14s12 4 14 14c2 14 2 26-2 34-4 6-8 8-12 8s-8-2-12-8c-4-8-4-20-2-34z" fill={fill} />
+      <path d="M46 70c6 2 8 10 2 12-6-2-8-8-2-12z" fill={ink.accent} />
+      <circle cx="34" cy="84" r="3" fill={ink.accent} opacity="0.85" />
+    </>
+  );
+}
+
+function Eyes({ y, gap = 4.2 }: { y: number; gap?: number }) {
+  return (
+    <>
+      <ellipse className="eye" cx={40 - gap} cy={y} rx="1.7" ry="2.2" fill="#1a2b28" />
+      <ellipse className="eye" cx={40 + gap} cy={y} rx="1.7" ry="2.2" fill="#1a2b28" />
+      <circle cx={40 - gap + 0.6} cy={y - 0.7} r="0.55" fill="#fffaf2" />
+    </>
+  );
+}
+
+function ResearchHead({ ink }: { ink: (typeof CAST)["research"] }) {
+  return (
+    <>
+      <ellipse cx="40" cy="30" rx="16" ry="18" fill={ink.shade} />
+      <ellipse cx="40" cy="32" rx="12" ry="11" fill={ink.face} />
+      <Eyes y={31} />
+      <circle cx="50" cy="30" r="7" fill={ink.accent} opacity="0.9" />
+      <circle cx="50" cy="30" r="7" fill="none" stroke={ink.shade} strokeWidth="1.6" />
+      <circle cx="47.5" cy="27.5" r="1.4" fill="#fff" opacity="0.8" />
+    </>
+  );
+}
+
+function WritingHead({ ink }: { ink: (typeof CAST)["writing"] }) {
+  return (
+    <>
+      <path d="M24 16h26l6 6v28H24z" fill={ink.face} />
+      <path d="M50 16v6h6" fill={ink.accent} />
+      <Eyes y={32} gap={5} />
+      <path d="M34 40h12" stroke={ink.shade} strokeWidth="1.3" strokeLinecap="round" />
+    </>
+  );
+}
+
+function OpsHead({ ink }: { ink: (typeof CAST)["ops"] }) {
+  return (
+    <>
+      <path d="M22 22h36v20c0 8-8 14-18 14s-18-6-18-14z" fill={ink.face} />
+      <path d="M20 22h40v8H20z" fill={ink.shade} />
+      <Eyes y={38} gap={5} />
+      <path d="M33 46c4 3 10 3 14 0" fill="none" stroke={ink.shade} strokeWidth="1.4" strokeLinecap="round" />
+    </>
+  );
+}
+
+function WellnessHead({ ink }: { ink: (typeof CAST)["wellness"] }) {
+  return (
+    <>
+      <path d="M34 12c4-8 8-8 12 0 2 4-2 6-6 4-4 2-8 0-6-4z" fill={ink.accent} />
+      <circle cx="40" cy="34" r="15" fill={ink.face} />
+      <circle cx="31" cy="38" r="2.2" fill="#f0b4a0" />
+      <circle cx="49" cy="38" r="2.2" fill="#f0b4a0" />
+      <Eyes y={34} />
+      <path d="M35 41c3 3 7 3 10 0" fill="none" stroke={ink.shade} strokeWidth="1.3" strokeLinecap="round" />
+    </>
+  );
+}
+
+function CreativeHead({ ink }: { ink: (typeof CAST)["creative"] }) {
+  return (
+    <>
+      <path d="M22 28c2-14 34-16 38-2 1 4-6 6-10 2H30c-4 5-10 3-8 0z" fill={ink.shade} />
+      <circle cx="40" cy="36" r="14" fill={ink.face} />
+      <Eyes y={35} gap={4.6} />
+      <circle cx="50" cy="40" r="2.4" fill={ink.accent} />
+      <path d="M34 43c3 2 8 2 11-1" fill="none" stroke={ink.shade} strokeWidth="1.3" strokeLinecap="round" />
+    </>
+  );
+}
+
+function Glasses({ y }: { y: number }) {
+  return (
+    <g fill="none" stroke="#1a2b28" strokeWidth="1.15" opacity="0.8">
+      <ellipse cx="35" cy={y} rx="4.2" ry="3" />
+      <ellipse cx="45" cy={y} rx="4.2" ry="3" />
+      <path d={`M39.2 ${y}h1.6`} />
+    </g>
   );
 }

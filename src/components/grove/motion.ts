@@ -49,32 +49,52 @@ function wobble(personality: string | undefined) {
 
 function blobCount(level: Level) {
   if (level === "emergency") return 6;
-  if (level === "busy") return 4;
-  if (level === "light") return 3;
+  if (level === "busy") return 5;
+  if (level === "light") return 2;
   return 1;
 }
 
 function blobHome(level: Level, index: number, time: number) {
-  const tight = level === "emergency" ? 0.42 : level === "busy" ? 0.62 : level === "light" ? 0.84 : 1;
-  const rate = level === "emergency" ? 1.7 : level === "busy" ? 1.05 : level === "light" ? 0.62 : 0.32;
-  const angle = time * rate + index * 1.15;
-  const radius = (20 + (index % 3) * 11) * tight;
-  return [80 + Math.cos(angle) * radius, 50 + Math.sin(angle * 0.8) * radius * 0.4];
+  const tight = level === "emergency" ? 0.32 : level === "busy" ? 0.55 : level === "light" ? 0.95 : 1.25;
+  const rate = level === "emergency" ? 2.5 : level === "busy" ? 1.35 : level === "light" ? 0.55 : 0.22;
+  const angle = time * rate + index * (level === "emergency" ? 0.7 : 1.15);
+  const radius = (level === "calm" ? 34 : 18 + (index % 3) * 10) * tight;
+  return [80 + Math.cos(angle) * radius, 48 + Math.sin(angle * 0.85) * radius * (level === "emergency" ? 0.7 : 0.38)];
 }
 
 function goal(el: SVGElement, time: number) {
   if (el.dataset.motion === "density") {
     const level = (el.dataset.level ?? "calm") as Level;
-    const energy = level === "emergency" ? 1 : level === "busy" ? 0.75 : level === "light" ? 0.4 : 0.15;
+    if (level === "emergency") {
+      return [
+        Math.sin(time * 6.2) * 1.2,
+        Math.sin(time * 8) * 7,
+        Math.sin(time * 7.2) * 9,
+        Math.sin(time * 9) * 46,
+        Math.sin(time * 9 + 1.2) * -40,
+        14,
+      ];
+    }
+    if (level === "busy") {
+      return [
+        Math.sin(time * 3.2) * 0.75,
+        Math.sin(time * 2.6) * 3,
+        Math.sin(time * 2.2) * -5,
+        Math.sin(time * 4.2) * 28,
+        Math.sin(time * 4.2 + Math.PI) * 24,
+        8,
+      ];
+    }
+    const energy = level === "light" ? 0.4 : 0.08;
     const [x] = blobHome(level, 0, time);
-    const reach = Math.max(-36, Math.min(36, (x - 80) * 0.7));
+    const reach = level === "calm" ? 4 : Math.max(-20, Math.min(22, (x - 80) * 0.45));
     return [
-      Math.sin(time * (0.7 + energy * 2.4)) * (0.35 + energy),
-      Math.sin(time * (0.9 + energy)) * energy * 4,
-      (x - 80) * 0.09,
-      level === "calm" ? 8 : reach,
-      level === "emergency" ? -reach * 0.8 : 6,
-      energy * 7,
+      Math.sin(time * (0.6 + energy)) * (level === "calm" ? 0.22 : 0.45),
+      Math.sin(time * 0.7) * energy,
+      (x - 80) * (level === "calm" ? 0.02 : 0.06),
+      reach,
+      level === "calm" ? 3 : 8,
+      energy,
     ];
   }
   const status = el.dataset.status ?? "idle";
@@ -118,8 +138,9 @@ function goal(el: SVGElement, time: number) {
 function springTune(el: SVGElement) {
   const status = el.dataset.status;
   const level = el.dataset.level;
-  if (level === "emergency" || status === "working") return [16, 6.5];
-  if (status === "sleeping" || level === "calm") return [5.5, 5.2];
+  if (level === "emergency") return [22, 3.8];
+  if (level === "busy" || status === "working") return [15, 5.8];
+  if (status === "sleeping" || level === "calm") return [4.2, 6];
   if (status === "preparing" || level === "light") return [9, 4.6];
   return [8, 5.4];
 }

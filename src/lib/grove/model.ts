@@ -390,20 +390,20 @@ export function openCount(anchor: Date, days: number, jots: Jot[], events: GEven
 }
 
 export function sampleEvents(now: Date): GEvent[] {
+  const year = now.getFullYear();
+  const month = now.getMonth();
   const at = (
-    offset: number,
+    day: number,
     hour: number,
     minute: number,
     title: string,
     minutes = 60,
     color?: string,
   ): GEvent => {
-    const start = new Date(now);
-    start.setDate(start.getDate() + offset);
-    start.setHours(hour, minute, 0, 0);
+    const start = new Date(year, month, day, hour, minute, 0, 0);
     const end = new Date(start.getTime() + minutes * 60_000);
     return {
-      id: `sample-${offset}-${hour}-${title}`,
+      id: `sample-${month}-${day}-${hour}-${title}`,
       title,
       start: start.toISOString(),
       end: end.toISOString(),
@@ -412,18 +412,16 @@ export function sampleEvents(now: Date): GEvent[] {
       color,
     };
   };
-  const allDay = (offset: number, title: string, color: string): GEvent => {
-    const start = new Date(now);
-    start.setDate(start.getDate() + offset);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 1);
+  const allDay = (day: number, title: string, color: string): GEvent => {
+    const start = new Date(year, month, day);
+    const end = new Date(year, month, day + 1);
     const keyOf = (date: Date) => {
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const day = String(date.getDate()).padStart(2, "0");
-      return `${date.getFullYear()}-${month}-${day}`;
+      const monthNumber = String(date.getMonth() + 1).padStart(2, "0");
+      const dayNumber = String(date.getDate()).padStart(2, "0");
+      return `${date.getFullYear()}-${monthNumber}-${dayNumber}`;
     };
     return {
-      id: `sample-day-${offset}-${title}`,
+      id: `sample-day-${month}-${day}-${title}`,
       title,
       start: keyOf(start),
       end: keyOf(end),
@@ -433,19 +431,27 @@ export function sampleEvents(now: Date): GEvent[] {
     };
   };
   return [
-    at(0, 10, 0, "Design review", 60, "#5484ed"),
-    at(0, 10, 15, "Standup", 20, "#fbd75b"),
-    at(0, 13, 0, "Lunch with Nia", 50, "#46d6db"),
-    at(0, 16, 0, "Focus block", 80, "#7ae7bf"),
-    at(1, 9, 0, "Dentist", 60, "#ff887c"),
-    allDay(1, "Library hold", "#dbadff"),
-    at(2, 11, 30, "Studio visit", 90, "#ffb878"),
-    at(3, 15, 0, "School pickup", 40, "#51b749"),
-    at(3, 15, 10, "Coffee nearby", 25, "#a4bdfc"),
-    at(4, 18, 30, "Dinner", 90, "#dc2127"),
-    allDay(6, "Farmers market", "#e1e1e1"),
-    at(9, 14, 0, "Apartment walkthrough", 90, "#51b749"),
-    at(12, 10, 0, "Planning", 60, "#5484ed"),
+    at(1, 9, 30, "Kickoff", 45, "#5484ed"),
+    at(2, 14, 0, "Design review", 60, "#a4bdfc"),
+    at(3, 11, 0, "Studio visit", 90, "#ffb878"),
+    at(4, 16, 0, "School pickup", 40, "#51b749"),
+    at(4, 16, 15, "Coffee nearby", 25, "#fbd75b"),
+    at(7, 10, 0, "Planning", 60, "#5484ed"),
+    allDay(8, "Library hold", "#dbadff"),
+    at(9, 13, 0, "Lunch with Nia", 50, "#46d6db"),
+    at(10, 15, 0, "Focus block", 80, "#7ae7bf"),
+    at(11, 18, 30, "Dinner", 90, "#dc2127"),
+    at(14, 9, 0, "Dentist", 60, "#ff887c"),
+    at(15, 11, 30, "Team sync", 45, "#5484ed"),
+    at(16, 14, 0, "Apartment walkthrough", 90, "#51b749"),
+    at(17, 10, 15, "Standup", 20, "#fbd75b"),
+    at(18, 16, 0, "Errands", 60, "#ffb878"),
+    allDay(20, "Farmers market", "#e1e1e1"),
+    at(21, 10, 0, "Budget review", 60, "#a4bdfc"),
+    at(22, 13, 30, "Lunch", 45, "#46d6db"),
+    allDay(23, "Out of office", "#e1e1e1"),
+    at(28, 11, 0, "Year-end notes", 60, "#7ae7bf"),
+    at(30, 15, 0, "Handoff", 45, "#dbadff"),
   ];
 }
 

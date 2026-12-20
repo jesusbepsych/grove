@@ -18,12 +18,14 @@ export function Robot({
   status,
   className,
   label,
+  room = false,
 }: {
   bot: Pick<Bot, "role" | "personality" | "createdAt" | "interactions" | "routines" | "discontinued" | "discontinuedAt" | "name">;
   now: Date;
   status?: BotStatus | FigurePose;
   className?: string;
   label?: string;
+  room?: boolean;
 }) {
   const stage = stageFor(bot.createdAt, now);
   const pose: FigurePose = status ?? "idle";
@@ -35,7 +37,8 @@ export function Robot({
   return (
     <svg
       ref={ref}
-      viewBox="0 0 80 112"
+      viewBox={room ? "0 0 220 112" : "0 0 80 112"}
+      preserveAspectRatio={room ? "xMidYMax meet" : undefined}
       className={cn("robot", className)}
       data-motion="robot"
       data-status={pose}
@@ -43,6 +46,7 @@ export function Robot({
       data-stage={stage}
       data-role={role}
       data-name={bot.name}
+      data-room={room ? "1" : undefined}
       role="img"
       aria-label={label ?? `${bot.name}, ${pose}`}
     >
@@ -52,9 +56,25 @@ export function Robot({
           <stop offset="1" stopColor={ink.shade} />
         </linearGradient>
       </defs>
-      <ellipse cx="40" cy="106" rx="16" ry="2.6" fill="#24302e" opacity="0.16" />
-      <Cast role={role} uid={uid} stage={stage} />
+      {room ? <RoomSet role={role} ink={ink} /> : null}
+      <g className="actor">
+        <ellipse cx="40" cy="106" rx="16" ry="2.6" fill="#24302e" opacity="0.16" />
+        <Cast role={role} uid={uid} stage={stage} />
+      </g>
     </svg>
+  );
+}
+
+function RoomSet({ role, ink }: { role: BotRole; ink: (typeof CAST)[BotRole] }) {
+  return (
+    <g aria-hidden>
+      <path d="M16 106h188" stroke="#24302e" strokeOpacity="0.2" strokeWidth="2" strokeLinecap="round" />
+      {role === "research" ? <circle cx="30" cy="98" r="7" fill={ink.accent} /> : null}
+      {role === "writing" ? <rect x="186" y="92" width="14" height="12" rx="2" fill={ink.accent} /> : null}
+      {role === "ops" ? <rect x="24" y="94" width="16" height="12" rx="2" fill={ink.accent} /> : null}
+      {role === "wellness" ? <path d="M34 106c0-12 5-16 7-20 2 4 7 8 7 20" fill={ink.accent} /> : null}
+      {role === "creative" ? <rect x="184" y="78" width="16" height="26" rx="2" fill={ink.accent} /> : null}
+    </g>
   );
 }
 

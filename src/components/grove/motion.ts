@@ -14,6 +14,9 @@ type Springs = {
   blendDur: number;
   prevHopV: number;
   land: number;
+  place: number;
+  placeV: number;
+  face: number;
 };
 type Parts = {
   torso: SVGGraphicsElement | null;
@@ -22,6 +25,7 @@ type Parts = {
   armR: SVGGraphicsElement | null;
   legL: SVGGraphicsElement | null;
   legR: SVGGraphicsElement | null;
+  actor: SVGGElement | null;
   blobs: SVGGElement[];
 };
 
@@ -310,6 +314,78 @@ function springTune(el: SVGElement): [number, number] {
   return [8, 5.4];
 }
 
+function mix(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function roomGoal(el: SVGElement, time: number): number {
+  const kind = el.dataset.personality ?? "curious";
+  const role = el.dataset.role ?? "";
+  const status = el.dataset.status ?? "idle";
+  const phase = ((el.dataset.name?.length ?? 3) * 0.73) % 4;
+  const t = time + phase;
+  if (status === "sleeping") {
+    if (kind === "precise" || role === "writing") return 168;
+    if (kind === "energetic") return 58;
+    return 76;
+  }
+  if (status === "working") {
+    if (kind === "precise" || role === "writing") return 174;
+    if (kind === "calm" || role === "wellness") return 64 + Math.sin(t * 0.22) * 12;
+    const cycle = kind === "energetic" || role === "creative" || role === "ops" ? 5.6 : 6.4;
+    const u = (t % cycle) / cycle;
+    const near = kind === "energetic" || role === "creative" || role === "ops" ? 54 : 148;
+    const far = kind === "energetic" || role === "creative" || role === "ops" ? 174 : 52;
+    if (u < 0.3) return mix(near, far, u / 0.3);
+    if (u < 0.48) return far;
+    if (u < 0.78) return mix(far, near, (u - 0.48) / 0.3);
+    return near;
+  }
+  if (status === "preparing") return 110 + Math.sin(t * 0.9) * 24;
+  return 104 + Math.sin(t * 0.28) * 18;
+}
+
+function taskHands(el: SVGElement, time: number, target: number[], speed: number) {
+  const status = el.dataset.status ?? "idle";
+  const role = el.dataset.role ?? "";
+  const moving = Math.abs(speed) > 16;
+  if (status !== "working" && status !== "preparing") return;
+  if (moving && (role === "ops" || role === "creative" || el.dataset.personality === "energetic")) {
+    target[3] = Math.sin(time * 7) * 24;
+    target[4] = Math.sin(time * 7 + Math.PI) * 24;
+    return;
+  }
+  if (moving || status !== "working") return;
+  if (role === "writing" || el.dataset.personality === "precise") {
+    target[2] = 9;
+    target[3] = -12;
+    target[4] = -44 + Math.sin(time * 8) * 16;
+    target[5] = 5;
+    return;
+  }
+  if (role === "research") {
+    target[2] = -10 + Math.sin(time * 1.1) * 4;
+    target[3] = -32 + Math.sin(time * 1.6) * 8;
+    target[4] = 10;
+    target[5] = -6;
+    return;
+  }
+  if (role === "wellness") {
+    target[2] = -3;
+    target[3] = -26 + Math.sin(time * 0.8) * 10;
+    target[4] = 16 + Math.sin(time * 0.8 + 1) * 6;
+    return;
+  }
+  if (role === "creative") {
+    target[2] = 4;
+    target[3] = 10;
+    target[4] = -60 + Math.sin(time * 3.2) * 22;
+    return;
+  }
+  target[3] = -18 + Math.sin(time * 2.2) * 16;
+  target[4] = 20;
+}
+
 function readParts(el: SVGElement): Parts {
   const cached = parts.get(el);
   if (cached) return cached;
@@ -320,6 +396,7 @@ function readParts(el: SVGElement): Parts {
     armR: el.querySelector(".arm-r, .d-arm-r"),
     legL: el.querySelector(".leg-l, .d-leg-l"),
     legR: el.querySelector(".leg-r, .d-leg-r"),
+    actor: el.querySelector(".actor"),
     blobs: [...el.querySelectorAll<SVGGElement>("[data-blob]")],
   };
   parts.set(el, next);
@@ -347,6 +424,9 @@ function tick(now: number) {
         blendDur: 0.2,
         prevHopV: 0,
         land: 0,
+        place: 110,
+        placeV: 0,
+        face: 1,
       };
       springs.set(el, state);
     }
@@ -382,6 +462,22 @@ function tick(now: number) {
       blended[4] -= follow * 0.55;
       blended[6] = squashFromHop(state, dt);
     }
+    let walkHop = 0;
+    if (!density && el.dataset.room === "1") {
+      const goalX = roomGoal(el, time);
+      const kind = el.dataset.personality;
+      const pk = kind === "energetic" ? 6.5 : kind === "calm" ? 2.4 : kind === "precise" ? 4.8 : 4;
+      const pd = kind === "energetic" ? 3.4 : kind === "calm" ? 4.8 : 4;
+      state.placeV += ((goalX - state.place) * pk - state.placeV * pd) * dt;
+      state.place += state.placeV * dt;
+      if (state.placeV < -11) state.face = -1;
+      else if (state.placeV > 11) state.face = 1;
+      taskHands(el, time, blended, state.placeV);
+      if (Math.abs(state.placeV) > 8) {
+        blended[5] += Math.max(-8, Math.min(8, state.placeV * 0.045));
+      }
+      walkHop = Math.abs(Math.sin(state.place * 0.38)) * Math.min(2.4, Math.abs(state.placeV) * 0.045);
+    }
     const armScale = density ? 1 : el.dataset.personality === "precise" ? 0.75 : 0.45;
     const armDamp = density ? 1 : el.dataset.personality === "calm" ? 0.75 : 0.9;
     for (let i = 0; i < 8; i += 1) {
@@ -394,7 +490,7 @@ function tick(now: number) {
     }
     const [breath, sway, head, armL, armR, lean, squash, hop] = state.cur;
     const rig = readParts(el);
-    const lift = (-breath * (density ? 1.2 : 1.5) - (hop || 0)).toFixed(2);
+    const lift = (-breath * (density ? 1.2 : 1.5) - (hop || 0) - walkHop).toFixed(2);
     const tilt = (lean * (density ? 0.35 : 0.45) + sway * (density ? 0.45 : 0.9)).toFixed(2);
     const squashY = Math.max(0.9, Math.min(1.12, squash || 1)).toFixed(3);
     rig.torso?.setAttribute(
@@ -413,6 +509,18 @@ function tick(now: number) {
     rig.armR?.setAttribute("transform", `rotate(${armR.toFixed(2)} ${density ? "90 50" : "53 64"})`);
     rig.legL?.setAttribute("transform", `rotate(${(-sway * 0.7).toFixed(2)} ${density ? "76 70" : "34 84"})`);
     rig.legR?.setAttribute("transform", `rotate(${(sway * 0.7).toFixed(2)} ${density ? "84 70" : "46 84"})`);
+    if (!density && el.dataset.room === "1" && rig.actor) {
+      rig.actor.setAttribute(
+        "transform",
+        `translate(${state.place.toFixed(2)} 0) scale(${state.face} 1) translate(-40 0)`,
+      );
+      const speed = Math.abs(state.placeV);
+      if (speed > 8) {
+        const stride = Math.sin(state.place * 0.38) * Math.min(26, speed * 0.72);
+        rig.legL?.setAttribute("transform", `rotate(${(-stride).toFixed(2)} 34 84)`);
+        rig.legR?.setAttribute("transform", `rotate(${stride.toFixed(2)} 46 84)`);
+      }
+    }
     if (!density) {
       if (el.dataset.status === "sleeping") {
         if (el.dataset.blink) delete el.dataset.blink;

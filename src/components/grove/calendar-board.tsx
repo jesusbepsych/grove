@@ -47,9 +47,11 @@ import {
 import {
   SHORT_EVENT_PX,
   columnMetrics,
+  eventBlockHeight,
   isShortEvent,
   layoutDayEvents,
 } from "@/lib/grove/overlap";
+import { defaultRailOpen } from "@/lib/grove/rail";
 import { ActivityFeed } from "./activity-feed";
 import { CompositeStack } from "./composite-block";
 import { ConnectDialog } from "./connect-dialog";
@@ -81,6 +83,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   const setActivityOpen = useGrove((state) => state.setActivityOpen);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const today = dayKey(now);
+  const railTouched = useRef(false);
 
   useEffect(() => {
     if (!useGrove.getState().selected) {
@@ -88,6 +91,15 @@ export function CalendarBoard({ now }: { now: Date }) {
       setCursor(today);
     }
   }, [today, setSelected, setCursor]);
+
+  useEffect(() => {
+    const syncRail = () => {
+      if (!railTouched.current) setRailOpen(defaultRailOpen(window.innerWidth));
+    };
+    syncRail();
+    window.addEventListener("resize", syncRail);
+    return () => window.removeEventListener("resize", syncRail);
+  }, [setRailOpen]);
 
   const focus = cursor ? parseISO(cursor) : now;
   const selectedDate = selected ? parseISO(selected) : now;
@@ -107,7 +119,8 @@ export function CalendarBoard({ now }: { now: Date }) {
   };
 
   return (
-    <div className="flex min-w-0 flex-col">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-3" data-calendar-scroll="true">
       <div className="grove-board grid min-w-0 items-start gap-3" data-rail={railOpen ? "open" : "closed"}>
       <div className="min-w-0 space-y-3">
         <Roster now={now} bots={activeBots} />
@@ -139,7 +152,10 @@ export function CalendarBoard({ now }: { now: Date }) {
                 className="h-11 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"
                 aria-pressed={railOpen}
                 aria-controls="day-rail"
-                onClick={() => setRailOpen(!railOpen)}
+                onClick={() => {
+                  railTouched.current = true;
+                  setRailOpen(!railOpen);
+                }}
               >
                 {railOpen ? "Hide day" : "Day"}
               </button>
@@ -228,10 +244,14 @@ export function CalendarBoard({ now }: { now: Date }) {
             bots={sources.bots ? activeBots : []}
             events={sources.events ? events : []}
             jots={sources.jots ? jots : []}
-            onHide={() => setRailOpen(false)}
+            onHide={() => {
+              railTouched.current = true;
+              setRailOpen(false);
+            }}
           />
         </aside>
       ) : null}
+      </div>
       </div>
       <ActivityDrawer open={activityOpen} onToggle={() => setActivityOpen(!activityOpen)} />
     </div>
@@ -240,7 +260,7 @@ export function CalendarBoard({ now }: { now: Date }) {
 
 function ActivityDrawer({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
-    <div className="sticky bottom-0 z-20 mt-3 bg-cream/95 pt-2 backdrop-blur-md">
+    <div className="z-20 mt-2 shrink-0 bg-cream pt-2" data-activity-bar="true">
       {open ? (
         <div className="mb-2 max-h-[min(42vh,24rem)] overflow-y-auto">
           <ActivityFeed />
@@ -414,8 +434,8 @@ function WeekGrid(props: GridProps) {
             );
           })}
         </div>
-        <div className="grid grid-cols-[3.25rem_repeat(7,minmax(5.5rem,1fr))] border-b border-line/70">
-          <div className="px-1 py-2 text-[11px] text-mute">all day</div>
+        <div className="grid h-8 grid-cols-[3.25rem_repeat(7,minmax(5.5rem,1fr))] overflow-hidden border-b border-line/70" data-all-day-row="true">
+          <div className="px-1 py-1 text-[11px] leading-6 text-mute">all day</div>
           {days.map((date) => {
             const key = dayKey(date);
             const jots = props.jots.filter((jot) => jotOccursOn(jot, date));
@@ -424,16 +444,11 @@ function WeekGrid(props: GridProps) {
               <div
                 key={key}
                 onClick={() => useGrove.getState().setSelected(key)}
-                className={cn("flex min-h-10 flex-col gap-1 border-l border-line/50 p-1", key === props.selected && "bg-[#e4f3ef] shadow-[inset_3px_0_0_#0e7c72]")}
+                className={cn("flex h-8 min-w-0 items-center gap-1 overflow-hidden border-l border-line/50 px-1", key === props.selected && "bg-[#e4f3ef] shadow-[inset_3px_0_0_#0e7c72]")}
               >
-                {allDay.map((event) => {
-                  const color = eventColor(event);
-                  return (
-                    <p key={event.id} className="truncate rounded px-1 py-0.5 text-[11px]" style={{ backgroundColor: color, color: inkOn(color) }} title={event.title}>
-                      {event.title}
-                    </p>
-                  );
-                })}
+                {allDay.map((event) => (
+                  <AllDayEventChip key={event.id} title={event.title} color={eventColor(event)} />
+                ))}
                 {jots.map((jot) => (
                   <AllDayJotChip key={jot.id} jot={jot} date={key} color={jotSwatch(props.jots, jot, date)} />
                 ))}
@@ -596,19 +611,20 @@ function DayColumn({
       {layout.placed.map(({ item, col, cols }) => {
         const top = minutesToOffset(item.start, START_HOUR, heights);
         const short = isShortEvent(item.start, item.end, item.duration);
-        const rawHeight = short
-          ? SHORT_EVENT_PX
-          : Math.max(12, minutesToOffset(item.end, START_HOUR, heights) - top - 1);
+        const spanPx = minutesToOffset(Math.max(item.end, item.start), START_HOUR, heights) - top - 1;
+        const rawHeight = eventBlockHeight(item.start, item.end, item.duration, spanPx);
         const nextStart = nextStartById.get(item.id);
         const room =
           nextStart === undefined ? rawHeight : minutesToOffset(nextStart, START_HOUR, heights) - top - 1;
-        const height = short ? SHORT_EVENT_PX : Math.max(12, Math.min(rawHeight, room));
+        const height = Math.max(SHORT_EVENT_PX, short ? SHORT_EVENT_PX : Math.min(rawHeight, room));
         const box = columnMetrics(col, cols, width);
         const ink = inkOn(item.color);
         return (
           <button
             key={item.id}
             type="button"
+            data-week-event={item.id}
+            data-short-event={short ? "true" : undefined}
             onClick={(event) => {
               event.stopPropagation();
               useGrove.getState().setSelected(day);
@@ -619,7 +635,8 @@ function DayColumn({
             )}
             style={{
               top,
-              height: short ? SHORT_EVENT_PX : height,
+              height,
+              minHeight: SHORT_EVENT_PX,
               left: box.left,
               width: box.width,
               backgroundColor: short ? "transparent" : item.color,
@@ -634,10 +651,10 @@ function DayColumn({
                   style={{ backgroundColor: item.color }}
                   aria-hidden="true"
                 />
-                <span className="min-w-0 truncate text-[11px] font-medium leading-none">{item.title}</span>
+                <span className="line-clamp-2 min-w-0 text-[11px] font-medium leading-tight">{item.title}</span>
               </>
             ) : (
-              <span className="block truncate text-[11px] font-medium">{item.title}</span>
+              <span className="line-clamp-2 text-[11px] font-medium leading-tight">{item.title}</span>
             )}
           </button>
         );
@@ -759,7 +776,7 @@ function eventSpans(date: Date, props: GridProps): EventFill[] {
     const startAt = parseISO(event.start);
     const endAt = parseISO(event.end);
     const start = Math.max(0, (startAt.getTime() - dayStart.getTime()) / 60000);
-    const duration = Math.max(1, (endAt.getTime() - startAt.getTime()) / 60000);
+    const duration = Math.max(0, (endAt.getTime() - startAt.getTime()) / 60000);
     const end = Math.max(start + 1, (endAt.getTime() - dayStart.getTime()) / 60000);
     if (end <= windowStart || start >= windowEnd) continue;
     fills.push({
@@ -883,6 +900,25 @@ function DayCell({
   );
 }
 
+function AllDayEventChip({ title, color }: { title: string; color: string }) {
+  return (
+    <p
+      className="all-day-chip jot-chip min-w-0 max-w-full flex-1 truncate rounded px-1 py-0.5 text-[11px] leading-4"
+      style={{ backgroundColor: color, color: inkOn(color) }}
+      title={title}
+      data-all-day-chip="true"
+    >
+      {title}
+      <span
+        role="tooltip"
+        className="jot-chip-tip pointer-events-none absolute bottom-full left-0 z-30 mb-1 max-w-48 rounded-lg bg-ink px-2 py-1 text-[11px] text-paper shadow-card"
+      >
+        {title}
+      </span>
+    </p>
+  );
+}
+
 function AllDayJotChip({ jot, date, color }: { jot: Jot; date: string; color: string }) {
   const done = jot.repeat === "none" ? jot.done : jot.completedOn.includes(date);
   return (
@@ -892,7 +928,7 @@ function AllDayJotChip({ jot, date, color }: { jot: Jot; date: string; color: st
         event.stopPropagation();
         useGrove.getState().toggleJot(jot.id, date);
       }}
-      className="jot-chip flex w-full min-w-0 items-center gap-1 rounded-md bg-cream px-1 py-0.5 text-left text-[11px]"
+      className="jot-chip all-day-chip flex min-w-0 max-w-full flex-1 items-center gap-1 overflow-hidden rounded-md bg-cream px-1 py-0.5 text-left text-[11px] leading-4"
       aria-pressed={done}
       aria-label={jot.title}
       title={jot.title}

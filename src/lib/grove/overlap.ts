@@ -56,7 +56,12 @@ export function columnMetrics(col: number, cols: number, width: number) {
 
 export function isShortEvent(start: number, end: number, durationMinutes?: number) {
   const duration = durationMinutes ?? end - start;
-  return duration > 0 && duration < SHORT_EVENT_MINUTES;
+  return duration < SHORT_EVENT_MINUTES;
+}
+
+export function eventBlockHeight(start: number, end: number, durationMinutes: number | undefined, spanPx: number) {
+  if (isShortEvent(start, end, durationMinutes)) return SHORT_EVENT_PX;
+  return Math.max(SHORT_EVENT_PX, spanPx);
 }
 
 export function layoutDayEvents<T extends TimedSpan>(events: T[], columnWidth: number): DayOverlapLayout<T> {

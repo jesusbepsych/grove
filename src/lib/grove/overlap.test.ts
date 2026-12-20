@@ -127,4 +127,9 @@ describe("isShortEvent", () => {
     assert.equal(isShortEvent(0, 20), false);
     assert.equal(isShortEvent(10, 40, 15), true);
   });
+
+  it("treats zero-duration events as short so they keep an 18px block", () => {
+    assert.equal(isShortEvent(13 * 60, 13 * 60, 0), true);
+    assert.equal(isShortEvent(13 * 60, 13 * 60), true);
+  });
 });

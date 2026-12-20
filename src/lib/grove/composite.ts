@@ -1,6 +1,7 @@
 export const COMPOSITE_LINE_CAP = 4;
 export const BOT_SPINE_COLOR = "#0e7c72";
 export const JOT_SPINE_COLOR = "#e07a3d";
+export const MIN_VISIBLE_CHARS = 4;
 
 export type SourceKind = "google" | "bot" | "jot";
 
@@ -22,6 +23,9 @@ export type CompositeLine = {
   title: string;
   color: string;
   itemIds: string[];
+  start: number;
+  end: number;
+  botIds: string[];
 };
 
 export type CompositeBlock = {
@@ -91,40 +95,35 @@ export function buildCompositeLines(items: SourceSpan[]): CompositeLine[] {
   const google = items.filter((item) => item.source === "google").sort(compareSpans);
   const bots = items.filter((item) => item.source === "bot").sort(compareSpans);
   const jots = items.filter((item) => item.source === "jot").sort(compareSpans);
-  const lines: CompositeLine[] = google.map((item) => ({
-    id: item.id,
-    source: "google",
-    title: item.title,
-    color: item.color,
-    itemIds: [item.id],
-  }));
+  const lines: CompositeLine[] = google.map((item) => lineFromItem(item));
 
   if (bots.length) {
+    const range = unionRange(bots);
     lines.push({
       id: `bots-${bots.map((item) => item.id).join("-")}`,
       source: "bot",
       title: aggregateBotTitle(bots),
       color: bots[0]?.color || BOT_SPINE_COLOR,
       itemIds: bots.map((item) => item.id),
+      start: range.start,
+      end: range.end,
+      botIds: uniqueBotIds(bots),
     });
   }
 
   if (jots.length === 1) {
-    const jot = jots[0]!;
-    lines.push({
-      id: jot.id,
-      source: "jot",
-      title: jot.title,
-      color: jot.color,
-      itemIds: [jot.id],
-    });
+    lines.push(lineFromItem(jots[0]!));
   } else if (jots.length > 1) {
+    const range = unionRange(jots);
     lines.push({
       id: `jots-${jots.map((item) => item.id).join("-")}`,
       source: "jot",
       title: jots.map((item) => item.title).join(" · "),
       color: jots[0]?.color || JOT_SPINE_COLOR,
       itemIds: jots.map((item) => item.id),
+      start: range.start,
+      end: range.end,
+      botIds: [],
     });
   }
 
@@ -175,10 +174,36 @@ export function layoutWeekSources(items: SourceSpan[]): WeekSourceLayout {
 export function aggregateBotTitle(bots: SourceSpan[]): string {
   if (bots.length === 1) {
     const bot = bots[0]!;
-    return bot.botName ? `${bot.botName} · ${bot.title}` : bot.title;
+    return bot.botName || bot.title;
   }
-  const labels = bots.map((bot) => (bot.botName ? `${bot.botName} · ${bot.title}` : bot.title));
-  return `${bots.length} bots · ${labels.join(", ")}`;
+  return `${bots.length} bot runs`;
+}
+
+export function visibleTitle(title: string, minChars = MIN_VISIBLE_CHARS): string {
+  const trimmed = title.trim();
+  if (trimmed.length <= minChars) return trimmed;
+  return trimmed;
+}
+
+function lineFromItem(item: SourceSpan): CompositeLine {
+  return {
+    id: item.id,
+    source: item.source,
+    title: item.source === "bot" ? item.botName || item.title : item.title,
+    color: item.color,
+    itemIds: [item.id],
+    start: item.start,
+    end: item.end,
+    botIds: item.botId ? [item.botId] : [],
+  };
+}
+
+function uniqueBotIds(bots: SourceSpan[]): string[] {
+  const ids: string[] = [];
+  for (const bot of bots) {
+    if (bot.botId && !ids.includes(bot.botId)) ids.push(bot.botId);
+  }
+  return ids;
 }
 
 function compareSpans<T extends { start: number; end: number; id: string }>(left: T, right: T) {

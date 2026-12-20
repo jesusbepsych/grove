@@ -27,6 +27,7 @@ import {
   jotSwatch,
   statusFor,
   weekdayNames,
+  withSampleBots,
 } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
 import type { Bot, GEvent, Jot } from "@/lib/grove/types";
@@ -52,6 +53,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   const remoteEvents = useGrove((state) => state.remoteEvents);
   const remoteMessage = useGrove((state) => state.remoteMessage);
   const showSample = useGrove((state) => state.showSample);
+  const showSampleRunning = useGrove((state) => state.showSampleRunning);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const today = dayKey(now);
 
@@ -65,7 +67,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   const focus = cursor ? parseISO(cursor) : now;
   const selectedDate = selected ? parseISO(selected) : now;
   const events = eventsFor(now, remote, remoteEvents, showSample);
-  const activeBots = bots.filter((bot) => !bot.discontinued);
+  const activeBots = withSampleBots(bots, showSampleRunning, now).filter((bot) => !bot.discontinued);
 
   useEffect(() => {
     if (!filtersOpen) return;
@@ -213,6 +215,7 @@ function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
             <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-12" />
             <span className="mt-1 max-w-full truncate text-sm">{bot.name}</span>
             {bot.placeholder ? <span className="text-[10px] leading-tight text-clay">Placeholder</span> : null}
+            {bot.sample ? <span className="text-[10px] leading-tight text-clay">Sample</span> : null}
           </button>
         ))}
         <button

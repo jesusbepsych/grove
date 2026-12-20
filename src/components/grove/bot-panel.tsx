@@ -10,6 +10,7 @@ import {
   gearFor,
   stageFor,
   statusFor,
+  withSampleBots,
 } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
 import type { Routine } from "@/lib/grove/types";
@@ -23,13 +24,14 @@ export function BotPanel() {
   const now = useNow();
   const openBotId = useGrove((state) => state.openBotId);
   const bots = useGrove((state) => state.bots);
+  const showSampleRunning = useGrove((state) => state.showSampleRunning);
   const setOpenBot = useGrove((state) => state.setOpenBot);
   const noteInteraction = useGrove((state) => state.noteInteraction);
-  const bot = bots.find((item) => item.id === openBotId && !item.discontinued);
+  const bot = withSampleBots(bots, showSampleRunning, now).find((item) => item.id === openBotId && !item.discontinued);
   useEscape(Boolean(bot), () => setOpenBot(null));
 
   useEffect(() => {
-    if (!bot) return;
+    if (!bot || bot.sample) return;
     noteInteraction(bot.id);
     // Count one visit per open, not per render of the same id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -83,7 +85,11 @@ export function BotPanel() {
         </div>
         <div className="mt-6 space-y-4 px-5">
           <h3 className="font-display text-2xl">Schedule</h3>
-          {bot.placeholder ? (
+          {bot.sample ? (
+            <p className="text-sm text-mute">
+              Sample only. Sol is not connected. The routine is placed over the current time so the working pose stays visible.
+            </p>
+          ) : bot.placeholder ? (
             <p className="text-sm text-mute">
               Placeholder schedule. Grove could not reach a live Grok Bot, so nothing here is sent when you confirm.
             </p>
@@ -92,9 +98,11 @@ export function BotPanel() {
               Confirming a change saves it on this device. It is not sent to a Grok Bot until a live bridge is connected.
             </p>
           )}
-          {bot.routines.map((routine) => (
-            <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} />
-          ))}
+          {bot.sample
+            ? null
+            : bot.routines.map((routine) => (
+                <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} />
+              ))}
         </div>
         <div className="mt-6 px-5">
           <h3 className="font-display text-2xl">Recent</h3>
@@ -107,7 +115,7 @@ export function BotPanel() {
             ))}
           </ul>
         </div>
-        <Retire botId={bot.id} name={bot.name} baby={stage === "baby"} />
+        {bot.sample ? null : <Retire botId={bot.id} name={bot.name} baby={stage === "baby"} />}
       </aside>
     </div>
   );

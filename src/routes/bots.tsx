@@ -17,6 +17,8 @@ import {
   sampleRunCount,
   sampleTimerLabel,
   stageFor,
+  statusFor,
+  withSampleBots,
 } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
 import type { Bot, FigurePose } from "@/lib/grove/types";
@@ -26,7 +28,11 @@ export const Route = createFileRoute("/bots")({ component: BotsPage });
 function BotsPage() {
   const now = useNow();
   const roster = useGrove((state) => state.bots);
-  const bots = useMemo(() => roster.filter((bot) => !bot.discontinued), [roster]);
+  const showSampleRunning = useGrove((state) => state.showSampleRunning);
+  const bots = useMemo(
+    () => withSampleBots(roster, showSampleRunning, now).filter((bot) => !bot.discontinued),
+    [roster, showSampleRunning, now],
+  );
   const [connect, setConnect] = useState(false);
 
   return (
@@ -82,7 +88,12 @@ function RosterCard({ bot, now }: { bot: Bot; now: Date }) {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const showSampleCounts = useGrove((state) => state.showSampleCounts);
   const showSampleTimers = useGrove((state) => state.showSampleTimers);
-  const countdown = showSampleTimers ? sampleTimerLabel(bot, now) : nextRunLabel(bot, now);
+  const countdown =
+    bot.sample && statusFor(bot, now) === "working"
+      ? "Now"
+      : showSampleTimers
+        ? sampleTimerLabel(bot, now)
+        : nextRunLabel(bot, now);
   const runs = showSampleCounts ? sampleRunCount(bot) : (bot.routinesCompleted ?? 0);
   return (
     <li className="roster-card relative overflow-hidden rounded-3xl bg-paper shadow-card">
@@ -119,6 +130,9 @@ function RosterCard({ bot, now }: { bot: Bot; now: Date }) {
             {bot.placeholder ? (
               <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Placeholder</span>
             ) : null}
+            {bot.sample ? (
+              <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Sample</span>
+            ) : null}
           </p>
           <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
         </div>
@@ -153,10 +167,14 @@ function RosterCard({ bot, now }: { bot: Bot; now: Date }) {
             {bot.placeholder ? (
               <p className="text-xs text-mute">Placeholder schedule. Confirming a change stays on this device.</p>
             ) : null}
-            {bot.routines.map((routine) => (
-              <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} />
-            ))}
-            <Retire botId={bot.id} name={bot.name} baby={stage === "baby"} />
+            {bot.sample ? (
+              <p className="text-xs text-mute">Sample only. Sol is not a connected bot. The routine is running so the working pose is visible.</p>
+            ) : (
+              bot.routines.map((routine) => (
+                <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} />
+              ))
+            )}
+            {bot.sample ? null : <Retire botId={bot.id} name={bot.name} baby={stage === "baby"} />}
           </div>
         </div>
       </div>

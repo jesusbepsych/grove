@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
 import { useMemo, useState } from "react";
+import { withSampleBots } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
 import { eventsFor } from "./shell";
 import { useNow } from "./clock";
@@ -10,7 +11,8 @@ export function SearchDialog() {
   const open = useGrove((state) => state.searchOpen);
   const setSearchOpen = useGrove((state) => state.setSearchOpen);
   const jots = useGrove((state) => state.jots);
-  const bots = useGrove((state) => state.bots);
+  const storedBots = useGrove((state) => state.bots);
+  const showSampleRunning = useGrove((state) => state.showSampleRunning);
   const remote = useGrove((state) => state.remote);
   const remoteEvents = useGrove((state) => state.remoteEvents);
   const showSample = useGrove((state) => state.showSample);
@@ -25,6 +27,7 @@ export function SearchDialog() {
   const needle = query.trim().toLowerCase();
   const results = useMemo(() => {
     if (!needle || !now) return { jots: [], routines: [], events: [] };
+    const bots = withSampleBots(storedBots, showSampleRunning, now);
     const events = eventsFor(now, remote, remoteEvents, showSample);
     return {
       jots: jots.filter((jot) => jot.title.toLowerCase().includes(needle)).slice(0, 6),
@@ -42,7 +45,7 @@ export function SearchDialog() {
         .slice(0, 6),
       events: events.filter((event) => event.title.toLowerCase().includes(needle)).slice(0, 6),
     };
-  }, [needle, now, jots, bots, remote, remoteEvents, showSample]);
+  }, [needle, now, jots, storedBots, showSampleRunning, remote, remoteEvents, showSample]);
 
   if (!open) return null;
 

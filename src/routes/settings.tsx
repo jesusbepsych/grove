@@ -14,6 +14,8 @@ function SettingsPage() {
   const setShowSampleCounts = useGrove((state) => state.setShowSampleCounts);
   const showSampleTimers = useGrove((state) => state.showSampleTimers);
   const setShowSampleTimers = useGrove((state) => state.setShowSampleTimers);
+  const showSampleRunning = useGrove((state) => state.showSampleRunning);
+  const setShowSampleRunning = useGrove((state) => state.setShowSampleRunning);
   const sources = useGrove((state) => state.sources);
   const toggleSource = useGrove((state) => state.toggleSource);
 
@@ -47,6 +49,12 @@ function SettingsPage() {
           label="Sample routine timers"
           hint="Example countdowns on the roster. Off shows each bot's real next run."
           onClick={() => setShowSampleTimers(!showSampleTimers)}
+        />
+        <Toggle
+          on={showSampleRunning}
+          label="Sample running bot"
+          hint="Sol, a sample companion mid-routine. Not connected to a live bot."
+          onClick={() => setShowSampleRunning(!showSampleRunning)}
         />
         <Toggle on={sources.bots} label="Show bot routines" hint="Robot markers on the calendar." onClick={() => toggleSource("bots")} />
         <Toggle on={sources.events} label="Show calendar events" hint="Dots from Google, or the sample set." onClick={() => toggleSource("events")} />

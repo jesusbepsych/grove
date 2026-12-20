@@ -25,6 +25,7 @@ type GroveState = {
   showSample: boolean;
   showSampleCounts: boolean;
   showSampleTimers: boolean;
+  showSampleRunning: boolean;
   feedOpen: boolean;
   searchOpen: boolean;
   cursor: string;
@@ -41,6 +42,7 @@ type GroveState = {
   setShowSample: (showSample: boolean) => void;
   setShowSampleCounts: (showSampleCounts: boolean) => void;
   setShowSampleTimers: (showSampleTimers: boolean) => void;
+  setShowSampleRunning: (showSampleRunning: boolean) => void;
   setFeedOpen: (feedOpen: boolean) => void;
   setSearchOpen: (searchOpen: boolean) => void;
   setCursor: (cursor: string) => void;
@@ -73,6 +75,7 @@ export const useGrove = create<GroveState>()(
       showSample: true,
       showSampleCounts: true,
       showSampleTimers: true,
+      showSampleRunning: true,
       feedOpen: true,
       searchOpen: false,
       cursor: "",
@@ -90,6 +93,7 @@ export const useGrove = create<GroveState>()(
       setShowSample: (showSample) => set({ showSample }),
       setShowSampleCounts: (showSampleCounts) => set({ showSampleCounts }),
       setShowSampleTimers: (showSampleTimers) => set({ showSampleTimers }),
+      setShowSampleRunning: (showSampleRunning) => set({ showSampleRunning }),
       setFeedOpen: (feedOpen) => set({ feedOpen }),
       setSearchOpen: (searchOpen) => set({ searchOpen }),
       setCursor: (cursor) => set({ cursor }),
@@ -321,6 +325,7 @@ export const useGrove = create<GroveState>()(
         showSample: state.showSample,
         showSampleCounts: state.showSampleCounts,
         showSampleTimers: state.showSampleTimers,
+        showSampleRunning: state.showSampleRunning,
         feedOpen: state.feedOpen,
       }),
     },

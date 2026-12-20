@@ -218,6 +218,48 @@ export function nextRunLabel(bot: Bot, now: Date): string {
   return `${best.ahead}d`;
 }
 
+export function sampleRunningBot(now: Date): Bot {
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const wrapped = ((minutes - 18) % (24 * 60) + 24 * 60) % (24 * 60);
+  const time = `${String(Math.floor(wrapped / 60)).padStart(2, "0")}:${String(wrapped % 60).padStart(2, "0")}`;
+  return {
+    id: "sample-sol",
+    name: "Sol",
+    grokId: "sample-sol",
+    role: "creative",
+    personality: "energetic",
+    createdAt: "2026-11-09T15:00:00.000Z",
+    interactions: 4,
+    routines: [
+      {
+        id: "sample-sol-color",
+        title: "Color pass",
+        days: [0, 1, 2, 3, 4, 5, 6],
+        time,
+        enabled: true,
+        paused: false,
+        promptPreview: "Sample only. Not a live Grok Bot.",
+      },
+    ],
+    reports: [
+      {
+        id: "sample-sol-r1",
+        at: now.toISOString(),
+        summary: "Sample run in progress. Sol is not connected.",
+        detail: "Shown so the working pose is visible. Turn it off under Sample running bot.",
+      },
+    ],
+    routinesCompleted: 4,
+    discontinued: false,
+    sample: true,
+  };
+}
+
+export function withSampleBots(bots: Bot[], show: boolean, now: Date | null): Bot[] {
+  const real = bots.filter((bot) => !bot.sample);
+  if (!show || !now) return real;
+  return [...real, sampleRunningBot(now)];
+}
 const SAMPLE_COUNTS: Record<string, number> = { pip: 12, mara: 47, otto: 86 };
 const SAMPLE_CYCLES: Record<string, number> = { pip: 35, mara: 154, otto: 75 };
 

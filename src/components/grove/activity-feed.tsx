@@ -1,12 +1,17 @@
 import { format, parseISO } from "date-fns";
 import { useState } from "react";
+import { withSampleBots } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
+import { useNow } from "./clock";
 import { Button } from "./ui";
 
 export function ActivityFeed() {
   const feedOpen = useGrove((state) => state.feedOpen);
   const setFeedOpen = useGrove((state) => state.setFeedOpen);
-  const bots = useGrove((state) => state.bots);
+  const stored = useGrove((state) => state.bots);
+  const showSampleRunning = useGrove((state) => state.showSampleRunning);
+  const now = useNow();
+  const bots = withSampleBots(stored, showSampleRunning, now);
   const [openId, setOpenId] = useState<string | null>(null);
   const items = bots
     .filter((bot) => !bot.discontinued)

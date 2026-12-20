@@ -105,6 +105,19 @@
   transform: none;
 }
 
+.jot-chip {
+  position: relative;
+}
+
+.jot-chip-tip {
+  display: none;
+}
+
+.jot-chip:hover .jot-chip-tip,
+.jot-chip:focus-visible .jot-chip-tip {
+  display: block;
+}
+
 .fold {
   display: grid;
   grid-template-rows: 0fr;

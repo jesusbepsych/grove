@@ -17,11 +17,13 @@ export function EventOverflowChip({
   events,
   className,
   style,
+  inline = false,
 }: {
   count: number;
   events: OverflowEvent[];
   className?: string;
   style?: CSSProperties;
+  inline?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -72,7 +74,8 @@ export function EventOverflowChip({
         ref={buttonRef}
         type="button"
         className={cn(
-          "week-event absolute z-30 flex items-center justify-center rounded-md bg-paper px-1 text-[10px] font-medium text-teal-deep shadow-card",
+          "week-event flex items-center justify-center rounded-md bg-paper px-1 text-[11px] font-medium text-teal-deep shadow-card",
+          inline ? "relative" : "absolute z-30",
           className,
         )}
         style={style}
@@ -106,13 +109,15 @@ export function EventOverflowChip({
                 {events.map((item) => (
                   <li key={item.id}>
                     <div
-                      className="rounded-xl px-2 py-1.5 text-left text-xs"
+                      className="rounded-xl px-2 py-1.5 text-left text-[11px]"
                       style={{ backgroundColor: item.color, color: item.ink }}
                     >
                       <span className="block truncate font-medium">{item.title}</span>
-                      <span className="block truncate text-[10px] opacity-80">
-                        {item.startLabel}–{item.endLabel}
-                      </span>
+                      {item.startLabel ? (
+                        <span className="block truncate text-[11px] opacity-80">
+                          {item.endLabel ? `${item.startLabel}–${item.endLabel}` : item.startLabel}
+                        </span>
+                      ) : null}
                     </div>
                   </li>
                 ))}

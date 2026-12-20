@@ -528,6 +528,7 @@ function weekOverlapSamples(now: Date): GEvent[] {
     at(1, 11, 0, "Critique", 60, "#ffb878"),
     at(1, 11, 15, "Vendor hold", 50, "#51b749"),
     at(1, 11, 30, "Copy pass", 40, "#dbadff"),
+    at(2, 8, 0, "Morning standup", 45, "#5484ed"),
     at(2, 15, 0, "Roadmap", 70, "#5484ed"),
     at(2, 15, 10, "Budget sync", 50, "#a4bdfc"),
     at(2, 15, 20, "Hiring loop", 55, "#ff887c"),

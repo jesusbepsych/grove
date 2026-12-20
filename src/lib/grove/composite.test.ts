@@ -76,7 +76,7 @@ describe("buildCompositeLines", () => {
       [
         ["google", "Studio pairing"],
         ["google", "Call with Ren"],
-        ["bot", "2 bot runs"],
+        ["bot", "2 bots"],
         ["jot", "Water the fern"],
       ],
     );
@@ -89,7 +89,7 @@ describe("buildCompositeLines", () => {
     ]);
     assert.equal(lines.length, 1);
     assert.equal(lines[0]?.source, "bot");
-    assert.equal(lines[0]?.title, "2 bot runs");
+    assert.equal(lines[0]?.title, "2 bots");
     assert.deepEqual(lines[0]?.itemIds, ["bot-a", "bot-b"]);
     assert.deepEqual(lines[0]?.botIds, ["pip", "otto"]);
   });
@@ -115,7 +115,7 @@ describe("buildCompositeLines", () => {
 });
 
 describe("capCompositeLines", () => {
-  it("keeps four visible lines and moves the rest behind +N more", () => {
+  it("keeps two visible lines and moves the rest behind +N more", () => {
     const lines = buildCompositeLines([
       item("g1", "google", 60, 120, "One"),
       item("g2", "google", 65, 125, "Two"),
@@ -126,14 +126,14 @@ describe("capCompositeLines", () => {
     ]);
     const capped = capCompositeLines(lines);
     assert.equal(capped.visibleLines.length, COMPOSITE_LINE_CAP);
-    assert.equal(capped.hiddenLines.length, 2);
+    assert.equal(capped.hiddenLines.length, 4);
     assert.deepEqual(
       capped.visibleLines.map((line) => line.title),
-      ["One", "Two", "Three", "Four"],
+      ["One", "Two"],
     );
     assert.deepEqual(
       capped.hiddenLines.map((line) => line.source),
-      ["bot", "jot"],
+      ["google", "google", "bot", "jot"],
     );
   });
 });

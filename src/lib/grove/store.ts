@@ -324,6 +324,11 @@ export const useGrove = create<GroveState>()(
           }
         },
       })),
+      merge: (persisted, current) => {
+        const incoming = persisted && typeof persisted === "object" ? { ...(persisted as Record<string, unknown>) } : {};
+        delete incoming.railOpen;
+        return { ...current, ...incoming, railOpen: current.railOpen } as typeof current;
+      },
       partialize: (state) => ({
         jots: state.jots,
         bots: state.bots,

@@ -13,21 +13,20 @@ export function ActivityFeed() {
   const items = bots
     .filter((bot) => !bot.discontinued)
     .flatMap((bot) => bot.reports.map((report) => ({ bot, report })))
-    .sort((a, b) => (a.report.at < b.report.at ? 1 : -1))
-    .slice(0, 6);
+    .sort((a, b) => (a.report.at < b.report.at ? 1 : -1));
 
   return (
-    <section className="rounded-3xl bg-paper p-4 shadow-card" aria-label="Activity">
-      <h2 className="font-display text-2xl">Activity</h2>
-      <ul className="mt-3 space-y-3">
-        {items.length === 0 ? <li className="text-sm text-mute">No reports yet.</li> : null}
+    <section className="flex h-full min-h-0 flex-col rounded-3xl bg-paper shadow-card" aria-label="Activity" data-activity-panel="true">
+      <h2 className="sticky top-0 z-10 shrink-0 rounded-t-3xl bg-paper px-4 pt-3 pb-2 font-display text-xl">Activity</h2>
+      <ul className="rail-panel min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3">
+        {items.length === 0 ? <li className="px-1 text-sm text-mute">No reports yet.</li> : null}
         {items.map(({ bot, report }) => {
           const open = openId === report.id;
           return (
             <li key={report.id}>
               <button
                 type="button"
-                className="w-full rounded-2xl bg-cream px-3 py-3 text-left"
+                className="w-full rounded-2xl bg-cream px-3 py-2 text-left"
                 onClick={() => setOpenId(open ? null : report.id)}
                 aria-expanded={open}
               >

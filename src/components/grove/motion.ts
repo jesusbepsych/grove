@@ -8,6 +8,12 @@ type Springs = {
   k: number;
   d: number;
   pose: string;
+  poseStatus: string;
+  fromStatus: string;
+  blend: number;
+  blendDur: number;
+  prevHopV: number;
+  land: number;
 };
 type Parts = {
   torso: SVGGraphicsElement | null;
@@ -204,7 +210,7 @@ function blobHome(level: Level, index: number, time: number) {
   return [80 + Math.cos(angle) * radius, 48 + Math.sin(angle * 0.85) * radius * (level === "emergency" ? 0.7 : 0.38)];
 }
 
-function goal(el: SVGElement, time: number) {
+function goal(el: SVGElement, time: number, statusOverride?: string) {
   if (el.dataset.motion === "density") {
     const level = (el.dataset.level ?? "calm") as Level;
     if (level === "emergency") {
@@ -239,10 +245,51 @@ function goal(el: SVGElement, time: number) {
       energy,
     ];
   }
-  const status = el.dataset.status ?? "idle";
+  const status = statusOverride ?? el.dataset.status ?? "idle";
   const personality = el.dataset.personality ?? "curious";
   const t = time * pace(personality) + (el.dataset.name?.length ?? 1) * 0.7;
   return personalityPose(personality, status, t, ageScale(el.dataset.stage));
+}
+
+function blendDuration(personality: string | undefined) {
+  if (personality === "calm") return 0.28;
+  if (personality === "precise") return 0.15;
+  if (personality === "energetic") return 0.14;
+  return 0.2;
+}
+
+function armTrail(personality: string | undefined) {
+  if (personality === "precise") return 0.18;
+  if (personality === "calm") return 0.62;
+  if (personality === "energetic") return 0.48;
+  return 0.36;
+}
+
+function mixPose(from: number[], to: number[], blend: number) {
+  const u = blend * blend * (3 - 2 * blend);
+  return to.map((value, index) => (from[index] ?? value) * (1 - u) + value * u);
+}
+
+function addIdleNoise(el: SVGElement, time: number, target: number[], status: string) {
+  const seed = (el.dataset.name?.length ?? 3) * 1.7;
+  const personality = el.dataset.personality;
+  const scale = personality === "precise" ? 0.35 : personality === "calm" ? 0.55 : personality === "energetic" ? 0.8 : 1;
+  const amount = status === "idle" ? 1 : status === "sleeping" ? 0.28 : 0.12;
+  target[0] += noise(time * 0.37 + seed) * 0.16 * amount * scale;
+  target[1] += noise(time * 0.21 + seed + 2) * 0.32 * amount * scale;
+  if (status !== "idle") return;
+  target[2] += noise(time * 0.17 + seed + 4) * 1.3 * scale;
+  target[3] += noise(time * 0.29 + seed + 1) * 1.5 * scale;
+  target[4] += noise(time * 0.23 + seed + 6) * 1.3 * scale;
+}
+
+function squashFromHop(state: Springs, dt: number) {
+  const hopV = state.vel[7] ?? 0;
+  let squash = 1 + Math.max(-0.07, Math.min(0.05, hopV * 0.035));
+  if (state.prevHopV > 0.2 && hopV <= 0) state.land = -0.055;
+  state.land *= Math.exp(-dt * 10);
+  state.prevHopV = hopV;
+  return squash + state.land;
 }
 
 function springTune(el: SVGElement): [number, number] {
@@ -294,29 +341,59 @@ function tick(now: number) {
         k: 8,
         d: 5.4,
         pose: "",
+        poseStatus: "",
+        fromStatus: "",
+        blend: 1,
+        blendDur: 0.2,
+        prevHopV: 0,
+        land: 0,
       };
       springs.set(el, state);
     }
     const target = goal(el, time);
     while (target.length < 8) target.push(target.length === 6 ? 1 : 0);
     const pose = `${el.dataset.motion}:${el.dataset.status}:${el.dataset.level}`;
+    const density = el.dataset.motion === "density";
     const [wantK, wantD] = springTune(el);
     const ease = 1 - Math.exp(-dt * 3.2);
     state.k += (wantK - state.k) * ease;
     state.d += (wantD - state.d) * ease;
     if (state.pose !== pose) {
-      const kick = el.dataset.personality === "energetic" ? 0.55 : el.dataset.personality === "calm" ? 0.18 : 0.32;
-      for (let i = 0; i < 8; i += 1) state.vel[i] += (target[i] - state.cur[i]) * kick;
+      if (!density && state.pose) {
+        state.fromStatus = state.poseStatus || "idle";
+        state.blend = 0;
+        state.blendDur = blendDuration(el.dataset.personality);
+        const kick = el.dataset.personality === "energetic" ? 0.4 : el.dataset.personality === "calm" ? 0.1 : 0.16;
+        for (let i = 0; i < 8; i += 1) state.vel[i] += (target[i] - state.cur[i]) * kick;
+      }
+      state.poseStatus = el.dataset.status ?? "idle";
       state.pose = pose;
     }
+    let blended = target;
+    if (!density && state.fromStatus && state.blend < 1) {
+      state.blend = Math.min(1, state.blend + dt / state.blendDur);
+      blended = mixPose(goal(el, time, state.fromStatus), target, state.blend);
+    }
+    if (!density) {
+      addIdleNoise(el, time, blended, el.dataset.status ?? "idle");
+      const trail = armTrail(el.dataset.personality);
+      const follow = state.cur[5] * trail + state.cur[1] * trail * 0.65;
+      blended[3] += follow;
+      blended[4] -= follow * 0.55;
+      blended[6] = squashFromHop(state, dt);
+    }
+    const armScale = density ? 1 : el.dataset.personality === "precise" ? 0.75 : 0.45;
+    const armDamp = density ? 1 : el.dataset.personality === "calm" ? 0.75 : 0.9;
     for (let i = 0; i < 8; i += 1) {
-      const acc = (target[i] - state.cur[i]) * state.k - state.vel[i] * state.d;
+      const arm = i === 3 || i === 4;
+      const k = arm ? state.k * armScale : state.k;
+      const damp = arm ? state.d * armDamp : state.d;
+      const acc = (blended[i] - state.cur[i]) * k - state.vel[i] * damp;
       state.vel[i] += acc * dt;
       state.cur[i] += state.vel[i] * dt;
     }
     const [breath, sway, head, armL, armR, lean, squash, hop] = state.cur;
     const rig = readParts(el);
-    const density = el.dataset.motion === "density";
     const lift = (-breath * (density ? 1.2 : 1.5) - (hop || 0)).toFixed(2);
     const tilt = (lean * (density ? 0.35 : 0.45) + sway * (density ? 0.45 : 0.9)).toFixed(2);
     const squashY = Math.max(0.9, Math.min(1.12, squash || 1)).toFixed(3);

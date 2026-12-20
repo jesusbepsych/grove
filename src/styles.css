@@ -161,6 +161,13 @@
   }
 }
 
+@media (min-width: 1024px) {
+  /* Rail is at most 22% of the board, so the calendar column stays ≥70% after the gap. */
+  .grove-board[data-rail="open"] {
+    grid-template-columns: minmax(0, 1fr) minmax(11.5rem, min(15rem, 22%));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .robot,
   .robot .arm-l,

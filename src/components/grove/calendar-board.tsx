@@ -54,6 +54,10 @@ export function CalendarBoard({ now }: { now: Date }) {
   const remoteMessage = useGrove((state) => state.remoteMessage);
   const showSample = useGrove((state) => state.showSample);
   const showSampleRunning = useGrove((state) => state.showSampleRunning);
+  const railOpen = useGrove((state) => state.railOpen);
+  const setRailOpen = useGrove((state) => state.setRailOpen);
+  const activityOpen = useGrove((state) => state.activityOpen);
+  const setActivityOpen = useGrove((state) => state.setActivityOpen);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const today = dayKey(now);
 
@@ -82,7 +86,8 @@ export function CalendarBoard({ now }: { now: Date }) {
   };
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+    <div className="flex min-w-0 flex-col">
+      <div className="grove-board grid min-w-0 items-start gap-3" data-rail={railOpen ? "open" : "closed"}>
       <div className="min-w-0 space-y-3">
         <Roster now={now} bots={activeBots} />
         <JotComposer selected={selected || today} />
@@ -107,6 +112,15 @@ export function CalendarBoard({ now }: { now: Date }) {
                 onClick={() => setFiltersOpen((open) => !open)}
               >
                 Filters
+              </button>
+              <button
+                type="button"
+                className="h-11 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"
+                aria-pressed={railOpen}
+                aria-controls="day-rail"
+                onClick={() => setRailOpen(!railOpen)}
+              >
+                {railOpen ? "Hide day" : "Day"}
               </button>
               <Button variant="quiet" className="size-11 px-0" onClick={() => shift(-1)} aria-label="Previous">
                 ‹
@@ -185,16 +199,41 @@ export function CalendarBoard({ now }: { now: Date }) {
           )}
         </section>
       </div>
-      <div className="space-y-4 lg:sticky lg:top-0">
-        <DayDetail
-          now={now}
-          date={selectedDate}
-          bots={sources.bots ? activeBots : []}
-          events={sources.events ? events : []}
-          jots={sources.jots ? jots : []}
-        />
-        <ActivityFeed />
+      {railOpen ? (
+        <aside id="day-rail" className="min-w-0 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-1.5rem)] lg:overflow-y-auto">
+          <DayDetail
+            now={now}
+            date={selectedDate}
+            bots={sources.bots ? activeBots : []}
+            events={sources.events ? events : []}
+            jots={sources.jots ? jots : []}
+            onHide={() => setRailOpen(false)}
+          />
+        </aside>
+      ) : null}
       </div>
+      <ActivityDrawer open={activityOpen} onToggle={() => setActivityOpen(!activityOpen)} />
+    </div>
+  );
+}
+
+function ActivityDrawer({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <div className="sticky bottom-0 z-20 mt-3 bg-cream/95 pt-2 backdrop-blur-md">
+      {open ? (
+        <div className="mb-2 max-h-[min(42vh,24rem)] overflow-y-auto">
+          <ActivityFeed />
+        </div>
+      ) : null}
+      <button
+        type="button"
+        className="flex h-11 w-full items-center justify-between rounded-full bg-paper px-4 text-sm shadow-card"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <span className="font-medium">Activity</span>
+        <span className="text-mute">{open ? "Hide" : "Show"}</span>
+      </button>
     </div>
   );
 }
@@ -702,18 +741,29 @@ function DayDetail({
   bots,
   events,
   jots,
+  onHide,
 }: {
   now: Date;
   date: Date;
   bots: Bot[];
   events: GEvent[];
   jots: Jot[];
+  onHide: () => void;
 }) {
   const packed = markersFor(date, bots, events, jots);
   const removeJot = useGrove((state) => state.removeJot);
   return (
     <section className="rounded-3xl bg-paper p-4 shadow-card">
-      <h2 className="font-display text-2xl">{format(date, "EEEE, MMM d")}</h2>
+      <div className="flex items-start justify-between gap-2">
+        <h2 className="font-display text-2xl">{format(date, "EEEE, MMM d")}</h2>
+        <button
+          type="button"
+          className="h-9 shrink-0 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"
+          onClick={onHide}
+        >
+          Hide
+        </button>
+      </div>
       <div className="mt-3 space-y-4">
         <DetailBlock title="Routines" empty="No bot routines.">
           {packed.botHits.flatMap((bot) =>

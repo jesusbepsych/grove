@@ -350,16 +350,11 @@ function roomGoal(el: SVGElement, time: number): number {
     return 76;
   }
   if (status === "working") {
-    if (kind === "precise" || role === "writing") return 174;
-    if (kind === "calm" || role === "wellness") return 64 + Math.sin(t * 0.22) * 12;
-    const cycle = kind === "energetic" || role === "creative" || role === "ops" ? 5.6 : 6.4;
-    const u = (t % cycle) / cycle;
-    const near = kind === "energetic" || role === "creative" || role === "ops" ? 54 : 148;
-    const far = kind === "energetic" || role === "creative" || role === "ops" ? 174 : 52;
-    if (u < 0.3) return mix(near, far, u / 0.3);
-    if (u < 0.48) return far;
-    if (u < 0.78) return mix(far, near, (u - 0.48) / 0.3);
-    return near;
+    if (role === "writing" || kind === "precise") return 168;
+    if (role === "research") return 58;
+    if (role === "wellness" || kind === "calm") return 64;
+    if (role === "creative") return 156;
+    return 58;
   }
   if (status === "preparing") return 110 + Math.sin(t * 0.9) * 24;
   return 104 + Math.sin(t * 0.28) * 18;
@@ -368,42 +363,46 @@ function roomGoal(el: SVGElement, time: number): number {
 function taskHands(el: SVGElement, time: number, target: number[], speed: number) {
   const status = el.dataset.status ?? "idle";
   const role = el.dataset.role ?? "";
-  const moving = Math.abs(speed) > 16;
-  if (status !== "working" && status !== "preparing") return;
-  if (moving && (role === "ops" || role === "creative" || el.dataset.personality === "energetic")) {
-    target[3] = Math.sin(time * 7) * 24;
-    target[4] = Math.sin(time * 7 + Math.PI) * 24;
+  if (status !== "working") return;
+  const moving = Math.abs(speed) > 14;
+  if (moving) {
+    target[3] = Math.sin(time * 6) * 14;
+    target[4] = Math.sin(time * 6 + Math.PI) * 14;
     return;
   }
-  if (moving || status !== "working") return;
-  if (role === "writing" || el.dataset.personality === "precise") {
-    target[2] = 9;
-    target[3] = -12;
-    target[4] = -44 + Math.sin(time * 8) * 16;
+  const stroke = (time % 2.4) / 2.4;
+  const down = Math.sin(stroke * Math.PI);
+  if (role === "creative") {
+    target[2] = 8;
+    target[3] = 6;
+    target[4] = -16 - down * 52;
     target[5] = 5;
     return;
   }
+  if (role === "writing" || el.dataset.personality === "precise") {
+    target[2] = 11;
+    target[3] = -8;
+    target[4] = -22 - down * 36;
+    target[5] = 6;
+    return;
+  }
   if (role === "research") {
-    target[2] = -10 + Math.sin(time * 1.1) * 4;
-    target[3] = -32 + Math.sin(time * 1.6) * 8;
-    target[4] = 10;
-    target[5] = -6;
+    target[2] = -8 + Math.sin(stroke * Math.PI * 2) * 3;
+    target[3] = -18 - down * 22;
+    target[4] = 6;
+    target[5] = -5;
     return;
   }
   if (role === "wellness") {
-    target[2] = -3;
-    target[3] = -26 + Math.sin(time * 0.8) * 10;
-    target[4] = 16 + Math.sin(time * 0.8 + 1) * 6;
+    target[2] = -2;
+    target[3] = -12 - down * 24;
+    target[4] = 10;
     return;
   }
-  if (role === "creative") {
-    target[2] = 4;
-    target[3] = 10;
-    target[4] = -60 + Math.sin(time * 3.2) * 22;
-    return;
-  }
-  target[3] = -18 + Math.sin(time * 2.2) * 16;
-  target[4] = 20;
+  target[2] = 4;
+  target[3] = -10 - down * 34;
+  target[4] = 14;
+  target[5] = 3;
 }
 
 function readParts(el: SVGElement): Parts {
@@ -573,6 +572,13 @@ function tick(now: number) {
         const stride = Math.sin(state.place * 0.38) * Math.min(26, speed * 0.72);
         rig.legL?.setAttribute("transform", `rotate(${(-stride).toFixed(2)} 34 84)`);
         rig.legR?.setAttribute("transform", `rotate(${stride.toFixed(2)} 46 84)`);
+      }
+      const mark = el.querySelector<SVGGeometryElement>(".work-mark");
+      if (mark) {
+        const working = el.dataset.status === "working" && speed < 14;
+        const progress = working ? (time % 2.4) / 2.4 : 0;
+        mark.setAttribute("stroke-dashoffset", (1 - progress).toFixed(3));
+        mark.setAttribute("opacity", working ? "1" : "0.15");
       }
     }
     if (density && el.dataset.lane === "1" && rig.actor) {

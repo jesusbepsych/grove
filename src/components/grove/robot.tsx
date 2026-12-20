@@ -69,11 +69,36 @@ function RoomSet({ role, ink }: { role: BotRole; ink: (typeof CAST)[BotRole] }) 
   return (
     <g aria-hidden>
       <path d="M16 106h188" stroke="#24302e" strokeOpacity="0.2" strokeWidth="2" strokeLinecap="round" />
-      {role === "research" ? <circle cx="30" cy="98" r="7" fill={ink.accent} /> : null}
-      {role === "writing" ? <rect x="186" y="92" width="14" height="12" rx="2" fill={ink.accent} /> : null}
-      {role === "ops" ? <rect x="24" y="94" width="16" height="12" rx="2" fill={ink.accent} /> : null}
-      {role === "wellness" ? <path d="M34 106c0-12 5-16 7-20 2 4 7 8 7 20" fill={ink.accent} /> : null}
-      {role === "creative" ? <rect x="184" y="78" width="16" height="26" rx="2" fill={ink.accent} /> : null}
+      {role === "research" ? (
+        <>
+          <circle cx="30" cy="98" r="7" fill={ink.accent} />
+          <path className="work-mark" d="M26 98h8" fill="none" stroke="#063f3b" strokeWidth="1.8" strokeLinecap="round" pathLength={1} strokeDasharray="1" opacity="0.15" />
+        </>
+      ) : null}
+      {role === "writing" ? (
+        <>
+          <rect x="186" y="92" width="14" height="12" rx="2" fill={ink.accent} />
+          <path className="work-mark" d="M188 95h10M188 98h8M188 101h9" fill="none" stroke="#243044" strokeWidth="1.2" strokeLinecap="round" pathLength={1} strokeDasharray="1" opacity="0.15" />
+        </>
+      ) : null}
+      {role === "ops" ? (
+        <>
+          <rect x="24" y="94" width="16" height="12" rx="2" fill={ink.accent} />
+          <path className="work-mark" d="M27 100h10" fill="none" stroke="#ffe4cc" strokeWidth="2" strokeLinecap="round" pathLength={1} strokeDasharray="1" opacity="0.15" />
+        </>
+      ) : null}
+      {role === "wellness" ? (
+        <>
+          <path d="M34 106c0-12 5-16 7-20 2 4 7 8 7 20" fill={ink.accent} />
+          <path className="work-mark" d="M41 92c2-8 6-10 8-12" stroke="#1a6844" strokeWidth="1.8" strokeLinecap="round" pathLength={1} strokeDasharray="1" opacity="0.15" fill="none" />
+        </>
+      ) : null}
+      {role === "creative" ? (
+        <>
+          <rect x="184" y="78" width="16" height="26" rx="2" fill={ink.accent} />
+          <path className="work-mark" d="M188 84v16M192 86v12M196 88v10" stroke="#fff6ef" strokeWidth="1.6" strokeLinecap="round" pathLength={1} strokeDasharray="1" opacity="0.15" fill="none" />
+        </>
+      ) : null}
     </g>
   );
 }

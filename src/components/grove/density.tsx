@@ -85,6 +85,7 @@ function DensityRig({ level, mark = false, className }: { level: DensityLevel; m
       className={cn("density-rig h-full w-full", className)}
       data-motion="density"
       data-level={level}
+      data-lane={mark ? undefined : "1"}
       aria-hidden="true"
     >
       <defs>
@@ -93,6 +94,12 @@ function DensityRig({ level, mark = false, className }: { level: DensityLevel; m
           <stop offset="1" stopColor={mood.shade} />
         </linearGradient>
       </defs>
+      {mark ? null : (
+        <g aria-hidden>
+          <path d="M44 90h72" stroke="#24302e" strokeOpacity="0.2" strokeWidth="2" strokeLinecap="round" />
+          <path d="M44 86v8M116 86v8" stroke="#24302e" strokeOpacity="0.28" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      )}
       {mark
         ? null
         : BLOBS.map((index) => (

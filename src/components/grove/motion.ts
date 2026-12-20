@@ -314,6 +314,15 @@ function springTune(el: SVGElement): [number, number] {
   return [8, 5.4];
 }
 
+function densityLane(level: string, time: number): number {
+  const pace = ((time * (level === "emergency" ? 0.7 : level === "busy" ? 0.34 : level === "light" ? 0.18 : 0.1)) % 2 + 2) % 2;
+  const across = pace < 1 ? pace : 2 - pace;
+  if (level === "emergency") return 58 + across * 48;
+  if (level === "busy") return 66 + across * 30;
+  if (level === "light") return 72 + across * 18;
+  return 80 + Math.sin(time * 0.22) * 8;
+}
+
 function mix(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
@@ -396,7 +405,7 @@ function readParts(el: SVGElement): Parts {
     armR: el.querySelector(".arm-r, .d-arm-r"),
     legL: el.querySelector(".leg-l, .d-leg-l"),
     legR: el.querySelector(".leg-r, .d-leg-r"),
-    actor: el.querySelector(".actor"),
+    actor: el.querySelector(".actor, .d-person"),
     blobs: [...el.querySelectorAll<SVGGElement>("[data-blob]")],
   };
   parts.set(el, next);
@@ -424,7 +433,7 @@ function tick(now: number) {
         blendDur: 0.2,
         prevHopV: 0,
         land: 0,
-        place: 110,
+        place: el.dataset.motion === "density" ? 80 : 110,
         placeV: 0,
         face: 1,
       };
@@ -478,6 +487,17 @@ function tick(now: number) {
       }
       walkHop = Math.abs(Math.sin(state.place * 0.38)) * Math.min(2.4, Math.abs(state.placeV) * 0.045);
     }
+    if (density && el.dataset.lane === "1") {
+      const level = el.dataset.level ?? "calm";
+      const goalX = densityLane(level, time);
+      const pk = level === "emergency" ? 8 : level === "busy" ? 5 : level === "light" ? 3 : 1.7;
+      const pd = level === "emergency" ? 3.1 : level === "calm" ? 4.4 : 3.6;
+      state.placeV += ((goalX - state.place) * pk - state.placeV * pd) * dt;
+      state.place += state.placeV * dt;
+      if (state.placeV < -5) state.face = -1;
+      else if (state.placeV > 5) state.face = 1;
+      walkHop = Math.abs(Math.sin(state.place * 0.45)) * Math.min(1.8, Math.abs(state.placeV) * 0.06);
+    }
     const armScale = density ? 1 : el.dataset.personality === "precise" ? 0.75 : 0.45;
     const armDamp = density ? 1 : el.dataset.personality === "calm" ? 0.75 : 0.9;
     for (let i = 0; i < 8; i += 1) {
@@ -519,6 +539,18 @@ function tick(now: number) {
         const stride = Math.sin(state.place * 0.38) * Math.min(26, speed * 0.72);
         rig.legL?.setAttribute("transform", `rotate(${(-stride).toFixed(2)} 34 84)`);
         rig.legR?.setAttribute("transform", `rotate(${stride.toFixed(2)} 46 84)`);
+      }
+    }
+    if (density && el.dataset.lane === "1" && rig.actor) {
+      rig.actor.setAttribute(
+        "transform",
+        `translate(${state.place.toFixed(2)} 0) scale(${state.face} 1) translate(-80 0)`,
+      );
+      const speed = Math.abs(state.placeV);
+      if (speed > 4) {
+        const stride = Math.sin(state.place * 0.45) * Math.min(18, speed * 0.9);
+        rig.legL?.setAttribute("transform", `rotate(${(-stride).toFixed(2)} 76 70)`);
+        rig.legR?.setAttribute("transform", `rotate(${stride.toFixed(2)} 84 70)`);
       }
     }
     if (!density) {

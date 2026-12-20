@@ -42,6 +42,7 @@ export function Robot({
       data-personality={bot.personality}
       data-stage={stage}
       data-role={role}
+      data-name={bot.name}
       role="img"
       aria-label={label ?? `${bot.name}, ${pose}`}
     >

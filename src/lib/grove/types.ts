@@ -46,6 +46,10 @@ export type Bot = {
   interactions: number;
   routines: Routine[];
   reports: Report[];
+  /** Completed routine runs, scheduled and manual. */
+  routinesCompleted?: number;
+  /** Scheduled completions have been counted through this instant. */
+  runsSettledThrough?: string;
   discontinued: boolean;
   discontinuedAt?: string;
   /** Starter schedule, not pulled from a live Grok Bot. */

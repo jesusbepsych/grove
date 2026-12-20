@@ -13,6 +13,9 @@ import {
   bondFor,
   figurePose,
   formatClock,
+  nextRunLabel,
+  sampleRunCount,
+  sampleTimerLabel,
   stageFor,
 } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
@@ -77,8 +80,30 @@ function RosterCard({ bot, now }: { bot: Bot; now: Date }) {
   const base = figurePose(bot, now);
   const { pose, present } = usePresentedPose(base);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const showSampleCounts = useGrove((state) => state.showSampleCounts);
+  const showSampleTimers = useGrove((state) => state.showSampleTimers);
+  const countdown = showSampleTimers ? sampleTimerLabel(bot, now) : nextRunLabel(bot, now);
+  const runs = showSampleCounts ? sampleRunCount(bot) : (bot.routinesCompleted ?? 0);
   return (
-    <li className="roster-card overflow-hidden rounded-3xl bg-paper shadow-card">
+    <li className="roster-card relative overflow-hidden rounded-3xl bg-paper shadow-card">
+      <p
+        className="absolute top-3 left-3 z-10 rounded-full bg-cream px-2.5 py-1 text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/40"
+        aria-label={
+          showSampleTimers
+            ? `Sample next run ${countdown}`
+            : countdown === "—"
+              ? "No routine scheduled"
+              : `Next run ${countdown}`
+        }
+      >
+        {countdown}
+      </p>
+      <p
+        className="absolute top-3 right-3 z-10 min-w-6 rounded-full bg-cream px-2.5 py-1 text-center text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/40"
+        aria-label={showSampleCounts ? `Sample runs ${runs}` : `${runs} routines completed`}
+      >
+        {runs}
+      </p>
       <div className="flex flex-col items-center px-3 pt-4 pb-4">
         <button
           type="button"

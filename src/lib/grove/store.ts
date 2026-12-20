@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import { personalityFor, stageRank, stageFor } from "./model";
+import { persist, createJSONStorage } from "zustand/middleware";
+import { parseISO } from "date-fns";
+import { personalityFor, scheduledCompletions, stageRank, stageFor } from "./model";
 import { findKnownBot, routinesFor, seedBots, seedJots } from "./seed";
 import type {
   Bot,
@@ -22,6 +23,8 @@ type GroveState = {
   weekStartsOn: WeekStart;
   sources: SourceFlags;
   showSample: boolean;
+  showSampleCounts: boolean;
+  showSampleTimers: boolean;
   feedOpen: boolean;
   searchOpen: boolean;
   cursor: string;
@@ -36,6 +39,8 @@ type GroveState = {
   setSources: (sources: SourceFlags) => void;
   toggleSource: (key: keyof SourceFlags) => void;
   setShowSample: (showSample: boolean) => void;
+  setShowSampleCounts: (showSampleCounts: boolean) => void;
+  setShowSampleTimers: (showSampleTimers: boolean) => void;
   setFeedOpen: (feedOpen: boolean) => void;
   setSearchOpen: (searchOpen: boolean) => void;
   setCursor: (cursor: string) => void;
@@ -48,6 +53,8 @@ type GroveState = {
   connectBot: (query: string) => { ok: true; id: string; placeholder: boolean } | { ok: false; reason: "empty" | "duplicate" };
   noteInteraction: (id: string) => void;
   applyRoutine: (botId: string, routine: Routine) => boolean;
+  runRoutine: (botId: string, routineId: string) => boolean;
+  settleRuns: (now: Date) => void;
   retireBot: (id: string, now: Date) => "memoire" | "released" | "missing";
 };
 
@@ -64,6 +71,8 @@ export const useGrove = create<GroveState>()(
       weekStartsOn: 0,
       sources: { bots: true, events: true, jots: true },
       showSample: true,
+      showSampleCounts: true,
+      showSampleTimers: true,
       feedOpen: true,
       searchOpen: false,
       cursor: "",
@@ -79,6 +88,8 @@ export const useGrove = create<GroveState>()(
       toggleSource: (key) =>
         set({ sources: { ...get().sources, [key]: !get().sources[key] } }),
       setShowSample: (showSample) => set({ showSample }),
+      setShowSampleCounts: (showSampleCounts) => set({ showSampleCounts }),
+      setShowSampleTimers: (showSampleTimers) => set({ showSampleTimers }),
       setFeedOpen: (feedOpen) => set({ feedOpen }),
       setSearchOpen: (searchOpen) => set({ searchOpen }),
       setCursor: (cursor) => set({ cursor }),
@@ -151,6 +162,8 @@ export const useGrove = create<GroveState>()(
           createdAt: new Date().toISOString(),
           interactions: 1,
           routines: routinesFor(role, id),
+          routinesCompleted: 0,
+          runsSettledThrough: new Date().toISOString(),
           placeholder: true,
           reports: [
             {
@@ -204,6 +217,53 @@ export const useGrove = create<GroveState>()(
         });
         return true;
       },
+      runRoutine: (botId, routineId) => {
+        const current = get().bots.find((bot) => bot.id === botId);
+        const routine = current?.routines.find((item) => item.id === routineId);
+        if (!current || !routine) return false;
+        set({
+          bots: get().bots.map((bot) => {
+            if (bot.id !== botId) return bot;
+            return {
+              ...bot,
+              reports: [
+                {
+                  id: uid("report"),
+                  at: new Date().toISOString(),
+                  summary: `${current.name} ran ${routine.title} now.`,
+                  detail:
+                    "Started once by hand. The days, time, and prompt are unchanged, and nothing was sent to a Grok Bot.",
+                },
+                ...bot.reports,
+              ].slice(0, 8),
+              routinesCompleted: (bot.routinesCompleted ?? 0) + 1,
+            };
+          }),
+        });
+        return true;
+      },
+      settleRuns: (now) => {
+        let changed = false;
+        const bots = get().bots.map((bot) => {
+          if (!bot.runsSettledThrough) {
+            changed = true;
+            return {
+              ...bot,
+              routinesCompleted: scheduledCompletions(bot, parseISO(bot.createdAt), now) + (bot.routinesCompleted ?? 0),
+              runsSettledThrough: now.toISOString(),
+            };
+          }
+          const added = scheduledCompletions(bot, parseISO(bot.runsSettledThrough), now);
+          if (!added) return bot;
+          changed = true;
+          return {
+            ...bot,
+            routinesCompleted: (bot.routinesCompleted ?? 0) + added,
+            runsSettledThrough: now.toISOString(),
+          };
+        });
+        if (changed) set({ bots });
+      },
       retireBot: (id, now) => {
         const bot = get().bots.find((item) => item.id === id);
         if (!bot) return "missing";
@@ -229,6 +289,29 @@ export const useGrove = create<GroveState>()(
     {
       name: "grove-calendar-v1",
       skipHydration: true,
+      storage: createJSONStorage(() => ({
+        getItem: (key) => {
+          try {
+            return localStorage.getItem(key);
+          } catch {
+            return null;
+          }
+        },
+        setItem: (key, value) => {
+          try {
+            localStorage.setItem(key, value);
+          } catch {
+            // Keep the in-memory count for this session if storage is blocked.
+          }
+        },
+        removeItem: (key) => {
+          try {
+            localStorage.removeItem(key);
+          } catch {
+            // Ignore a blocked store.
+          }
+        },
+      })),
       partialize: (state) => ({
         jots: state.jots,
         bots: state.bots,
@@ -236,6 +319,8 @@ export const useGrove = create<GroveState>()(
         weekStartsOn: state.weekStartsOn,
         sources: state.sources,
         showSample: state.showSample,
+        showSampleCounts: state.showSampleCounts,
+        showSampleTimers: state.showSampleTimers,
         feedOpen: state.feedOpen,
       }),
     },

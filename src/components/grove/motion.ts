@@ -1,6 +1,14 @@
 import { useEffect, useRef } from "react";
 
-type Springs = { cur: number[]; vel: number[]; blob: number[]; bvel: number[] };
+type Springs = {
+  cur: number[];
+  vel: number[];
+  blob: number[];
+  bvel: number[];
+  k: number;
+  d: number;
+  pose: string;
+};
 type Parts = {
   torso: SVGGraphicsElement | null;
   head: SVGGraphicsElement | null;
@@ -34,17 +42,151 @@ function noise(t: number) {
 }
 
 function pace(personality: string | undefined) {
-  if (personality === "energetic") return 1.35;
-  if (personality === "calm") return 0.72;
-  if (personality === "precise") return 0.88;
+  if (personality === "energetic") return 1.45;
+  if (personality === "calm") return 0.62;
+  if (personality === "precise") return 0.92;
+  return 1.05;
+}
+
+function ageScale(stage: string | undefined) {
+  if (stage === "senior" || stage === "legend") return 0.68;
+  if (stage === "baby" || stage === "toddler") return 1.16;
   return 1;
 }
 
-function wobble(personality: string | undefined) {
-  if (personality === "precise") return 0.3;
-  if (personality === "curious") return 1.2;
-  if (personality === "calm") return 0.4;
-  return 0.75;
+function personalityPose(kind: string, status: string, t: number, scale: number): number[] {
+  const s = scale;
+  if (kind === "precise") {
+    if (status === "sleeping") return [Math.sin(t * 0.5) * 0.22 * s, 0.04, 1.5, 6, 6, 2, 1, 0];
+    if (status === "working") {
+      return [
+        Math.sin(t * 2.2) * 0.28 * s,
+        Math.sin(t * 2.2) * 0.35 * s,
+        Math.sin(t * 1.1) * 1.1 * s,
+        Math.sin(t * 7.2) * 14 * s,
+        5,
+        0.6 * s,
+        1,
+        0,
+      ];
+    }
+    if (status === "preparing") {
+      return [Math.sin(t * 1.1) * 0.4 * s, 0.2, -4 * s, -58 + Math.sin(t * 1.2) * 4, 8, 1, 1.02, 0];
+    }
+    return [
+      Math.sin(t * 1.15) * 0.45 * s,
+      Math.sin(t * 0.45) * 0.35 * s,
+      Math.sin(t * 0.35) * 2.2 * s,
+      Math.sin(t * 0.5) * 4,
+      -3,
+      0,
+      1,
+      0,
+    ];
+  }
+  if (kind === "energetic") {
+    if (status === "sleeping") {
+      const twitch = Math.max(0, Math.sin(t * 0.7)) ** 12;
+      return [Math.sin(t * 0.9) * 0.45 * s, twitch * 1.4, 8 + twitch * 6, 18, 16, 3, 1, twitch];
+    }
+    if (status === "working") {
+      return [
+        Math.sin(t * 4.4) * 1.3 * s,
+        Math.sin(t * 3.3) * 2.6 * s,
+        Math.sin(t * 3.3) * -4 * s,
+        Math.sin(t * 6.6) * 52 * s,
+        Math.sin(t * 6.6 + Math.PI) * 46 * s,
+        Math.sin(t * 3.3) * 8 * s,
+        1 + Math.sin(t * 6.6) * 0.045 * s,
+        Math.abs(Math.sin(t * 3.3)) * 2.4 * s,
+      ];
+    }
+    if (status === "preparing") {
+      return [
+        Math.sin(t * 2.1) * 1.1 * s,
+        Math.sin(t * 2.1) * 1.6 * s,
+        -6 * s,
+        -86 + Math.sin(t * 2.4) * 14 * s,
+        -78 + Math.sin(t * 2.4 + 0.4) * 12 * s,
+        2,
+        1.04,
+        Math.abs(Math.sin(t * 2.1)) * 2.8 * s,
+      ];
+    }
+    return [
+      Math.sin(t * 2.4) * 1.5 * s,
+      Math.sin(t * 1.7) * 2.1 * s,
+      Math.sin(t * 1.3) * 7 * s,
+      Math.sin(t * 1.7) * 18 * s,
+      Math.sin(t * 1.7 + Math.PI) * 16 * s,
+      Math.sin(t * 1.7) * 4 * s,
+      1 + Math.sin(t * 3.4) * 0.04 * s,
+      Math.abs(Math.sin(t * 1.7)) * 1.8 * s,
+    ];
+  }
+  if (kind === "calm") {
+    if (status === "sleeping") return [Math.sin(t * 0.42) * 0.55 * s, 0.08, 6, 20, 18, 5, 1.01, 0];
+    if (status === "working") {
+      return [
+        Math.sin(t * 1.3) * 0.7 * s,
+        Math.sin(t * 0.9) * 1.3 * s,
+        Math.sin(t * 0.7) * 3 * s,
+        Math.sin(t * 1.6) * 22 * s,
+        Math.sin(t * 1.6 + 0.8) * 16 * s,
+        Math.sin(t * 0.6) * 3 * s,
+        1,
+        Math.sin(t * 0.9) * 0.3 * s,
+      ];
+    }
+    if (status === "preparing") {
+      return [Math.sin(t * 0.8) * 0.6 * s, 0.5 * s, -5 * s, -48 + Math.sin(t * 0.7) * 6, 10, 1, 1.02, 0.2];
+    }
+    return [
+      Math.sin(t * 0.7) * 0.7 * s,
+      Math.sin(t * 0.45) * 1.1 * s,
+      Math.sin(t * 0.33) * 4 * s,
+      8 + Math.sin(t * 0.4) * 5,
+      -6,
+      Math.sin(t * 0.4) * 2 * s,
+      1,
+      0,
+    ];
+  }
+  if (status === "sleeping") return [Math.sin(t * 0.6) * 0.4 * s, 0.15, 14 * s, 16, 10, 4, 1, 0];
+  if (status === "working") {
+    return [
+      Math.sin(t * 2.5) * 0.8 * s,
+      Math.sin(t * 1.6) * 1.4 * s,
+      Math.sin(t * 1.15) * 12 * s,
+      Math.sin(t * 3.4) * 36 * s,
+      -8 + Math.sin(t * 0.8) * 6,
+      -6 * s + Math.sin(t * 1.1) * 2,
+      1.02,
+      Math.sin(t * 2.5) * 0.5 * s,
+    ];
+  }
+  if (status === "preparing") {
+    return [
+      Math.sin(t * 1.2) * 0.7 * s,
+      Math.sin(t * 0.9) * 0.8 * s,
+      -12 + Math.sin(t * 1.3) * 5 * s,
+      -70 + Math.sin(t * 1.1) * 8,
+      12,
+      -2,
+      1.03,
+      0.4,
+    ];
+  }
+  return [
+    Math.sin(t * 1.4) * 0.9 * s,
+    Math.sin(t * 0.85) * 1.2 * s,
+    Math.sin(t * 0.55) * 9 * s + noise(t * 0.3) * 2,
+    Math.sin(t * 0.7) * 10 * s,
+    Math.sin(t * 0.55 + 1.4) * -14 * s,
+    Math.sin(t * 0.4) * 3 * s,
+    1,
+    Math.max(0, Math.sin(t * 0.85)) * 0.6 * s,
+  ];
 }
 
 function blobCount(level: Level) {
@@ -98,49 +240,25 @@ function goal(el: SVGElement, time: number) {
     ];
   }
   const status = el.dataset.status ?? "idle";
-  const personality = el.dataset.personality;
-  const aged = el.dataset.stage === "senior" || el.dataset.stage === "legend" ? 7 : 0;
-  const t = time * pace(personality);
-  const n = wobble(personality);
-  if (status === "sleeping") {
-    return [Math.sin(t * 0.85) * 0.48, noise(t * 0.22) * 0.16, 16, 24, 22, aged + 4];
-  }
-  if (status === "working") {
-    return [
-      Math.sin(t * 3.1) * 0.7,
-      Math.sin(t * 2.1) * 1.8,
-      Math.sin(t * 2.1) * -5,
-      Math.sin(t * 6.4) * 40,
-      Math.sin(t * 6.4 + Math.PI) * 34,
-      aged + 6,
-    ];
-  }
-  if (status === "preparing") {
-    return [
-      Math.sin(t * 1.35) * 0.7,
-      Math.sin(t * 0.9) * 1.1,
-      -9 + Math.sin(t * 1.1) * 3,
-      -72 + Math.sin(t * 1.25) * 10,
-      16 + Math.sin(t * 1.05 + 0.7) * 6,
-      aged + 2,
-    ];
-  }
-  return [
-    Math.sin(t * 1.65) * 1.25,
-    Math.sin(t * 0.8) * 1.45 + noise(t * 0.5) * 0.7 * n,
-    Math.sin(t * 0.55) * 6 + noise(t * 0.37 + 3) * 3 * n,
-    Math.sin(t * 0.8 + 0.4) * 12,
-    Math.sin(t * 0.8 + 2.1) * -11,
-    aged,
-  ];
+  const personality = el.dataset.personality ?? "curious";
+  const t = time * pace(personality) + (el.dataset.name?.length ?? 1) * 0.7;
+  return personalityPose(personality, status, t, ageScale(el.dataset.stage));
 }
 
-function springTune(el: SVGElement) {
+function springTune(el: SVGElement): [number, number] {
+  const personality = el.dataset.personality;
   const status = el.dataset.status;
   const level = el.dataset.level;
-  if (level === "emergency") return [22, 3.8];
-  if (level === "busy" || status === "working") return [15, 5.8];
-  if (status === "sleeping" || level === "calm") return [4.2, 6];
+  if (level === "emergency") return [22, 3.6];
+  if (status === "sleeping" || level === "calm") {
+    if (personality === "energetic") return [6.5, 4.4];
+    return personality === "calm" ? [3.4, 6.5] : [4.6, 6.2];
+  }
+  if (personality === "precise") return status === "working" ? [12, 7.2] : [9, 7.4];
+  if (personality === "calm") return [7, 6.4];
+  if (personality === "energetic") return [18, 3.4];
+  if (level === "busy" || status === "working") return [14, 4.8];
+  if (personality === "curious") return [11, 4.4];
   if (status === "preparing" || level === "light") return [9, 4.6];
   return [8, 5.4];
 }
@@ -169,28 +287,44 @@ function tick(now: number) {
     let state = springs.get(el);
     if (!state) {
       state = {
-        cur: [0, 0, 0, 4, -4, 0],
-        vel: [0, 0, 0, 0, 0, 0],
+        cur: [0, 0, 0, 4, -4, 0, 1, 0],
+        vel: [0, 0, 0, 0, 0, 0, 0, 0],
         blob: Array(12).fill(0),
         bvel: Array(12).fill(0),
+        k: 8,
+        d: 5.4,
+        pose: "",
       };
       springs.set(el, state);
     }
     const target = goal(el, time);
-    const [k, damp] = springTune(el);
-    for (let i = 0; i < 6; i += 1) {
-      const acc = (target[i] - state.cur[i]) * k - state.vel[i] * damp;
+    while (target.length < 8) target.push(target.length === 6 ? 1 : 0);
+    const pose = `${el.dataset.motion}:${el.dataset.status}:${el.dataset.level}`;
+    const [wantK, wantD] = springTune(el);
+    const ease = 1 - Math.exp(-dt * 3.2);
+    state.k += (wantK - state.k) * ease;
+    state.d += (wantD - state.d) * ease;
+    if (state.pose !== pose) {
+      const kick = el.dataset.personality === "energetic" ? 0.55 : el.dataset.personality === "calm" ? 0.18 : 0.32;
+      for (let i = 0; i < 8; i += 1) state.vel[i] += (target[i] - state.cur[i]) * kick;
+      state.pose = pose;
+    }
+    for (let i = 0; i < 8; i += 1) {
+      const acc = (target[i] - state.cur[i]) * state.k - state.vel[i] * state.d;
       state.vel[i] += acc * dt;
       state.cur[i] += state.vel[i] * dt;
     }
-    const [breath, sway, head, armL, armR, lean] = state.cur;
+    const [breath, sway, head, armL, armR, lean, squash, hop] = state.cur;
     const rig = readParts(el);
     const density = el.dataset.motion === "density";
+    const lift = (-breath * (density ? 1.2 : 1.5) - (hop || 0)).toFixed(2);
+    const tilt = (lean * (density ? 0.35 : 0.45) + sway * (density ? 0.45 : 0.9)).toFixed(2);
+    const squashY = Math.max(0.9, Math.min(1.12, squash || 1)).toFixed(3);
     rig.torso?.setAttribute(
       "transform",
       density
-        ? `translate(0 ${(-breath * 1.2).toFixed(2)}) rotate(${(lean * 0.35 + sway * 0.45).toFixed(2)} 80 72)`
-        : `translate(0 ${(-breath * 1.5).toFixed(2)}) rotate(${(lean * 0.45 + sway * 0.9).toFixed(2)} 40 90)`,
+        ? `translate(0 ${lift}) rotate(${tilt} 80 72)`
+        : `translate(0 ${lift}) translate(40 90) scale(1 ${squashY}) translate(-40 -90) rotate(${tilt} 40 90)`,
     );
     rig.head?.setAttribute(
       "transform",
@@ -202,6 +336,17 @@ function tick(now: number) {
     rig.armR?.setAttribute("transform", `rotate(${armR.toFixed(2)} ${density ? "90 50" : "53 64"})`);
     rig.legL?.setAttribute("transform", `rotate(${(-sway * 0.7).toFixed(2)} ${density ? "76 70" : "34 84"})`);
     rig.legR?.setAttribute("transform", `rotate(${(sway * 0.7).toFixed(2)} ${density ? "84 70" : "46 84"})`);
+    if (!density) {
+      if (el.dataset.status === "sleeping") {
+        if (el.dataset.blink) delete el.dataset.blink;
+      } else {
+        const every =
+          el.dataset.personality === "energetic" ? 2.3 : el.dataset.personality === "precise" ? 5.6 : el.dataset.personality === "calm" ? 4.4 : 3.1;
+        const phase = (el.dataset.name?.length ?? 2) * 0.41;
+        const blink = (time + phase) % every < 0.11 ? "1" : "0";
+        if (el.dataset.blink !== blink) el.dataset.blink = blink;
+      }
+    }
     if (density) {
       const level = (el.dataset.level ?? "calm") as Level;
       const count = blobCount(level);

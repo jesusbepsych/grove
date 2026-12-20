@@ -135,6 +135,33 @@ export function routineRuns(bot: Bot, until: Date): number {
   return count;
 }
 
+const RUN_MINUTES = 50;
+
+export function scheduledCompletions(bot: Bot, after: Date, until: Date): number {
+  const endLimit = bot.discontinuedAt ? earlier(parseISO(bot.discontinuedAt), until) : until;
+  if (endLimit <= after) return 0;
+  const first = startOfDay(after);
+  const span = differenceInCalendarDays(startOfDay(endLimit), first);
+  const capped = Math.min(Math.max(span, 0), 800);
+  let count = 0;
+  for (let i = 0; i <= capped; i += 1) {
+    const day = addDays(first, i);
+    const dow = day.getDay();
+    for (const routine of bot.routines) {
+      if (!routine.enabled || routine.paused || !routine.days.includes(dow)) continue;
+      const endAt = new Date(day);
+      endAt.setHours(0, 0, 0, 0);
+      endAt.setMinutes(minutesOf(routine.time) + RUN_MINUTES);
+      if (endAt > after && endAt <= endLimit) count += 1;
+    }
+  }
+  return count;
+}
+
+function earlier(left: Date, right: Date): Date {
+  return left.getTime() < right.getTime() ? left : right;
+}
+
 export function bondFor(bot: Bot, now: Date): number {
   const age = Math.min(ageDays(bot.createdAt, now), 500);
   const runs = Math.min(routineRuns(bot, now), 260);
@@ -160,6 +187,57 @@ export function nextRoutineMinutes(bot: Bot, now: Date): number | null {
     }
   }
   return best;
+}
+
+export function nextRunLabel(bot: Bot, now: Date): string {
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const dow = now.getDay();
+  let best: { delta: number; ahead: number } | null = null;
+  for (const routine of bot.routines) {
+    if (!routine.enabled || routine.paused || routine.days.length === 0) continue;
+    const start = minutesOf(routine.time);
+    for (let ahead = 0; ahead < 8; ahead += 1) {
+      const day = (dow + ahead) % 7;
+      if (!routine.days.includes(day)) continue;
+      let delta = ahead * 24 * 60 + start - minutes;
+      if (delta < -50) continue;
+      if (delta < 0) delta = 0;
+      if (!best || delta < best.delta) best = { delta, ahead };
+      break;
+    }
+  }
+  if (!best) return "—";
+  if (best.delta <= 0) return "Now";
+  if (best.ahead === 0) {
+    if (best.delta < 60) return `${best.delta}m`;
+    const hours = Math.floor(best.delta / 60);
+    const rest = best.delta % 60;
+    return rest ? `${hours}h ${rest}m` : `${hours}h`;
+  }
+  if (best.ahead === 1) return "Tomorrow";
+  return `${best.ahead}d`;
+}
+
+const SAMPLE_COUNTS: Record<string, number> = { pip: 12, mara: 47, otto: 86 };
+const SAMPLE_CYCLES: Record<string, number> = { pip: 35, mara: 154, otto: 75 };
+
+export function sampleRunCount(bot: Bot): number {
+  const known = SAMPLE_COUNTS[bot.id];
+  if (known) return known;
+  const mix = [...bot.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return 4 + (mix % 36);
+}
+
+export function sampleTimerLabel(bot: Bot, now: Date): string {
+  const cycle = SAMPLE_CYCLES[bot.id] ?? 60 + (bot.name.charCodeAt(0) % 50);
+  const phase = [...bot.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const minute = Math.floor(now.getTime() / 60_000);
+  const left = cycle - ((minute + phase) % cycle);
+  if (left <= 1) return "Now";
+  if (left < 60) return `${left}m`;
+  const hours = Math.floor(left / 60);
+  const rest = left % 60;
+  return rest ? `${hours}h ${rest}m` : `${hours}h`;
 }
 
 export function figurePose(bot: Bot, now: Date): FigurePose {
@@ -334,11 +412,40 @@ export function sampleEvents(now: Date): GEvent[] {
       color,
     };
   };
+  const allDay = (offset: number, title: string, color: string): GEvent => {
+    const start = new Date(now);
+    start.setDate(start.getDate() + offset);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    const keyOf = (date: Date) => {
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
+      return `${date.getFullYear()}-${month}-${day}`;
+    };
+    return {
+      id: `sample-day-${offset}-${title}`,
+      title,
+      start: keyOf(start),
+      end: keyOf(end),
+      allDay: true,
+      sample: true,
+      color,
+    };
+  };
   return [
     at(0, 10, 0, "Design review", 60, "#5484ed"),
     at(0, 10, 15, "Standup", 20, "#fbd75b"),
-    at(2, 9, 0, "Dentist", 60, "#ff887c"),
+    at(0, 13, 0, "Lunch with Nia", 50, "#46d6db"),
+    at(0, 16, 0, "Focus block", 80, "#7ae7bf"),
+    at(1, 9, 0, "Dentist", 60, "#ff887c"),
+    allDay(1, "Library hold", "#dbadff"),
+    at(2, 11, 30, "Studio visit", 90, "#ffb878"),
+    at(3, 15, 0, "School pickup", 40, "#51b749"),
+    at(3, 15, 10, "Coffee nearby", 25, "#a4bdfc"),
+    at(4, 18, 30, "Dinner", 90, "#dc2127"),
+    allDay(6, "Farmers market", "#e1e1e1"),
     at(9, 14, 0, "Apartment walkthrough", 90, "#51b749"),
+    at(12, 10, 0, "Planning", 60, "#5484ed"),
   ];
 }
 

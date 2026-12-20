@@ -10,6 +10,10 @@ function SettingsPage() {
   const setWeekStartsOn = useGrove((state) => state.setWeekStartsOn);
   const showSample = useGrove((state) => state.showSample);
   const setShowSample = useGrove((state) => state.setShowSample);
+  const showSampleCounts = useGrove((state) => state.showSampleCounts);
+  const setShowSampleCounts = useGrove((state) => state.setShowSampleCounts);
+  const showSampleTimers = useGrove((state) => state.showSampleTimers);
+  const setShowSampleTimers = useGrove((state) => state.setShowSampleTimers);
   const sources = useGrove((state) => state.sources);
   const toggleSource = useGrove((state) => state.toggleSource);
 
@@ -29,8 +33,20 @@ function SettingsPage() {
         <Toggle
           on={showSample}
           label="Sample calendar"
-          hint="Shown only when Google Calendar isn't connected, so the density figure still has something to react to."
+          hint="Example events, with Google's colors, when Calendar isn't connected."
           onClick={() => setShowSample(!showSample)}
+        />
+        <Toggle
+          on={showSampleCounts}
+          label="Sample run counts"
+          hint="Example totals on the roster. Off shows only runs recorded on this device."
+          onClick={() => setShowSampleCounts(!showSampleCounts)}
+        />
+        <Toggle
+          on={showSampleTimers}
+          label="Sample routine timers"
+          hint="Example countdowns on the roster. Off shows each bot's real next run."
+          onClick={() => setShowSampleTimers(!showSampleTimers)}
         />
         <Toggle on={sources.bots} label="Show bot routines" hint="Robot markers on the calendar." onClick={() => toggleSource("bots")} />
         <Toggle on={sources.events} label="Show calendar events" hint="Dots from Google, or the sample set." onClick={() => toggleSource("events")} />

@@ -132,9 +132,11 @@ export function RoutineEditor({
   routine: Routine;
 }) {
   const applyRoutine = useGrove((state) => state.applyRoutine);
+  const runRoutine = useGrove((state) => state.runRoutine);
   const [draft, setDraft] = useState(routine);
   const [preview, setPreview] = useState(false);
   const [note, setNote] = useState("");
+  const [running, setRunning] = useState(false);
 
   useEffect(() => {
     setDraft(routine);
@@ -146,6 +148,12 @@ export function RoutineEditor({
     draft.enabled !== routine.enabled ||
     draft.paused !== routine.paused ||
     draft.days.join(",") !== routine.days.join(",");
+
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setTimeout(() => setRunning(false), 1400);
+    return () => window.clearTimeout(id);
+  }, [running]);
 
   const confirm = () => {
     const saved = applyRoutine(botId, draft);
@@ -199,6 +207,18 @@ export function RoutineEditor({
         </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          variant="primary"
+          className="h-9"
+          disabled={running}
+          aria-busy={running}
+          onClick={() => {
+            if (running || !runRoutine(botId, routine.id)) return;
+            setRunning(true);
+          }}
+        >
+          {running ? "Running…" : "Run"}
+        </Button>
         <Button
           variant="quiet"
           className="h-9"

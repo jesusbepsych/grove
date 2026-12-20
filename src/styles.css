@@ -111,11 +111,47 @@
   max-width: 100%;
 }
 
-.week-event .line-clamp-2 {
+.week-event .line-clamp-2,
+.week-title-wrap {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.week-title-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 18px;
+}
+
+.rail-panel {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.rail-panel:hover,
+.rail-panel:focus-within {
+  scrollbar-color: color-mix(in srgb, var(--color-ink) 38%, transparent) transparent;
+}
+
+.rail-panel::-webkit-scrollbar {
+  width: 8px;
+}
+
+.rail-panel::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.rail-panel:hover::-webkit-scrollbar-thumb,
+.rail-panel:focus-within::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-ink) 38%, transparent);
 }
 
 .jot-chip-tip {
@@ -195,11 +231,14 @@
   }
 }
 
-@media (min-width: 1400px) {
+.grove-board {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.grove-board[data-rail="open"] {
   /* Rail is at most 22% of the board, so the calendar column stays ≥70% after the gap. */
-  .grove-board[data-rail="open"] {
-    grid-template-columns: minmax(0, 1fr) minmax(11.5rem, min(15rem, 22%));
-  }
+  grid-template-columns: minmax(0, 1fr) minmax(11.5rem, min(15rem, 22%));
 }
 
 @media (prefers-reduced-motion: reduce) {

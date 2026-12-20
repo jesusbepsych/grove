@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CompositeBlock, CompositeLine, SourceSpan } from "@/lib/grove/composite";
 import type { Bot } from "@/lib/grove/types";
+import { BLOCK_PAD_Y_PX, LINE_PX, fitCompositeLines } from "@/lib/grove/hours";
 import { EventOverflowChip } from "./event-overflow";
 import { Robot } from "./robot";
 import { statusFor } from "@/lib/grove/model";
@@ -41,7 +42,12 @@ export function CompositeStack({
   onSelect: () => void;
   onOpenBot: (botId: string) => void;
 }) {
-  const hidden = block.hiddenLines.length;
+  const fitted = fitCompositeLines(block.lines.length, height);
+  const visibleLines = block.lines.slice(0, fitted.visibleCount);
+  const hiddenLines = block.lines.slice(fitted.visibleCount);
+  const hidden = hiddenLines.length;
+  const usedLines = visibleLines.length + (hidden > 0 ? 1 : 0);
+  const wrapTitle = fitted.wrapTitle || height - 8 >= usedLines * 18 + 18;
   return (
     <div
       className="week-event absolute z-20 overflow-hidden rounded-md bg-paper text-left shadow-sm"
@@ -55,14 +61,18 @@ export function CompositeStack({
         style={{ backgroundColor: block.spineColor }}
         aria-hidden="true"
       />
-      <div className="flex h-full flex-col justify-start gap-0.5 py-1 pr-1 pl-2">
-        {block.visibleLines.map((line) => (
+      <div
+        className="flex h-full flex-col justify-start pr-1 pl-2"
+        style={{ paddingTop: BLOCK_PAD_Y_PX, paddingBottom: BLOCK_PAD_Y_PX, gap: 0 }}
+      >
+        {visibleLines.map((line) => (
           <CompositeLineRow
             key={line.id}
             line={line}
             now={now}
             bots={bots}
             items={block.items}
+            wrapTitle={wrapTitle}
             onSelect={onSelect}
             onOpenBot={onOpenBot}
           />
@@ -70,7 +80,7 @@ export function CompositeStack({
         {hidden > 0 ? (
           <EventOverflowChip
             count={hidden}
-            events={block.hiddenLines.map((line) => ({
+            events={hiddenLines.map((line) => ({
               id: line.id,
               title: line.title,
               startLabel: minutesLabel(line.start),
@@ -78,7 +88,7 @@ export function CompositeStack({
               color: line.color,
               ink: inkOn(line.color),
             }))}
-            className="relative z-30 mt-0.5 h-[18px] w-full"
+            className="relative z-30 h-[18px] w-full leading-[18px]"
             inline
           />
         ) : null}
@@ -92,6 +102,7 @@ function CompositeLineRow({
   now,
   bots,
   items,
+  wrapTitle,
   onSelect,
   onOpenBot,
 }: {
@@ -99,6 +110,7 @@ function CompositeLineRow({
   now: Date;
   bots: Bot[];
   items: CompositeBlock["items"];
+  wrapTitle: boolean;
   onSelect: () => void;
   onOpenBot: (botId: string) => void;
 }) {
@@ -127,7 +139,8 @@ function CompositeLineRow({
     <button
       type="button"
       data-composite-line={line.source}
-      className="flex min-h-[18px] w-full min-w-0 items-start gap-1 text-left text-[11px] leading-tight text-ink"
+      className="flex w-full min-w-0 items-start gap-1 text-left text-[11px] text-ink"
+      style={{ minHeight: LINE_PX, lineHeight: `${LINE_PX}px` }}
       title={`${line.title} · ${minutesLabel(line.start)}–${minutesLabel(line.end)}`}
       onClick={(event) => {
         event.stopPropagation();
@@ -136,7 +149,11 @@ function CompositeLineRow({
       }}
     >
       <SourceGlyph line={line} now={now} bots={lineBots} />
-      <span className="line-clamp-2 min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{line.title}</span>
+      <span
+        className={wrapTitle ? "week-title-wrap min-w-0 flex-1 font-medium" : "week-title-line min-w-0 flex-1 font-medium"}
+      >
+        {line.title}
+      </span>
     </button>
   );
 }
@@ -207,7 +224,7 @@ function BotRunsButton({
         type="button"
         data-composite-line="bot"
         data-bot-aggregate="true"
-        className="flex min-h-[18px] w-full min-w-0 items-start gap-1 text-left text-[11px] leading-tight text-ink"
+        className="flex h-[18px] w-full min-w-0 items-center gap-1 text-left text-[11px] leading-[18px] text-ink"
         title={`${line.title} · ${minutesLabel(line.start)}–${minutesLabel(line.end)}`}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -222,7 +239,7 @@ function BotRunsButton({
         }}
       >
         <SourceGlyph line={line} now={now} bots={lineBots} />
-        <span className="line-clamp-2 min-w-0 flex-1 font-medium">{line.title}</span>
+        <span className="week-title-line min-w-0 flex-1 font-medium">{line.title}</span>
       </button>
       {open
         ? createPortal(
@@ -275,7 +292,7 @@ function SourceGlyph({ line, now, bots }: { line: CompositeLine; now: Date; bots
   if (line.source === "bot") {
     if (bots.length > 1) {
       return (
-        <span className="mt-0.5 flex shrink-0 -space-x-1" data-avatar-cluster="true" aria-hidden="true">
+        <span className="flex h-[18px] shrink-0 items-center -space-x-1" data-avatar-cluster="true" aria-hidden="true">
           {bots.slice(0, 3).map((bot) => (
             <Robot key={bot.id} bot={bot} now={now} status={statusFor(bot, now)} className="size-4 rounded-full bg-paper" />
           ))}
@@ -283,12 +300,12 @@ function SourceGlyph({ line, now, bots }: { line: CompositeLine; now: Date; bots
       );
     }
     if (bots[0]) {
-      return <Robot bot={bots[0]} now={now} status={statusFor(bots[0], now)} className="mt-0.5 size-4 shrink-0" />;
+      return <Robot bot={bots[0]} now={now} status={statusFor(bots[0], now)} className="size-4 shrink-0" />;
     }
-    return <span className="mt-1 size-1.5 shrink-0 rounded-full" style={{ backgroundColor: line.color }} aria-hidden="true" />;
+    return <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: line.color }} aria-hidden="true" />;
   }
   if (line.source === "google") {
-    return <CalendarDays className="mt-0.5 size-3.5 shrink-0 text-teal-deep" aria-hidden="true" data-source-glyph="google" />;
+    return <CalendarDays className="size-3.5 shrink-0 text-teal-deep" aria-hidden="true" data-source-glyph="google" />;
   }
-  return <CheckSquare className="mt-0.5 size-3.5 shrink-0 text-clay" aria-hidden="true" data-source-glyph="jot" />;
+  return <CheckSquare className="size-3.5 shrink-0 text-clay" aria-hidden="true" data-source-glyph="jot" />;
 }

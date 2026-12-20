@@ -1,4 +1,4 @@
-export const COMPOSITE_LINE_CAP = 4;
+export const COMPOSITE_LINE_CAP = 2;
 export const BOT_SPINE_COLOR = "#0e7c72";
 export const JOT_SPINE_COLOR = "#e07a3d";
 export const MIN_VISIBLE_CHARS = 4;
@@ -176,7 +176,7 @@ export function aggregateBotTitle(bots: SourceSpan[]): string {
     const bot = bots[0]!;
     return bot.botName || bot.title;
   }
-  return `${bots.length} bot runs`;
+  return `${bots.length} bots`;
 }
 
 export function visibleTitle(title: string, minChars = MIN_VISIBLE_CHARS): string {

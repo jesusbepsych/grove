@@ -315,10 +315,23 @@ function springTune(el: SVGElement): [number, number] {
 }
 
 function densityLane(level: string, time: number): number {
-  const speed = level === "emergency" ? 0.62 : level === "busy" ? 0.36 : level === "light" ? 0.22 : 0.12;
-  const pace = ((time * speed) % 2 + 2) % 2;
+  if (level === "calm") return 80 + Math.sin(time * 0.18) * 7;
+  if (level === "light") {
+    const cycle = 7.2;
+    const u = (time % cycle) / cycle;
+    if (u < 0.28) return mix(68, 104, u / 0.28);
+    if (u < 0.5) return 104;
+    if (u < 0.78) return mix(104, 60, (u - 0.5) / 0.28);
+    return 60;
+  }
+  if (level === "busy") {
+    const pace = ((time * 0.36) % 2 + 2) % 2;
+    const across = pace < 1 ? pace : 2 - pace;
+    return 58 + across * 46;
+  }
+  const pace = ((time * 0.9) % 2 + 2) % 2;
   const across = pace < 1 ? pace : 2 - pace;
-  return 56 + across * 48;
+  return 58 + across * 46 + Math.sin(time * 11) * 2.5;
 }
 
 function mix(a: number, b: number, t: number): number {
@@ -488,16 +501,36 @@ function tick(now: number) {
     if (density && el.dataset.lane === "1") {
       const level = el.dataset.level ?? "calm";
       const goalX = densityLane(level, time);
-      const pk = level === "emergency" ? 8 : level === "busy" ? 5 : level === "light" ? 3 : 1.7;
-      const pd = level === "emergency" ? 3.1 : level === "calm" ? 4.4 : 3.6;
+      const pk = level === "emergency" ? 12 : level === "busy" ? 5.4 : level === "light" ? 3.6 : 1.5;
+      const pd = level === "emergency" ? 2.2 : level === "calm" ? 5.2 : 3.6;
       state.placeV += ((goalX - state.place) * pk - state.placeV * pd) * dt;
       state.place += state.placeV * dt;
       if (state.placeV < -2) state.face = -1;
       else if (state.placeV > 2) state.face = 1;
-      const swing = Math.sin(state.place * 0.5) * (level === "emergency" ? 26 : level === "busy" ? 16 : level === "light" ? 10 : 6);
-      blended[3] = swing;
-      blended[4] = -swing * 0.85;
-      walkHop = Math.abs(Math.sin(state.place * 0.5)) * Math.min(1.8, Math.abs(state.placeV) * 0.08 + 0.4);
+      const moving = Math.abs(state.placeV) > (level === "calm" ? 1.2 : 3.5);
+      if (level === "calm") {
+        blended[3] = Math.sin(time * 0.55) * 4;
+        blended[4] = Math.sin(time * 0.4 + 1) * 3;
+        blended[5] = Math.sin(time * 0.25) * 2;
+        walkHop = 0.12;
+      } else if (level === "light" && !moving) {
+        blended[2] = -6;
+        blended[3] = -26 + Math.sin(time * 1.5) * 6;
+        blended[4] = 8;
+        blended[5] = -3;
+        walkHop = 0.08;
+      } else if (level === "emergency") {
+        const pump = Math.sin(time * 11) * 30;
+        blended[3] = pump;
+        blended[4] = -pump;
+        blended[5] = Math.max(-12, Math.min(12, state.placeV * 0.14));
+        walkHop = Math.abs(Math.sin(time * 11)) * 1.7;
+      } else {
+        const swing = Math.sin(state.place * 0.5) * (level === "busy" ? 16 : 10);
+        blended[3] = swing;
+        blended[4] = -swing * 0.85;
+        walkHop = Math.abs(Math.sin(state.place * 0.5)) * Math.min(1.5, Math.abs(state.placeV) * 0.08 + 0.25);
+      }
     }
     const armScale = density ? 1 : el.dataset.personality === "precise" ? 0.75 : 0.45;
     const armDamp = density ? 1 : el.dataset.personality === "calm" ? 0.75 : 0.9;
@@ -547,8 +580,10 @@ function tick(now: number) {
         "transform",
         `translate(${state.place.toFixed(2)} 0) scale(${state.face} 1) translate(-80 0)`,
       );
+      const level = el.dataset.level ?? "calm";
       const speed = Math.abs(state.placeV);
-      const stride = Math.sin(state.place * 0.5) * (speed > 3 ? Math.min(20, 8 + speed * 0.7) : 5);
+      const amp = level === "emergency" ? 22 : level === "busy" ? 14 : level === "light" ? 8 : 3.5;
+      const stride = Math.sin(level === "emergency" ? time * 11 : state.place * 0.5) * (speed > 2 ? amp : amp * 0.3);
       rig.legL?.setAttribute("transform", `rotate(${(-stride).toFixed(2)} 76 70)`);
       rig.legR?.setAttribute("transform", `rotate(${stride.toFixed(2)} 84 70)`);
     }

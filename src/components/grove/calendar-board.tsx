@@ -18,11 +18,13 @@ import { cn } from "@/lib/cn";
 import {
   dayKey,
   dayLetters,
+  eventColor,
   eventMinutes,
   eventOnDay,
   formatEventTime,
   jotDoneOn,
   jotOccursOn,
+  jotSwatch,
   statusFor,
   weekdayNames,
 } from "@/lib/grove/model";
@@ -340,7 +342,7 @@ function WeekGrid(props: GridProps) {
                 key={key}
                 type="button"
                 onClick={() => useGrove.getState().setSelected(key)}
-                className={cn("border-l border-line/50 px-1 py-2 text-center", selected && "bg-mist/70")}
+                className={cn("border-l border-line/50 px-1 py-2 text-center", selected && "bg-[#e4f3ef] shadow-[inset_3px_0_0_#0e7c72]")}
               >
                 <span className="block text-[11px] text-mute">{names[index]}</span>
                 <span className={cn("mx-auto mt-1 flex size-8 items-center justify-center rounded-full text-sm tabular-nums", today && "bg-teal text-paper")}>
@@ -357,14 +359,21 @@ function WeekGrid(props: GridProps) {
             const jots = props.jots.filter((jot) => jotOccursOn(jot, date));
             const allDay = props.events.filter((event) => event.allDay && eventOnDay(event, key));
             return (
-              <div key={key} className="flex min-h-10 flex-col gap-1 border-l border-line/50 p-1">
-                {allDay.map((event) => (
-                  <p key={event.id} className="truncate rounded-md bg-teal/15 px-1 py-0.5 text-[11px] text-teal-deep">
-                    {event.title}
-                  </p>
-                ))}
+              <div
+                key={key}
+                onClick={() => useGrove.getState().setSelected(key)}
+                className={cn("flex min-h-10 flex-col gap-1 border-l border-line/50 p-1", key === props.selected && "bg-[#e4f3ef] shadow-[inset_3px_0_0_#0e7c72]")}
+              >
+                {allDay.map((event) => {
+                  const color = eventColor(event);
+                  return (
+                    <p key={event.id} className="truncate rounded px-1 py-0.5 text-[11px]" style={{ backgroundColor: color, color: inkOn(color) }}>
+                      {event.title}
+                    </p>
+                  );
+                })}
                 {jots.map((jot) => (
-                  <JotRow key={jot.id} jot={jot} date={key} />
+                  <JotRow key={jot.id} jot={jot} date={key} color={jotSwatch(props.jots, jot, date)} />
                 ))}
               </div>
             );
@@ -381,45 +390,68 @@ function WeekGrid(props: GridProps) {
           {days.map((date) => {
             const key = dayKey(date);
             const today = key === dayKey(props.now);
-            const blocks = placeBlocks(timedBlocks(date, props));
+            const selected = key === props.selected;
+            const routines = placeBlocks(routineBlocks(date, props));
+            const fills = placeFills(eventSpans(date, props));
             return (
-              <div key={key} className={cn("relative border-l border-line/50", today && "bg-mist/40")}>
+              <div
+                key={key}
+                onClick={() => useGrove.getState().setSelected(key)}
+                className={cn("relative border-l border-line/50", selected && "bg-[#e4f3ef] shadow-[inset_3px_0_0_#0e7c72]")}
+              >
                 {hours.map((hour) => (
                   <div key={hour} className="border-t border-line/50" style={{ height: HOUR_PX }} />
                 ))}
-                {blocks.map(({ item, col, cols }) => {
+                {fills.map(({ item, left, width }) => {
+                  const top = ((item.start - START_HOUR * 60) / 60) * HOUR_PX;
+                  const height = Math.max(18, ((item.end - item.start) / 60) * HOUR_PX);
+                  return (
+                    <div
+                      key={item.id}
+                      className="pointer-events-none absolute z-0 overflow-hidden"
+                      style={{
+                        top,
+                        height,
+                        left: `${left * 100}%`,
+                        width: `${width * 100}%`,
+                        backgroundColor: item.color,
+                        color: inkOn(item.color),
+                      }}
+                      title={`${item.title} · ${minutesLabel(item.start)}–${minutesLabel(item.end)}`}
+                    >
+                      <span className="block truncate px-1 pt-0.5 text-[10px] font-medium">{item.title}</span>
+                    </div>
+                  );
+                })}
+                {routines.map(({ item, col, cols }) => {
                   const top = ((item.start - START_HOUR * 60) / 60) * HOUR_PX;
                   const height = Math.max(22, ((item.end - item.start) / 60) * HOUR_PX - 2);
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => {
+                      onClick={(event) => {
+                        event.stopPropagation();
                         useGrove.getState().setSelected(key);
                         if (item.bot) useGrove.getState().setOpenBot(item.bot.id);
                       }}
-                      className={cn(
-                        "absolute overflow-hidden rounded-md px-1 py-0.5 text-left text-[11px] leading-tight",
-                        item.kind === "event" ? "bg-teal/15 text-teal-deep" : "bg-cream text-ink shadow-sm",
-                      )}
+                      className="absolute z-20 overflow-hidden rounded-md bg-cream/95 px-1 py-0.5 text-left text-[11px] leading-tight text-ink shadow-sm"
                       style={{
                         top,
                         height,
                         left: `calc(${(col / cols) * 100}% + 2px)`,
                         width: `calc(${100 / cols}% - 4px)`,
                       }}
-                      title={`${item.title} · ${minutesLabel(item.start)}–${minutesLabel(item.end)}`}
+                      title={item.title}
                     >
-                      <span className="flex items-start gap-1">
-                        {item.bot ? <Robot bot={item.bot} now={props.now} status={statusFor(item.bot, props.now)} className="size-4 shrink-0" /> : <span className="mt-1 size-1.5 shrink-0 rounded-full bg-teal" />}
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium">{item.title}</span>
-                          <span className="block truncate text-[10px] opacity-80">{minutesLabel(item.start)}–{minutesLabel(item.end)}</span>
-                        </span>
+                      <span className="flex items-center gap-1">
+                        {item.bot ? <Robot bot={item.bot} now={props.now} status={statusFor(item.bot, props.now)} className="size-4 shrink-0" /> : null}
+                        <span className="min-w-0 truncate font-medium">{item.title}</span>
                       </span>
                     </button>
                   );
                 })}
+                {today ? <span className="sr-only">Today</span> : null}
               </div>
             );
           })}
@@ -441,12 +473,21 @@ const ROUTINE_MINUTES = 50;
 
 type TimedBlock = {
   id: string;
-  kind: "routine" | "event";
   title: string;
   start: number;
   end: number;
   bot?: Bot;
 };
+
+type EventFill = TimedBlock & { color: string };
+
+function inkOn(hex: string) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const red = (value >> 16) & 255;
+  const green = (value >> 8) & 255;
+  const blue = value & 255;
+  return red * 0.299 + green * 0.587 + blue * 0.114 > 165 ? "#1a2b28" : "#fffaf2";
+}
 
 function hourLabel(hour: number) {
   const suffix = hour >= 12 ? "PM" : "AM";
@@ -462,8 +503,7 @@ function minutesLabel(minutes: number) {
   return m ? `${hour}:${String(m).padStart(2, "0")}${suffix}` : `${hour}${suffix}`;
 }
 
-function timedBlocks(date: Date, props: GridProps): TimedBlock[] {
-  const key = dayKey(date);
+function routineBlocks(date: Date, props: GridProps): TimedBlock[] {
   const windowStart = START_HOUR * 60;
   const windowEnd = END_HOUR * 60;
   const blocks: TimedBlock[] = [];
@@ -476,7 +516,6 @@ function timedBlocks(date: Date, props: GridProps): TimedBlock[] {
       if (end <= windowStart || start >= windowEnd) continue;
       blocks.push({
         id: `${bot.id}-${routine.id}`,
-        kind: "routine",
         title: routine.title,
         start: Math.max(start, windowStart),
         end: Math.min(end, windowEnd),
@@ -484,24 +523,67 @@ function timedBlocks(date: Date, props: GridProps): TimedBlock[] {
       });
     }
   }
+  return blocks;
+}
+
+function eventSpans(date: Date, props: GridProps): EventFill[] {
+  const key = dayKey(date);
+  const windowStart = START_HOUR * 60;
+  const windowEnd = END_HOUR * 60;
+  const dayStart = new Date(date);
+  dayStart.setHours(0, 0, 0, 0);
+  const fills: EventFill[] = [];
   for (const event of props.events) {
     if (event.allDay || !eventOnDay(event, key)) continue;
     const startAt = parseISO(event.start);
     const endAt = parseISO(event.end);
-    const dayStart = new Date(date);
-    dayStart.setHours(0, 0, 0, 0);
     const start = Math.max(0, (startAt.getTime() - dayStart.getTime()) / 60000);
     const end = Math.max(start + 15, (endAt.getTime() - dayStart.getTime()) / 60000);
     if (end <= windowStart || start >= windowEnd) continue;
-    blocks.push({
+    fills.push({
       id: event.id,
-      kind: "event",
       title: event.title,
       start: Math.max(start, windowStart),
       end: Math.min(end, windowEnd),
+      color: eventColor(event),
     });
   }
-  return blocks;
+  return fills;
+}
+
+function placeFills(events: EventFill[]) {
+  const sorted = [...events].sort((a, b) => a.start - b.start || a.end - b.end);
+  const placed: { item: EventFill; left: number; width: number }[] = [];
+  let cluster: EventFill[] = [];
+  let clusterEnd = -1;
+  const flush = () => {
+    if (!cluster.length) return;
+    if (cluster.length === 1) {
+      placed.push({ item: cluster[0]!, left: 0, width: 1 });
+    } else {
+      const shortest = cluster.reduce((left, right) => (right.end - right.start < left.end - left.start ? right : left));
+      const rest = cluster
+        .filter((item) => item !== shortest)
+        .sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
+      const restSpan = rest.reduce((sum, item) => sum + (item.end - item.start), 0) || 1;
+      let left = 0;
+      for (const item of rest) {
+        const width = (2 / 3) * ((item.end - item.start) / restSpan);
+        placed.push({ item, left, width });
+        left += width;
+      }
+      placed.push({ item: shortest, left, width: 1 / 3 });
+    }
+    cluster = [];
+    clusterEnd = -1;
+  };
+  for (const item of sorted) {
+    if (cluster.length && item.start >= clusterEnd) flush();
+    cluster.push(item);
+    clusterEnd = Math.max(clusterEnd, item.end);
+  }
+  flush();
+  return placed;
 }
 
 function placeBlocks(blocks: TimedBlock[]) {
@@ -582,7 +664,8 @@ function DayCell({
               aria-label={`${done ? "Restore" : "Check off"} ${jot.title}`}
               aria-pressed={done}
               onClick={() => useGrove.getState().toggleJot(jot.id, packed.key)}
-              className={cn("size-3.5 rounded-sm border-2 border-clay", done ? "bg-clay" : "bg-paper")}
+              className="size-3.5 rounded-sm border-2"
+              style={{ borderColor: jotSwatch(props.jots, jot, date), backgroundColor: done ? jotSwatch(props.jots, jot, date) : "transparent" }}
             />
           );
         })}
@@ -592,16 +675,19 @@ function DayCell({
   );
 }
 
-function JotRow({ jot, date }: { jot: Jot; date: string }) {
+function JotRow({ jot, date, color }: { jot: Jot; date: string; color: string }) {
   const done = jot.repeat === "none" ? jot.done : jot.completedOn.includes(date);
   return (
     <button
       type="button"
-      onClick={() => useGrove.getState().toggleJot(jot.id, date)}
+      onClick={(event) => {
+        event.stopPropagation();
+        useGrove.getState().toggleJot(jot.id, date);
+      }}
       className="flex w-full items-start gap-2 text-left text-xs"
       aria-pressed={done}
     >
-      <span className={cn("mt-0.5 size-3.5 shrink-0 rounded-sm border border-clay", done && "bg-clay")} />
+      <span className="mt-0.5 size-3.5 shrink-0 rounded-sm border-2" style={{ borderColor: color, backgroundColor: done ? color : "transparent" }} />
       <span className={cn(done && "text-mute line-through")}>{jot.title}</span>
     </button>
   );
@@ -646,7 +732,7 @@ function DayDetail({
         <DetailBlock title="Calendar" empty="No events.">
           {packed.dayEvents.map((event) => (
             <p key={event.id} className="flex h-11 items-center gap-2 text-sm">
-              <span className="size-2 rounded-full bg-teal" />
+              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: eventColor(event) }} />
               <span className="truncate">{formatEventTime(event)} · {event.title}</span>
             </p>
           ))}
@@ -654,6 +740,7 @@ function DayDetail({
         <DetailBlock title="Jots" empty="Nothing jotted.">
           {packed.dayJots.map((jot) => {
             const done = jotDoneOn(jot, date);
+            const color = jotSwatch(jots, jot, date);
             return (
               <div key={jot.id} className="flex items-center gap-2">
                 <button
@@ -662,7 +749,7 @@ function DayDetail({
                   aria-pressed={done}
                   onClick={() => useGrove.getState().toggleJot(jot.id, packed.key)}
                 >
-                  <span className={cn("size-4 rounded-sm border border-clay", done && "bg-clay")} />
+                  <span className="size-4 rounded-sm border-2" style={{ borderColor: color, backgroundColor: done ? color : "transparent" }} />
                   <span className={cn("truncate", done && "text-mute line-through")}>{jot.title}</span>
                 </button>
                 {jot.repeat !== "none" ? <span className="text-xs text-mute">{jot.repeat}</span> : null}

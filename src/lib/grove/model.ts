@@ -235,6 +235,27 @@ export function eventOnDay(event: GEvent, key: string): boolean {
   return dayKey(start) === key;
 }
 
+export const JOT_SWATCHES = ["#e07a3d", "#0e7c72", "#5484ed", "#8e5bd6", "#d4534e"] as const;
+
+export function jotSwatch(jots: Jot[], jot: Jot, date: Date): string {
+  const occurring = jots
+    .filter((item) => jotOccursOn(item, date))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id.localeCompare(b.id)));
+  const used = new Set<number>();
+  for (const [order, item] of occurring.entries()) {
+    let index = 0;
+    if (used.size >= JOT_SWATCHES.length) index = order % JOT_SWATCHES.length;
+    else while (used.has(index)) index += 1;
+    if (used.size < JOT_SWATCHES.length) used.add(index);
+    if (item.id === jot.id) return JOT_SWATCHES[index] ?? JOT_SWATCHES[0];
+  }
+  return JOT_SWATCHES[0];
+}
+
+export function eventColor(event: GEvent): string {
+  return event.color && /^#[0-9a-fA-F]{6}$/.test(event.color) ? event.color : "#039be5";
+}
+
 export function eventMinutes(event: GEvent): number {
   if (event.allDay) return 0;
   const start = parseISO(event.start);
@@ -297,6 +318,7 @@ export function sampleEvents(now: Date): GEvent[] {
     minute: number,
     title: string,
     minutes = 60,
+    color?: string,
   ): GEvent => {
     const start = new Date(now);
     start.setDate(start.getDate() + offset);
@@ -309,12 +331,14 @@ export function sampleEvents(now: Date): GEvent[] {
       end: end.toISOString(),
       allDay: false,
       sample: true,
+      color,
     };
   };
   return [
-    at(0, 10, 0, "Design review"),
-    at(2, 9, 0, "Dentist"),
-    at(9, 14, 0, "Apartment walkthrough", 90),
+    at(0, 10, 0, "Design review", 60, "#5484ed"),
+    at(0, 10, 15, "Standup", 20, "#fbd75b"),
+    at(2, 9, 0, "Dentist", 60, "#ff887c"),
+    at(9, 14, 0, "Apartment walkthrough", 90, "#51b749"),
   ];
 }
 

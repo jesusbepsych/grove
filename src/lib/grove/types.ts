@@ -59,6 +59,8 @@ export type GEvent = {
   end: string;
   allDay: boolean;
   location?: string;
+  /** Google Calendar event color, when the source assigned one. */
+  color?: string;
   sample?: boolean;
 };
 

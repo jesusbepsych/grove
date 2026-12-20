@@ -30,6 +30,28 @@ function firstArray(value: unknown): unknown[] {
   return [];
 }
 
+const GOOGLE_EVENT_COLORS: Record<string, string> = {
+  "1": "#a4bdfc",
+  "2": "#7ae7bf",
+  "3": "#dbadff",
+  "4": "#ff887c",
+  "5": "#fbd75b",
+  "6": "#ffb878",
+  "7": "#46d6db",
+  "8": "#e1e1e1",
+  "9": "#5484ed",
+  "10": "#51b749",
+  "11": "#dc2127",
+};
+
+function googleColor(record: Record<string, unknown>): string | undefined {
+  const raw = record.colorId ?? record.color_id;
+  const id = typeof raw === "number" ? String(raw) : text(raw);
+  if (id && GOOGLE_EVENT_COLORS[id]) return GOOGLE_EVENT_COLORS[id];
+  const background = text(record.backgroundColor) || text(record.background_color);
+  return /^#[0-9a-fA-F]{6}$/.test(background) ? background.toLowerCase() : undefined;
+}
+
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
@@ -65,6 +87,7 @@ export function parseCalendarEvents(data: unknown): GEvent[] {
         end: end.iso,
         allDay: start.allDay,
         location,
+        color: googleColor(record),
       },
     ];
   });

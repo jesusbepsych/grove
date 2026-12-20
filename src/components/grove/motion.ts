@@ -315,12 +315,10 @@ function springTune(el: SVGElement): [number, number] {
 }
 
 function densityLane(level: string, time: number): number {
-  const pace = ((time * (level === "emergency" ? 0.7 : level === "busy" ? 0.34 : level === "light" ? 0.18 : 0.1)) % 2 + 2) % 2;
+  const speed = level === "emergency" ? 0.62 : level === "busy" ? 0.36 : level === "light" ? 0.22 : 0.12;
+  const pace = ((time * speed) % 2 + 2) % 2;
   const across = pace < 1 ? pace : 2 - pace;
-  if (level === "emergency") return 58 + across * 48;
-  if (level === "busy") return 66 + across * 30;
-  if (level === "light") return 72 + across * 18;
-  return 80 + Math.sin(time * 0.22) * 8;
+  return 56 + across * 48;
 }
 
 function mix(a: number, b: number, t: number): number {
@@ -494,9 +492,12 @@ function tick(now: number) {
       const pd = level === "emergency" ? 3.1 : level === "calm" ? 4.4 : 3.6;
       state.placeV += ((goalX - state.place) * pk - state.placeV * pd) * dt;
       state.place += state.placeV * dt;
-      if (state.placeV < -5) state.face = -1;
-      else if (state.placeV > 5) state.face = 1;
-      walkHop = Math.abs(Math.sin(state.place * 0.45)) * Math.min(1.8, Math.abs(state.placeV) * 0.06);
+      if (state.placeV < -2) state.face = -1;
+      else if (state.placeV > 2) state.face = 1;
+      const swing = Math.sin(state.place * 0.5) * (level === "emergency" ? 26 : level === "busy" ? 16 : level === "light" ? 10 : 6);
+      blended[3] = swing;
+      blended[4] = -swing * 0.85;
+      walkHop = Math.abs(Math.sin(state.place * 0.5)) * Math.min(1.8, Math.abs(state.placeV) * 0.08 + 0.4);
     }
     const armScale = density ? 1 : el.dataset.personality === "precise" ? 0.75 : 0.45;
     const armDamp = density ? 1 : el.dataset.personality === "calm" ? 0.75 : 0.9;
@@ -547,11 +548,9 @@ function tick(now: number) {
         `translate(${state.place.toFixed(2)} 0) scale(${state.face} 1) translate(-80 0)`,
       );
       const speed = Math.abs(state.placeV);
-      if (speed > 4) {
-        const stride = Math.sin(state.place * 0.45) * Math.min(18, speed * 0.9);
-        rig.legL?.setAttribute("transform", `rotate(${(-stride).toFixed(2)} 76 70)`);
-        rig.legR?.setAttribute("transform", `rotate(${stride.toFixed(2)} 84 70)`);
-      }
+      const stride = Math.sin(state.place * 0.5) * (speed > 3 ? Math.min(20, 8 + speed * 0.7) : 5);
+      rig.legL?.setAttribute("transform", `rotate(${(-stride).toFixed(2)} 76 70)`);
+      rig.legR?.setAttribute("transform", `rotate(${stride.toFixed(2)} 84 70)`);
     }
     if (!density) {
       if (el.dataset.status === "sleeping") {

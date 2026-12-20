@@ -105,8 +105,17 @@
   transform: none;
 }
 
-.jot-chip {
+.jot-chip,
+.all-day-chip {
   position: relative;
+  max-width: 100%;
+}
+
+.week-event .line-clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .jot-chip-tip {
@@ -186,7 +195,7 @@
   }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1400px) {
   /* Rail is at most 22% of the board, so the calendar column stays ≥70% after the gap. */
   .grove-board[data-rail="open"] {
     grid-template-columns: minmax(0, 1fr) minmax(11.5rem, min(15rem, 22%));

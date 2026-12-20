@@ -1,7 +1,7 @@
 export const MIN_HOUR_PX = 40;
 export const BASE_HOUR_PX = 52;
 export const MIN_FONT_PX = 11;
-export const COMPOSITE_LINE_PX = 18;
+export const COMPOSITE_LINE_PX = 28;
 export const COMPOSITE_PAD_PX = 10;
 export const STACK_BLOCK_MIN_PX = 28;
 

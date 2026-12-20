@@ -66,9 +66,9 @@ describe("buildCompositeLines", () => {
   it("orders Google events, then one aggregated bot line, then jots", () => {
     const lines = buildCompositeLines([
       item("jot-1", "jot", 60, 90, "Water the fern"),
-      item("bot-2", "bot", 70, 120, "Inbox triage", { botName: "Otto" }),
+      item("bot-2", "bot", 70, 120, "Inbox triage", { botName: "Otto", botId: "otto" }),
       item("g-2", "google", 80, 140, "Call with Ren"),
-      item("bot-1", "bot", 60, 110, "Morning brief", { botName: "Pip" }),
+      item("bot-1", "bot", 60, 110, "Morning brief", { botName: "Pip", botId: "pip" }),
       item("g-1", "google", 60, 120, "Studio pairing"),
     ]);
     assert.deepEqual(
@@ -76,7 +76,7 @@ describe("buildCompositeLines", () => {
       [
         ["google", "Studio pairing"],
         ["google", "Call with Ren"],
-        ["bot", "2 bots · Pip · Morning brief, Otto · Inbox triage"],
+        ["bot", "2 bot runs"],
         ["jot", "Water the fern"],
       ],
     );
@@ -84,12 +84,23 @@ describe("buildCompositeLines", () => {
 
   it("aggregates identical-source bot runs into one line", () => {
     const lines = buildCompositeLines([
-      item("bot-a", "bot", 60, 110, "Morning brief", { botName: "Pip" }),
-      item("bot-b", "bot", 75, 125, "Inbox triage", { botName: "Otto" }),
+      item("bot-a", "bot", 60, 110, "Morning brief", { botName: "Pip", botId: "pip" }),
+      item("bot-b", "bot", 75, 125, "Inbox triage", { botName: "Otto", botId: "otto" }),
     ]);
     assert.equal(lines.length, 1);
     assert.equal(lines[0]?.source, "bot");
+    assert.equal(lines[0]?.title, "2 bot runs");
     assert.deepEqual(lines[0]?.itemIds, ["bot-a", "bot-b"]);
+    assert.deepEqual(lines[0]?.botIds, ["pip", "otto"]);
+  });
+
+  it("keeps a lone bot run labeled with the bot name", () => {
+    const lines = buildCompositeLines([
+      item("bot-a", "bot", 60, 110, "Morning brief", { botName: "Pip", botId: "pip" }),
+    ]);
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0]?.title, "Pip");
+    assert.deepEqual(lines[0]?.botIds, ["pip"]);
   });
 
   it("aggregates identical-source jots in the same slot", () => {

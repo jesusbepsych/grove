@@ -4,6 +4,7 @@ import {
   format,
   parseISO,
   startOfDay,
+  startOfWeek,
 } from "date-fns";
 import type {
   Bot,
@@ -494,6 +495,54 @@ export function sampleEvents(now: Date): GEvent[] {
     allDay(23, "Out of office", "#e1e1e1"),
     at(28, 11, 0, "Year-end notes", 60, "#7ae7bf"),
     at(30, 15, 0, "Handoff", 45, "#dbadff"),
+    ...weekOverlapSamples(now),
+  ];
+}
+
+function weekOverlapSamples(now: Date): GEvent[] {
+  const weekStart = startOfWeek(now, { weekStartsOn: 0 });
+  const at = (
+    offset: number,
+    hour: number,
+    minute: number,
+    title: string,
+    minutes: number,
+    color: string,
+  ): GEvent => {
+    const day = addDays(weekStart, offset);
+    const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute, 0, 0);
+    const end = new Date(start.getTime() + minutes * 60_000);
+    return {
+      id: `sample-overlap-${offset}-${hour}-${minute}-${title}`,
+      title,
+      start: start.toISOString(),
+      end: end.toISOString(),
+      allDay: false,
+      sample: true,
+      color,
+    };
+  };
+  return [
+    at(0, 10, 0, "Studio pairing", 60, "#5484ed"),
+    at(0, 10, 30, "Call with Ren", 45, "#fbd75b"),
+    at(1, 11, 0, "Critique", 60, "#ffb878"),
+    at(1, 11, 15, "Vendor hold", 50, "#51b749"),
+    at(1, 11, 30, "Copy pass", 40, "#dbadff"),
+    at(2, 15, 0, "Roadmap", 70, "#5484ed"),
+    at(2, 15, 10, "Budget sync", 50, "#a4bdfc"),
+    at(2, 15, 20, "Hiring loop", 55, "#ff887c"),
+    at(2, 15, 30, "Ops check", 45, "#7ae7bf"),
+    at(3, 14, 0, "Workshop A", 60, "#5484ed"),
+    at(3, 14, 5, "Workshop B", 55, "#46d6db"),
+    at(3, 14, 10, "Workshop C", 50, "#fbd75b"),
+    at(3, 14, 15, "Workshop D", 45, "#ffb878"),
+    at(3, 14, 20, "Workshop E", 40, "#51b749"),
+    at(3, 14, 25, "Workshop F", 35, "#dbadff"),
+    at(4, 9, 0, "Quick ping", 10, "#dc2127"),
+    at(4, 9, 20, "Stand-up notes", 25, "#fbd75b"),
+    at(4, 10, 0, "Focus block", 60, "#7ae7bf"),
+    at(4, 11, 0, "Review notes", 60, "#a4bdfc"),
+    at(5, 15, 0, "Market run", 15, "#ffb878"),
   ];
 }
 

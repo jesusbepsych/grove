@@ -93,6 +93,18 @@
   color: var(--color-clay);
 }
 
+.week-event {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  transform: none;
+}
+
+.week-event:hover,
+.week-event:focus-visible {
+  outline-color: var(--color-teal-deep);
+  transform: none;
+}
+
 .fold {
   display: grid;
   grid-template-rows: 0fr;

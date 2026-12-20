@@ -103,34 +103,34 @@ function goal(el: SVGElement, time: number) {
   const t = time * pace(personality);
   const n = wobble(personality);
   if (status === "sleeping") {
-    return [Math.sin(t * 0.85) * 0.28, noise(t * 0.18) * 0.08, 13, 18, 16, aged + 3];
+    return [Math.sin(t * 0.85) * 0.48, noise(t * 0.22) * 0.16, 16, 24, 22, aged + 4];
   }
   if (status === "working") {
     return [
-      Math.sin(t * 3.1) * 0.4,
-      Math.sin(t * 2.1) * 1.1,
-      Math.sin(t * 2.1) * -3.5,
-      Math.sin(t * 6.4) * 30,
-      Math.sin(t * 6.4 + Math.PI) * 24,
-      aged + 5,
+      Math.sin(t * 3.1) * 0.7,
+      Math.sin(t * 2.1) * 1.8,
+      Math.sin(t * 2.1) * -5,
+      Math.sin(t * 6.4) * 40,
+      Math.sin(t * 6.4 + Math.PI) * 34,
+      aged + 6,
     ];
   }
   if (status === "preparing") {
     return [
-      Math.sin(t * 1.35) * 0.5,
-      Math.sin(t * 0.9) * 0.7,
-      -7 + Math.sin(t * 1.1) * 2,
-      -60 + Math.sin(t * 1.25) * 7,
-      12 + Math.sin(t * 1.05 + 0.7) * 4,
-      aged + 1,
+      Math.sin(t * 1.35) * 0.7,
+      Math.sin(t * 0.9) * 1.1,
+      -9 + Math.sin(t * 1.1) * 3,
+      -72 + Math.sin(t * 1.25) * 10,
+      16 + Math.sin(t * 1.05 + 0.7) * 6,
+      aged + 2,
     ];
   }
   return [
-    Math.sin(t * 1.65),
-    Math.sin(t * 0.8) * 1.05 + noise(t * 0.5) * 0.5 * n,
-    Math.sin(t * 0.55) * 4 + noise(t * 0.37 + 3) * 2.4 * n,
-    Math.sin(t * 0.8 + 0.4) * 8,
-    Math.sin(t * 0.8 + 2.1) * -7,
+    Math.sin(t * 1.65) * 1.25,
+    Math.sin(t * 0.8) * 1.45 + noise(t * 0.5) * 0.7 * n,
+    Math.sin(t * 0.55) * 6 + noise(t * 0.37 + 3) * 3 * n,
+    Math.sin(t * 0.8 + 0.4) * 12,
+    Math.sin(t * 0.8 + 2.1) * -11,
     aged,
   ];
 }

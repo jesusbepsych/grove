@@ -61,8 +61,9 @@ export function DensityChip({
     <button
       type="button"
       onClick={onToggle}
+      data-level={level}
       aria-expanded={open}
-      className="inline-flex h-11 max-w-full items-center gap-2 rounded-full bg-paper px-3 text-sm text-ink shadow-card"
+      className="density-pulse inline-flex h-11 max-w-full items-center gap-2 rounded-full px-3 text-sm text-ink shadow-card"
     >
       <DensityRig level={level} mark className="size-6" />
       <span className="truncate">{open ? "Hide density" : copy.title}</span>

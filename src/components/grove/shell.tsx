@@ -217,18 +217,21 @@ function CalendarSync() {
     queryKey: ["gcal", range?.timeMin, range?.timeMax, selectedCalendarIds],
     enabled: Boolean(range) && !staticSite && calendarMode === "live",
     queryFn: () =>
-      syncGoogleCalendar({
-        data: {
-          timeMin: range!.timeMin,
-          timeMax: range!.timeMax,
-          selectedCalendarIds,
-        },
-      }),
+      withCalendarTimeout(
+        syncGoogleCalendar({
+          data: {
+            timeMin: range!.timeMin,
+            timeMax: range!.timeMax,
+            selectedCalendarIds,
+          },
+        }),
+      ),
     staleTime: 60_000,
+    retry: 0,
   });
 
   const pending = query.data?.pending === true;
-  useRefetchWhenConnectorReady(pending, () => {
+  const waitStatus = useRefetchWhenConnectorReady(pending, () => {
     void query.refetch();
   });
 
@@ -238,7 +241,11 @@ function CalendarSync() {
       return;
     }
     if (query.isError) {
-      setRemote("error", [], "Couldn't load Google Calendar.", "", "error");
+      const message =
+        query.error instanceof Error && query.error.message
+          ? query.error.message
+          : "Couldn't load Google Calendar.";
+      setRemote("error", [], message, "", "error");
       return;
     }
     const data = query.data;
@@ -254,13 +261,43 @@ function CalendarSync() {
       return;
     }
     if (data.pending) {
+      if (waitStatus === "not_embedded" || waitStatus === "timed_out") {
+        setRemote(
+          "error",
+          [],
+          waitStatus === "not_embedded"
+            ? "Open this app from Grok to load your calendar."
+            : "Google Calendar is taking longer than usual. Try Sync now.",
+          "",
+          "error",
+        );
+        return;
+      }
       setRemote("pending", [], "Google Calendar is still connecting.", "", "pending");
       return;
     }
     setRemote("error", [], data.errorMessage ?? "Couldn't load Google Calendar.", "", data.errorKind ?? "error");
-  }, [calendarMode, query.data, query.isError, setLastSyncedAt, setRemote, setRemoteCalendars, staticSite]);
+  }, [calendarMode, query.data, query.isError, setLastSyncedAt, setRemote, setRemoteCalendars, staticSite, waitStatus]);
 
   return null;
+}
+
+const CALENDAR_SYNC_TIMEOUT_MS = 15_000;
+
+function withCalendarTimeout<T>(promise: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Google Calendar sync timed out.")), CALENDAR_SYNC_TIMEOUT_MS);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }
 
 export function continueCalendarLogin() {

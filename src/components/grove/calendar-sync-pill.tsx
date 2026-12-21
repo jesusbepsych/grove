@@ -29,7 +29,7 @@ export function CalendarSyncPill() {
       data-sync-pill={live ? "live" : failed ? "error" : "pending"}
     >
       <span className="hidden max-w-28 truncate px-1 sm:inline">
-        {live ? "Google" : loading ? "Syncing" : "Sample"}
+        {live ? "Google" : loading ? "Syncing" : failed ? "Sync failed" : "Sample"}
       </span>
       <button
         type="button"

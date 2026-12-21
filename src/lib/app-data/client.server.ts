@@ -45,7 +45,31 @@ function connectorsBaseFor(publicHost: string | null): string | null {
   if (host === "grok.me" || host.endsWith(".grok.me")) {
     return `https://${CONNECTORS_HOST_PROD}`;
   }
+  // Grok Build publishes apps on *.apps.grok.bot. The connector gate that
+  // accepts those apps is the same production connectors host as grok.me.
+  if (host === "grok.bot" || host.endsWith(".grok.bot")) {
+    return `https://${CONNECTORS_HOST_PROD}`;
+  }
   return null;
+}
+
+export function isPublishedConnectorHost(host: string | null): boolean {
+  if (!host) return false;
+  const value = host.toLowerCase();
+  return (
+    value === "grok.me" ||
+    value.endsWith(".grok.me") ||
+    value === "grok.bot" ||
+    value.endsWith(".grok.bot") ||
+    value === "app-builder-testing.com" ||
+    value.endsWith(".app-builder-testing.com")
+  );
+}
+
+/** Preview token waits apply only in the sandbox preview, not on a published host. */
+export function connectorCallsArePreview(): boolean {
+  if (!isWorkspacePreview()) return false;
+  return !isPublishedConnectorHost(inboundContext().publicHost);
 }
 
 function tryGetRequest(): Request | null {
@@ -151,6 +175,7 @@ async function gatePost(
     headers,
     body: JSON.stringify(body),
     redirect: "manual",
+    signal: AbortSignal.timeout(12_000),
   });
 
   let json: GateJson = {};
@@ -210,7 +235,7 @@ function pendingTokenResult(reason: string): CallToolResult {
 // injects the token on every proxied request), so a sign-in redirect cannot
 // fix it: no loginRequired / loginUrl.
 function missingAuthResult(): CallToolResult {
-  if (isWorkspacePreview()) return pendingTokenResult(PENDING_TOKEN_MISSING);
+  if (connectorCallsArePreview()) return pendingTokenResult(PENDING_TOKEN_MISSING);
   return {
     ok: false,
     data: null,
@@ -225,7 +250,7 @@ function unauthorizedResult(
   json: GateJson,
   token: string,
 ): CallToolResult {
-  if (isWorkspacePreview()) {
+  if (connectorCallsArePreview()) {
     noteTokenRejected(token);
     return pendingTokenResult(PENDING_TOKEN_REJECTED);
   }

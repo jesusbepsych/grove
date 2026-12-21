@@ -7,6 +7,7 @@ import { removeJotAt, restoreJotAt } from "./jot-remove";
 import type {
   Bot,
   BotRole,
+  CalendarSyncMode,
   GEvent,
   Jot,
   RemoteKind,
@@ -16,6 +17,7 @@ import type {
   ViewMode,
   WeekStart,
 } from "./types";
+import type { GoogleCalendarInfo } from "./google-calendar";
 
 type GroveState = {
   jots: Jot[];
@@ -24,6 +26,11 @@ type GroveState = {
   weekStartsOn: WeekStart;
   sources: SourceFlags;
   showSample: boolean;
+  calendarMode: CalendarSyncMode;
+  selectedCalendarIds: string[] | null;
+  remoteCalendars: GoogleCalendarInfo[];
+  lastSyncedAt: string;
+  remoteErrorKind: string;
   showSampleCounts: boolean;
   showSampleTimers: boolean;
   showSampleRunning: boolean;
@@ -43,6 +50,11 @@ type GroveState = {
   setSources: (sources: SourceFlags) => void;
   toggleSource: (key: keyof SourceFlags) => void;
   setShowSample: (showSample: boolean) => void;
+  setCalendarMode: (calendarMode: CalendarSyncMode) => void;
+  setSelectedCalendarIds: (selectedCalendarIds: string[] | null) => void;
+  toggleCalendarId: (calendarId: string) => void;
+  setRemoteCalendars: (remoteCalendars: GoogleCalendarInfo[]) => void;
+  setLastSyncedAt: (lastSyncedAt: string) => void;
   setShowSampleCounts: (showSampleCounts: boolean) => void;
   setShowSampleTimers: (showSampleTimers: boolean) => void;
   setShowSampleRunning: (showSampleRunning: boolean) => void;
@@ -53,7 +65,7 @@ type GroveState = {
   setCursor: (cursor: string) => void;
   setSelected: (selected: string) => void;
   setOpenBot: (openBotId: string | null) => void;
-  setRemote: (remote: RemoteKind, events: GEvent[], message?: string, loginUrl?: string) => void;
+  setRemote: (remote: RemoteKind, events: GEvent[], message?: string, loginUrl?: string, errorKind?: string) => void;
   addJot: (title: string, date: string, repeat: Repeat) => void;
   toggleJot: (id: string, date: string) => void;
   removeJot: (id: string) => void;
@@ -79,6 +91,11 @@ export const useGrove = create<GroveState>()(
       weekStartsOn: 0,
       sources: { bots: true, events: true, jots: true },
       showSample: true,
+      calendarMode: "live",
+      selectedCalendarIds: null,
+      remoteCalendars: [],
+      lastSyncedAt: "",
+      remoteErrorKind: "",
       showSampleCounts: true,
       showSampleTimers: true,
       showSampleRunning: true,
@@ -99,6 +116,18 @@ export const useGrove = create<GroveState>()(
       toggleSource: (key) =>
         set({ sources: { ...get().sources, [key]: !get().sources[key] } }),
       setShowSample: (showSample) => set({ showSample }),
+      setCalendarMode: (calendarMode) => set({ calendarMode }),
+      setSelectedCalendarIds: (selectedCalendarIds) => set({ selectedCalendarIds }),
+      toggleCalendarId: (calendarId) => {
+        const calendars = get().remoteCalendars;
+        const current = get().selectedCalendarIds ?? calendars.map((calendar) => calendar.id);
+        const next = current.includes(calendarId)
+          ? current.filter((id) => id !== calendarId)
+          : [...current, calendarId];
+        set({ selectedCalendarIds: next });
+      },
+      setRemoteCalendars: (remoteCalendars) => set({ remoteCalendars }),
+      setLastSyncedAt: (lastSyncedAt) => set({ lastSyncedAt }),
       setShowSampleCounts: (showSampleCounts) => set({ showSampleCounts }),
       setShowSampleTimers: (showSampleTimers) => set({ showSampleTimers }),
       setShowSampleRunning: (showSampleRunning) => set({ showSampleRunning }),
@@ -109,8 +138,8 @@ export const useGrove = create<GroveState>()(
       setCursor: (cursor) => set({ cursor }),
       setSelected: (selected) => set({ selected }),
       setOpenBot: (openBotId) => set({ openBotId }),
-      setRemote: (remote, events, message = "", loginUrl = "") =>
-        set({ remote, remoteEvents: events, remoteMessage: message, loginUrl }),
+      setRemote: (remote, events, message = "", loginUrl = "", errorKind = "") =>
+        set({ remote, remoteEvents: events, remoteMessage: message, loginUrl, remoteErrorKind: errorKind }),
       addJot: (title, date, repeat) =>
         set({
           jots: [
@@ -342,6 +371,8 @@ export const useGrove = create<GroveState>()(
         weekStartsOn: state.weekStartsOn,
         sources: state.sources,
         showSample: state.showSample,
+        calendarMode: state.calendarMode,
+        selectedCalendarIds: state.selectedCalendarIds,
         showSampleCounts: state.showSampleCounts,
         showSampleTimers: state.showSampleTimers,
         showSampleRunning: state.showSampleRunning,

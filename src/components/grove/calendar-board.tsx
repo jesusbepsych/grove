@@ -69,6 +69,7 @@ import { ActivityFeed } from "./activity-feed";
 import { CompositeStack } from "./composite-block";
 import { Robot } from "./robot";
 import { Roster } from "./roster-strip";
+import { CalendarSyncPill } from "./calendar-sync-pill";
 import { continueCalendarLogin, eventsFor } from "./shell";
 import { Button, fieldClass } from "./ui";
 
@@ -88,6 +89,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   const remoteEvents = useGrove((state) => state.remoteEvents);
   const remoteMessage = useGrove((state) => state.remoteMessage);
   const showSample = useGrove((state) => state.showSample);
+  const calendarMode = useGrove((state) => state.calendarMode);
   const showSampleRunning = useGrove((state) => state.showSampleRunning);
   const railOpen = useGrove((state) => state.railOpen);
   const setRailOpen = useGrove((state) => state.setRailOpen);
@@ -117,7 +119,7 @@ export function CalendarBoard({ now }: { now: Date }) {
 
   const focus = cursor ? parseISO(cursor) : now;
   const selectedDate = selected ? parseISO(selected) : now;
-  const events = eventsFor(now, remote, remoteEvents, showSample);
+  const events = eventsFor(now, remote, remoteEvents, showSample, calendarMode);
   const activeBots = withSampleBots(bots, showSampleRunning, now).filter((bot) => !bot.discontinued);
 
   useEffect(() => {
@@ -143,7 +145,8 @@ export function CalendarBoard({ now }: { now: Date }) {
             <h2 className="font-display text-2xl sm:text-3xl">
               {view === "week" ? `Week of ${format(startOfWeek(focus, { weekStartsOn }), "MMM d")}` : format(focus, "MMMM yyyy")}
             </h2>
-            <div className="flex items-center gap-1">
+            <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
+              <CalendarSyncPill />
               <button
                 type="button"
                 className="inline-flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-mist"
@@ -172,15 +175,17 @@ export function CalendarBoard({ now }: { now: Date }) {
               >
                 {railOpen ? "Hide day" : "Day"}
               </button>
-              <Button variant="quiet" className="size-11 px-0" onClick={() => shift(-1)} aria-label="Previous">
-                ‹
-              </Button>
-              <Button variant="quiet" className="h-11" onClick={() => { setCursor(today); setSelected(today); }}>
-                Today
-              </Button>
-              <Button variant="quiet" className="size-11 px-0" onClick={() => shift(1)} aria-label="Next">
-                ›
-              </Button>
+              <div className="flex items-center gap-1">
+                <Button variant="quiet" className="size-11 px-0" onClick={() => shift(-1)} aria-label="Previous">
+                  ‹
+                </Button>
+                <Button variant="quiet" className="h-11" onClick={() => { setCursor(today); setSelected(today); }}>
+                  Today
+                </Button>
+                <Button variant="quiet" className="size-11 px-0" onClick={() => shift(1)} aria-label="Next">
+                  ›
+                </Button>
+              </div>
             </div>
           </div>
           <div
@@ -211,14 +216,19 @@ export function CalendarBoard({ now }: { now: Date }) {
                   ))}
                 </div>
                 <span className="text-xs text-mute">
-                  {remote === "google" ? "Google Calendar" : showSample ? "Sample calendar" : "Calendar hidden"}
+                  {calendarMode === "live" && remote === "google"
+                    ? "Google Calendar"
+                    : showSample
+                      ? "Sample calendar"
+                      : "Calendar hidden"}
                 </span>
               </div>
             </div>
           </div>
-          {remote !== "google" && remote !== "idle" ? (
+          {calendarMode === "live" && remote !== "google" && remote !== "idle" ? (
             <p className="mb-3 text-sm text-mute">
               {remoteMessage || "Google Calendar isn't available yet."}{" "}
+              {showSample ? "Showing sample days." : null}{" "}
               {remote === "login" ? (
                 <button type="button" className="text-teal-deep underline" onClick={continueCalendarLogin}>
                   Continue with Grok
@@ -949,7 +959,10 @@ function DayDetail({
                     data-all-day={event.allDay ? "true" : "false"}
                   >
                     <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: eventColor(event) }} />
-                    <span className="truncate">{formatEventTime(event)} · {event.title}</span>
+                    <span className="min-w-0 truncate">
+                      {formatEventTime(event)} · {event.title}
+                      {event.location ? ` · ${event.location}` : ""}
+                    </span>
                   </p>
                 ))}
               </DayInfoSection>

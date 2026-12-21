@@ -18,6 +18,7 @@ import type {
   Repeat,
   Stage,
 } from "./types";
+import { eventOccursOnDay } from "./google-calendar.ts";
 
 const STAGE_DAYS: { stage: Stage; min: number }[] = [
   { stage: "legend", min: 730 },
@@ -351,9 +352,7 @@ export function jotDoneOn(jot: Jot, date: Date): boolean {
 }
 
 export function eventOnDay(event: GEvent, key: string): boolean {
-  if (event.allDay) return event.start.slice(0, 10) === key;
-  const start = parseISO(event.start);
-  return dayKey(start) === key;
+  return eventOccursOnDay(event, key);
 }
 
 export const JOT_SWATCHES = ["#e07a3d", "#0e7c72", "#5484ed", "#8e5bd6", "#d4534e"] as const;

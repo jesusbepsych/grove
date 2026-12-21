@@ -1,5 +1,6 @@
 import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import {
   MANUAL_SYNC_COOLDOWN_MS,
   MANUAL_SYNC_WAIT_MS,
@@ -15,7 +16,7 @@ import {
 } from "./calendar-sync-trigger.server.ts";
 
 const NOW = Date.parse("2026-12-21T12:00:00.000Z");
-const SECRET = "trigger-secret";
+const SECRET = "grove-sync-secret";
 
 type Call = { url: string; init: RequestInit | undefined };
 
@@ -38,20 +39,24 @@ describe("manual sync trigger", () => {
     };
   }
 
-  it("returns missing_secret and does not call the webhook when the key is unset", async () => {
+  it("returns missing_secret and does not call the webhook when GROVE_SYNC_SECRET is unset", async () => {
     const result = await triggerGroveSyncWebhook({
       now: NOW,
-      env: { GROVE_SYNC_TRIGGER_SECRET: "  " },
+      env: { GROVE_SYNC_SECRET: "  " },
       fetchImpl: fetchImpl(),
     });
-    assert.deepEqual(result, { triggered: false, reason: "missing_secret" });
+    assert.deepEqual(result, {
+      triggered: false,
+      reason: "missing_secret",
+      message: "GROVE_SYNC_SECRET is not configured.",
+    });
     assert.equal(calls.length, 0);
   });
 
-  it("posts the routine webhook with the bearer key and a small body", async () => {
+  it("posts the routine webhook with a Stripe-style HMAC signature and a small body", async () => {
     const result = await triggerGroveSyncWebhook({
       now: NOW,
-      env: { GROVE_SYNC_TRIGGER_SECRET: SECRET },
+      env: { GROVE_SYNC_SECRET: SECRET },
       fetchImpl: fetchImpl(),
     });
     assert.deepEqual(result, { triggered: true, requestedAt: "2026-12-21T12:00:00.000Z" });
@@ -62,20 +67,29 @@ describe("manual sync trigger", () => {
     );
     assert.equal(calls[0]?.url, DEFAULT_GROVE_SYNC_WEBHOOK_URL);
     const headers = calls[0]?.init?.headers as Record<string, string>;
+    const rawBody = String(calls[0]?.init?.body);
     assert.equal(headers["Content-Type"], "application/json");
-    assert.equal(headers.Authorization, `Bearer ${SECRET}`);
+    assert.equal(headers.Authorization, undefined);
+    assert.equal("Authorization" in headers, false);
     assert.equal(calls[0]?.init?.method, "POST");
-    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), {
-      source: "grove-manual-sync",
-      requestedAt: "2026-12-21T12:00:00.000Z",
-    });
+    assert.equal(
+      rawBody,
+      JSON.stringify({ source: "grove-manual-sync", requestedAt: "2026-12-21T12:00:00.000Z" }),
+    );
+    const match = /^t=(\d+),v1=([0-9a-f]+)$/.exec(headers["x-grove-signature"] ?? "");
+    assert.ok(match);
+    const timestamp = match[1];
+    const signature = match[2];
+    const expected = createHmac("sha256", SECRET).update(`${timestamp}.${rawBody}`).digest("hex");
+    assert.equal(signature, expected);
+    assert.equal(headers["x-grove-signature"], `t=${timestamp},v1=${expected}`);
   });
 
   it("uses GROVE_SYNC_WEBHOOK_URL when it is set", async () => {
     await triggerGroveSyncWebhook({
       now: NOW,
       env: {
-        GROVE_SYNC_TRIGGER_SECRET: SECRET,
+        GROVE_SYNC_SECRET: SECRET,
         GROVE_SYNC_WEBHOOK_URL: " https://example.test/hook ",
       },
       fetchImpl: fetchImpl(),
@@ -84,7 +98,7 @@ describe("manual sync trigger", () => {
   });
 
   it("cools down duplicate triggers and allows another run after the window", async () => {
-    const env = { GROVE_SYNC_TRIGGER_SECRET: SECRET };
+    const env = { GROVE_SYNC_SECRET: SECRET };
     const fetch = fetchImpl();
     assert.equal((await triggerGroveSyncWebhook({ now: NOW, env, fetchImpl: fetch })).triggered, true);
     const blocked = await triggerGroveSyncWebhook({ now: NOW + 1_000, env, fetchImpl: fetch });
@@ -95,7 +109,7 @@ describe("manual sync trigger", () => {
   });
 
   it("keeps the cooldown when the webhook responds with an error", async () => {
-    const env = { GROVE_SYNC_TRIGGER_SECRET: SECRET };
+    const env = { GROVE_SYNC_SECRET: SECRET };
     const fetch = fetchImpl(502);
     const failed = await triggerGroveSyncWebhook({ now: NOW, env, fetchImpl: fetch });
     assert.deepEqual(failed, { triggered: false, reason: "webhook_error", status: 502 });
@@ -106,7 +120,7 @@ describe("manual sync trigger", () => {
   });
 
   it("lets a network failure be retried and holds the cooldown after an abort", async () => {
-    const env = { GROVE_SYNC_TRIGGER_SECRET: SECRET };
+    const env = { GROVE_SYNC_SECRET: SECRET };
     let mode: "throw" | "abort" | "ok" = "throw";
     const request: typeof globalThis.fetch = async (url, init) => {
       calls.push({ url: String(url), init });
@@ -181,7 +195,14 @@ describe("manual sync wait", () => {
 
   it("describes cooldown, a missing key, and a webhook failure without throwing", () => {
     assert.equal(manualSyncNotice({ triggered: true, requestedAt: "2026-12-21T12:00:00.000Z" }).label, "Syncing…");
-    assert.equal(manualSyncNotice({ triggered: false, reason: "missing_secret" }).phase, "missing_secret");
+    const missing = manualSyncNotice({
+      triggered: false,
+      reason: "missing_secret",
+      message: "GROVE_SYNC_SECRET is not configured.",
+    });
+    assert.equal(missing.phase, "missing_secret");
+    assert.equal(missing.label, "Sync isn't configured");
+    assert.equal(missing.detail, "GROVE_SYNC_SECRET is not configured.");
     assert.equal(manualSyncNotice({ triggered: false, reason: "cooldown", retryAfterMs: 1500 }).label, "Wait 2s");
     assert.equal(manualSyncNotice({ triggered: false, reason: "webhook_error", status: 500 }).phase, "error");
   });

@@ -9,7 +9,7 @@ export const MANUAL_SYNC_COOLDOWN_MS = 45_000;
 
 export type ManualSyncTriggerResult =
   | { triggered: true; requestedAt: string }
-  | { triggered: false; reason: "missing_secret" }
+  | { triggered: false; reason: "missing_secret"; message: string }
   | { triggered: false; reason: "cooldown"; retryAfterMs: number }
   | { triggered: false; reason: "webhook_error"; status?: number };
 
@@ -78,8 +78,8 @@ export function manualSyncNotice(result: ManualSyncTriggerResult): ManualSyncNot
   if (result.reason === "missing_secret") {
     return {
       phase: "missing_secret",
-      label: "Sync key needed",
-      detail: "Manual sync needs its webhook key before it can run.",
+      label: "Sync isn't configured",
+      detail: result.message,
     };
   }
   if (result.reason === "cooldown") {

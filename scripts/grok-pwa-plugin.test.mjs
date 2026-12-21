@@ -15,6 +15,7 @@ import {
   renderWebManifest,
   resolveOgCardAsset,
   snapshotOgIdentity,
+  safeInstallAppPath,
   stripInstallParams,
 } from "./grok-pwa-shared.mjs";
 import { renderInstallPage } from "./grok-pwa-plugin.mjs";
@@ -481,6 +482,13 @@ test("filters non-document paths", () => {
 test("strips install params from the app link", () => {
   assert.equal(stripInstallParams("/?install=1&platform=ios"), "/");
   assert.equal(stripInstallParams("/app?install=1&platform=ios&tab=2"), "/app?tab=2");
+});
+
+test("keeps the install page app link on this origin", () => {
+  assert.equal(safeInstallAppPath("/settings?install=1&platform=ios"), "/settings");
+  assert.equal(safeInstallAppPath("//evil.example/?install=1&platform=ios"), "/");
+  assert.equal(safeInstallAppPath("https://evil.example/?install=1&platform=ios"), "/");
+  assert.equal(safeInstallAppPath("/\\evil.example"), "/");
 });
 
 test("names the install page from host slug", () => {

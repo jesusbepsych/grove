@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Field } from "@/components/grove/ui";
+import { cn } from "@/lib/cn";
 import { deleteCalendarEvent, saveCalendarEvent } from "@/lib/grove/calendar.functions";
-import { addCalendarDays } from "@/lib/grove/google-calendar";
+import {
+  GOOGLE_EVENT_COLOR_IDS,
+  GOOGLE_EVENT_COLOR_NAMES,
+  GOOGLE_EVENT_COLORS,
+  addCalendarDays,
+} from "@/lib/grove/google-calendar";
 import { useGrove } from "@/lib/grove/store";
 import type { GEvent } from "@/lib/grove/types";
 
@@ -21,6 +27,7 @@ export function EventEditor({ state, onClose }: { state: EditorState; onClose: (
   const [end, setEnd] = useState(initialEnd(state));
   const [location, setLocation] = useState(event?.location ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
+  const [colorId, setColorId] = useState(event?.colorId ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -42,6 +49,7 @@ export function EventEditor({ state, onClose }: { state: EditorState; onClose: (
           end: allDay ? exclusiveEnd(start.slice(0, 10), end.slice(0, 10)) : new Date(end).toISOString(),
           location,
           description,
+          colorId: colorId || null,
         },
       });
       await client.invalidateQueries({ queryKey: ["gcal"] });
@@ -80,7 +88,7 @@ export function EventEditor({ state, onClose }: { state: EditorState; onClose: (
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/20 p-3 sm:items-center" role="presentation">
       <form
-        className="w-full max-w-md rounded-3xl bg-paper p-5 shadow-card"
+        className="max-h-[min(90vh,42rem)] w-full max-w-md overflow-y-auto rounded-3xl bg-paper p-5 shadow-card"
         data-event-editor="true"
         onSubmit={(submit) => {
           submit.preventDefault();
@@ -99,6 +107,37 @@ export function EventEditor({ state, onClose }: { state: EditorState; onClose: (
               ))}
             </select>
           </Field>
+          <fieldset className="block text-sm text-mute" data-event-color-picker="true">
+            <legend className="mb-1">Color</legend>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Event color">
+              <button
+                type="button"
+                aria-label="Default"
+                aria-pressed={colorId === ""}
+                onClick={() => setColorId("")}
+                className={cn(
+                  "relative size-8 rounded-full border border-line bg-cream",
+                  colorId === "" && "ring-2 ring-ink ring-offset-2 ring-offset-paper",
+                )}
+              >
+                <span className="absolute inset-[9px] rounded-full border border-dashed border-mute" aria-hidden="true" />
+              </button>
+              {GOOGLE_EVENT_COLOR_IDS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={GOOGLE_EVENT_COLOR_NAMES[id]}
+                  aria-pressed={colorId === id}
+                  onClick={() => setColorId(id)}
+                  className={cn(
+                    "size-8 rounded-full border border-ink/15",
+                    colorId === id && "ring-2 ring-ink ring-offset-2 ring-offset-paper",
+                  )}
+                  style={{ backgroundColor: GOOGLE_EVENT_COLORS[id] }}
+                />
+              ))}
+            </div>
+          </fieldset>
           <label className="flex items-center gap-2 text-sm text-ink">
             <input type="checkbox" checked={allDay} onChange={(change) => setAllDay(change.target.checked)} />
             All day

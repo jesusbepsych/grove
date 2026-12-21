@@ -26,6 +26,24 @@ export const GOOGLE_EVENT_COLORS: Record<string, string> = {
   "11": "#dc2127",
 };
 
+export const GOOGLE_EVENT_COLOR_NAMES: Record<string, string> = {
+  "1": "Lavender",
+  "2": "Sage",
+  "3": "Grape",
+  "4": "Flamingo",
+  "5": "Banana",
+  "6": "Tangerine",
+  "7": "Peacock",
+  "8": "Graphite",
+  "9": "Blueberry",
+  "10": "Basil",
+  "11": "Tomato",
+};
+
+export const GOOGLE_EVENT_COLOR_IDS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"] as const;
+
+export const DEFAULT_EVENT_COLOR = "#039be5";
+
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -56,11 +74,42 @@ export function hexColor(value: unknown): string | undefined {
   return HEX.test(raw) ? raw.toLowerCase() : undefined;
 }
 
+export function isGoogleEventColorId(value: string): boolean {
+  return Object.hasOwn(GOOGLE_EVENT_COLORS, value);
+}
+
+/**
+ * Parse a Google Calendar event color id.
+ * `undefined` means the field was omitted; `null` means Default / cleared.
+ * Throws when a present value is not `"1"`–`"11"`.
+ */
+export function parseGoogleEventColorId(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const raw = typeof value === "number" && Number.isInteger(value) ? String(value) : text(value).trim();
+  if (!raw) return null;
+  if (!isGoogleEventColorId(raw)) throw new Error("Event colorId must be 1 through 11.");
+  return raw;
+}
+
+export function readGoogleEventColorId(value: unknown): string | undefined {
+  try {
+    return parseGoogleEventColorId(value) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function googleEventColor(record: Record<string, unknown>, calendarColor?: string): string | undefined {
   const raw = record.colorId ?? record.color_id;
   const id = typeof raw === "number" ? String(raw) : text(raw);
   if (id && GOOGLE_EVENT_COLORS[id]) return GOOGLE_EVENT_COLORS[id];
   return hexColor(record.backgroundColor) || hexColor(record.background_color) || calendarColor;
+}
+
+export function resolveStoredEventColor(colorId: string | null | undefined, calendarColor?: string): string {
+  if (colorId && GOOGLE_EVENT_COLORS[colorId]) return GOOGLE_EVENT_COLORS[colorId];
+  return hexColor(calendarColor) || DEFAULT_EVENT_COLOR;
 }
 
 /** Advance a YYYY-MM-DD civil date without constructing a local Date (no TZ shift). */
@@ -151,6 +200,7 @@ export function mapGoogleEvent(
     location,
     link: eventLink(record),
     color: googleEventColor(record, calendar?.color),
+    colorId: readGoogleEventColorId(record.colorId ?? record.color_id),
     calendarId,
     status: eventStatus(record) || undefined,
   };

@@ -35,7 +35,51 @@ describe("calendar sync contract", () => {
     });
     assert.equal(push.events[0]?.start, "2026-12-21");
     assert.equal(push.events[0]?.end, "2026-12-22");
+    assert.equal(push.events[0]?.colorId, undefined);
     assert.throws(() => readSyncPush({ syncedAt: "now" }), /required/);
+  });
+
+  it("accepts a Google colorId and rejects values outside 1 through 11", () => {
+    const push = readSyncPush({
+      syncedAt: "2026-12-21T12:00:00.000Z",
+      windowStart: "2026-12-01T00:00:00.000Z",
+      windowEnd: "2027-01-01T00:00:00.000Z",
+      calendars: [{ id: "primary", summary: "Home", primary: true }],
+      events: [
+        {
+          googleEventId: "evt-color",
+          calendarId: "primary",
+          title: "Painted",
+          allDay: false,
+          start: "2026-12-21T15:00:00.000Z",
+          end: "2026-12-21T16:00:00.000Z",
+          colorId: "9",
+        },
+      ],
+      ackMutations: [],
+    });
+    assert.equal(push.events[0]?.colorId, "9");
+    assert.throws(
+      () =>
+        readSyncPush({
+          syncedAt: "2026-12-21T12:00:00.000Z",
+          windowStart: "2026-12-01T00:00:00.000Z",
+          windowEnd: "2027-01-01T00:00:00.000Z",
+          calendars: [],
+          events: [
+            {
+              googleEventId: "evt-bad",
+              calendarId: "primary",
+              title: "Nope",
+              allDay: true,
+              start: "2026-12-21",
+              colorId: "12",
+            },
+          ],
+          ackMutations: [],
+        }),
+      /colorId/,
+    );
   });
 
   it("accepts only the matching bearer secret", () => {
@@ -52,6 +96,7 @@ describe("calendar sync store", () => {
     const pg = new PGlite();
     await pg.exec(await readFile(new URL("../../../migrations/0001_calendar_sync.sql", import.meta.url), "utf8"));
     await pg.exec(await readFile(new URL("../../../migrations/0002_calendar_owner.sql", import.meta.url), "utf8"));
+    await pg.exec(await readFile(new URL("../../../migrations/0003_calendar_event_color.sql", import.meta.url), "utf8"));
     const sql = Object.assign(
       async () => {
         throw new Error("tagged SQL is unused in this test");
@@ -156,4 +201,190 @@ describe("calendar sync store", () => {
     store.setCalendarSqlForTests(null);
     await pg.close();
   });
+
+  it("preserves Grove event colors across routine syncs that omit colorId", async () => {
+    const { store, pg } = await openCalendarStore();
+    await store.applyRoutinePush({
+      syncedAt: "2026-12-21T15:00:00.000Z",
+      windowStart: "2026-12-01T00:00:00.000Z",
+      windowEnd: "2027-01-01T00:00:00.000Z",
+      calendars: [{ id: "primary", summary: "Home", primary: true, color: "#0e7c72", selected: true }],
+      events: [
+        {
+          googleEventId: "painted-1",
+          calendarId: "primary",
+          title: "Studio",
+          allDay: false,
+          start: "2026-12-21T15:00:00.000Z",
+          end: "2026-12-21T16:00:00.000Z",
+          colorId: "9",
+        },
+        {
+          googleEventId: "plain-1",
+          calendarId: "primary",
+          title: "Calendar default",
+          allDay: false,
+          start: "2026-12-21T17:00:00.000Z",
+          end: "2026-12-21T18:00:00.000Z",
+        },
+      ],
+      ackMutations: [],
+    });
+    await store.claimCalendarOwner("user:test");
+    let snapshot = await store.readCalendarSnapshot("user:test");
+    const painted = snapshot.events.find((event) => event.title === "Studio");
+    assert.equal(painted?.colorId, "9");
+    assert.equal(painted?.color, "#5484ed");
+    const plain = snapshot.events.find((event) => event.title === "Calendar default");
+    assert.equal(plain?.colorId, undefined);
+    assert.equal(plain?.color, "#0e7c72");
+
+    await store.applyRoutinePush({
+      syncedAt: "2026-12-21T16:00:00.000Z",
+      windowStart: "2026-12-01T00:00:00.000Z",
+      windowEnd: "2027-01-01T00:00:00.000Z",
+      calendars: [{ id: "primary", summary: "Home", primary: true, color: "#0e7c72" }],
+      events: [
+        {
+          googleEventId: "painted-1",
+          calendarId: "primary",
+          title: "Studio renamed",
+          allDay: false,
+          start: "2026-12-21T15:00:00.000Z",
+          end: "2026-12-21T16:00:00.000Z",
+        },
+      ],
+      ackMutations: [],
+    });
+    snapshot = await store.readCalendarSnapshot("user:test");
+    const preserved = snapshot.events.find((event) => event.title === "Studio renamed");
+    assert.equal(preserved?.colorId, "9");
+    assert.equal(preserved?.color, "#5484ed");
+
+    await store.applyRoutinePush({
+      syncedAt: "2026-12-21T17:00:00.000Z",
+      windowStart: "2026-12-01T00:00:00.000Z",
+      windowEnd: "2027-01-01T00:00:00.000Z",
+      calendars: [{ id: "primary", summary: "Home", primary: true, color: "#0e7c72" }],
+      events: [
+        {
+          googleEventId: "painted-1",
+          calendarId: "primary",
+          title: "Studio renamed",
+          allDay: false,
+          start: "2026-12-21T15:00:00.000Z",
+          end: "2026-12-21T16:00:00.000Z",
+          colorId: "11",
+        },
+      ],
+      ackMutations: [],
+    });
+    snapshot = await store.readCalendarSnapshot("user:test");
+    const updated = snapshot.events.find((event) => event.title === "Studio renamed");
+    assert.equal(updated?.colorId, "11");
+    assert.equal(updated?.color, "#dc2127");
+    store.setCalendarSqlForTests(null);
+    await pg.close();
+  });
+
+  it("falls back to the default event color when neither colorId nor calendar color is set", async () => {
+    const { store, pg } = await openCalendarStore();
+    await store.applyRoutinePush({
+      syncedAt: "2026-12-21T15:00:00.000Z",
+      windowStart: "2026-12-01T00:00:00.000Z",
+      windowEnd: "2027-01-01T00:00:00.000Z",
+      calendars: [{ id: "primary", summary: "Home", primary: true, selected: true }],
+      events: [
+        {
+          googleEventId: "plain-2",
+          calendarId: "primary",
+          title: "No palette",
+          allDay: true,
+          start: "2026-12-21",
+          end: "2026-12-22",
+        },
+      ],
+      ackMutations: [],
+    });
+    await store.claimCalendarOwner("user:test");
+    const snapshot = await store.readCalendarSnapshot("user:test");
+    const event = snapshot.events.find((item) => item.title === "No palette");
+    assert.equal(event?.colorId, undefined);
+    assert.equal(event?.color, "#039be5");
+    store.setCalendarSqlForTests(null);
+    await pg.close();
+  });
+
+  it("saves local colorId on create and update and queues it for Google write-back", async () => {
+    const { store, pg } = await openCalendarStore();
+    await store.applyRoutinePush({
+      syncedAt: "2026-12-21T15:00:00.000Z",
+      windowStart: "2026-12-01T00:00:00.000Z",
+      windowEnd: "2027-01-01T00:00:00.000Z",
+      calendars: [{ id: "primary", summary: "Home", primary: true, color: "#0e7c72", selected: true }],
+      events: [],
+      ackMutations: [],
+    });
+    await store.claimCalendarOwner("user:test");
+    const created = await store.queueLocalMutation("user:test", "create", {
+      title: "Banana block",
+      calendarId: "primary",
+      allDay: false,
+      start: "2026-12-21T18:00:00.000Z",
+      end: "2026-12-21T19:00:00.000Z",
+      colorId: "5",
+    });
+    let snapshot = await store.readCalendarSnapshot("user:test");
+    const local = snapshot.events.find((event) => event.id === created.eventId);
+    assert.equal(local?.colorId, "5");
+    assert.equal(local?.color, "#fbd75b");
+    let pull = await store.readRoutinePull();
+    const createdMutation = pull.pendingMutations.find((item) => item.id === created.mutationId);
+    assert.equal(createdMutation?.action, "create");
+    assert.equal(createdMutation?.payload.colorId, "5");
+
+    const updated = await store.queueLocalMutation(
+      "user:test",
+      "update",
+      {
+        title: "Banana block",
+        calendarId: "primary",
+        allDay: false,
+        start: "2026-12-21T18:00:00.000Z",
+        end: "2026-12-21T19:00:00.000Z",
+        colorId: null,
+      },
+      created.eventId,
+    );
+    snapshot = await store.readCalendarSnapshot("user:test");
+    const cleared = snapshot.events.find((event) => event.id === created.eventId);
+    assert.equal(cleared?.colorId, undefined);
+    assert.equal(cleared?.color, "#0e7c72");
+    pull = await store.readRoutinePull();
+    const updatedMutation = pull.pendingMutations.find((item) => item.id === updated.mutationId);
+    assert.equal(updatedMutation?.action, "update");
+    assert.equal(updatedMutation?.payload.colorId, null);
+    store.setCalendarSqlForTests(null);
+    await pg.close();
+  });
 });
+
+async function openCalendarStore() {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { readFile } = await import("node:fs/promises");
+  const pg = new PGlite();
+  await pg.exec(await readFile(new URL("../../../migrations/0001_calendar_sync.sql", import.meta.url), "utf8"));
+  await pg.exec(await readFile(new URL("../../../migrations/0002_calendar_owner.sql", import.meta.url), "utf8"));
+  await pg.exec(await readFile(new URL("../../../migrations/0003_calendar_event_color.sql", import.meta.url), "utf8"));
+  const sql = Object.assign(
+    async () => {
+      throw new Error("tagged SQL is unused in this test");
+    },
+    {
+      query: async <T>(text: string, params: unknown[] = []) => (await pg.query<T>(text, params)).rows,
+    },
+  );
+  const store = await import("./calendar-store.server.ts");
+  store.setCalendarSqlForTests(sql as never);
+  return { store, pg };
+}

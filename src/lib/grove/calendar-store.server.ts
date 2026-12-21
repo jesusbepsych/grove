@@ -34,7 +34,12 @@ async function routineOwnerId(): Promise<string> {
   const owners = await sql.query<{ user_id: string }>("select user_id from calendar_owner limit 1");
   return owners[0]?.user_id ?? PENDING_OWNER;
 }
-import type { GoogleCalendarInfo } from "./google-calendar.ts";
+import {
+  GOOGLE_EVENT_COLORS,
+  parseGoogleEventColorId,
+  resolveStoredEventColor,
+  type GoogleCalendarInfo,
+} from "./google-calendar.ts";
 import {
   eventOverlapsWindow,
   normalizeAllDayRange,
@@ -58,6 +63,7 @@ export type PendingMutation = {
     end: string;
     location: string;
     description: string;
+    colorId?: string | null;
   };
 };
 
@@ -87,7 +93,11 @@ type EventRow = {
   end_date: string | null;
   status: string;
   pending_mutation_id: string | null;
+  color_id: string | null;
 };
+
+const EVENT_COLUMNS =
+  "id, google_event_id, calendar_id, title, description, location, start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id, color_id";
 
 function iso(value: string | Date | null): string | null {
   if (!value) return null;
@@ -96,10 +106,15 @@ function iso(value: string | Date | null): string | null {
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : value;
 }
 
-function rowToEvent(row: EventRow, color?: string): GEvent {
+function storedColorId(value: string | null | undefined): string | undefined {
+  return value && GOOGLE_EVENT_COLORS[value] ? value : undefined;
+}
+
+function rowToEvent(row: EventRow, calendarColor?: string): GEvent {
   const allDay = row.all_day === true;
   const start = allDay ? (row.start_date ?? "") : (iso(row.start_at) ?? "");
   const end = allDay ? (row.end_date ?? start) : (iso(row.end_at) ?? start);
+  const colorId = storedColorId(row.color_id);
   return {
     id: row.id,
     title: row.title,
@@ -108,11 +123,17 @@ function rowToEvent(row: EventRow, color?: string): GEvent {
     allDay,
     location: row.location ?? undefined,
     description: row.description ?? undefined,
-    color,
+    color: resolveStoredEventColor(colorId, calendarColor),
+    colorId,
     calendarId: row.calendar_id,
     status: row.status,
     pendingSync: Boolean(row.pending_mutation_id),
   };
+}
+
+function draftColorId(draft: EventDraft, existing?: EventRow): string | null {
+  if (draft.colorId === undefined) return existing?.color_id ?? null;
+  return parseGoogleEventColorId(draft.colorId) ?? null;
 }
 
 export async function readCalendarSnapshot(
@@ -134,7 +155,7 @@ export async function readCalendarSnapshot(
   }>("select id, summary, is_primary, color, selected from calendars where user_id = $1 order by is_primary desc, summary asc", [userId]);
   const colors = new Map(calendars.map((calendar) => [calendar.id, calendar.color ?? undefined]));
   const rows = await sql.query<EventRow>(
-    "select id, google_event_id, calendar_id, title, description, location, start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id from calendar_events where user_id = $1 and status <> 'cancelled'",
+    `select ${EVENT_COLUMNS} from calendar_events where user_id = $1 and status <> 'cancelled'`,
     [userId],
   );
   const events = rows
@@ -268,7 +289,7 @@ export async function applyRoutinePush(push: SyncPush): Promise<{ syncedCount: n
   }
 
   const current = await sql.query<EventRow>(
-    "select id, google_event_id, calendar_id, title, description, location, start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id from calendar_events where user_id = $1 and google_event_id is not null and status <> 'cancelled'",
+    `select ${EVENT_COLUMNS} from calendar_events where user_id = $1 and google_event_id is not null and status <> 'cancelled'`,
     [userId],
   );
   for (const row of current) {
@@ -354,8 +375,8 @@ async function upsertSyncedEvent(userId: string, id: string, event: SyncEventInp
   await sql.query(
     `insert into calendar_events (
        id, user_id, google_event_id, calendar_id, title, description, location,
-       start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id, updated_at, last_synced_at
-     ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,null,now(),$14)
+       start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id, updated_at, last_synced_at, color_id
+     ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,null,now(),$14,$15)
      on conflict (id) do update set
        google_event_id = excluded.google_event_id,
        calendar_id = excluded.calendar_id,
@@ -368,6 +389,7 @@ async function upsertSyncedEvent(userId: string, id: string, event: SyncEventInp
        start_date = excluded.start_date,
        end_date = excluded.end_date,
        status = excluded.status,
+       color_id = coalesce(excluded.color_id, calendar_events.color_id),
        updated_at = now(),
        last_synced_at = excluded.last_synced_at
      where calendar_events.user_id = excluded.user_id`,
@@ -386,6 +408,7 @@ async function upsertSyncedEvent(userId: string, id: string, event: SyncEventInp
       range?.endDate ?? null,
       event.status || "confirmed",
       syncedAt,
+      event.colorId ?? null,
     ],
   );
 }
@@ -398,6 +421,7 @@ export type EventDraft = {
   end: string;
   location?: string;
   description?: string;
+  colorId?: string | null;
 };
 
 export async function queueLocalMutation(
@@ -411,7 +435,7 @@ export async function queueLocalMutation(
   const eventId = localEventId || crypto.randomUUID();
   const existing = localEventId
     ? await sql.query<EventRow>(
-        "select id, google_event_id, calendar_id, title, description, location, start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id from calendar_events where id = $1 and user_id = $2",
+        `select ${EVENT_COLUMNS} from calendar_events where id = $1 and user_id = $2`,
         [localEventId, userId],
       )
     : [];
@@ -428,11 +452,12 @@ export async function queueLocalMutation(
     const allDay = draft.allDay;
     const range = allDay ? normalizeAllDayRange(draft.start, draft.end) : null;
     if (allDay && !range) throw new Error("Pick a date for the all-day event.");
+    const colorId = draftColorId(draft, existing[0]);
     await sql.query(
       `insert into calendar_events (
          id, user_id, google_event_id, calendar_id, title, description, location,
-         start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id, updated_at
-       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'confirmed',$13,now())
+         start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id, updated_at, color_id
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'confirmed',$13,now(),$14)
        on conflict (id) do update set
          calendar_id = excluded.calendar_id,
          title = excluded.title,
@@ -445,6 +470,7 @@ export async function queueLocalMutation(
          end_date = excluded.end_date,
          status = 'confirmed',
          pending_mutation_id = excluded.pending_mutation_id,
+         color_id = excluded.color_id,
          updated_at = now()
        where calendar_events.user_id = excluded.user_id`,
       [
@@ -461,6 +487,7 @@ export async function queueLocalMutation(
         range?.startDate ?? null,
         range?.endDate ?? null,
         mutationId,
+        colorId,
       ],
     );
   }
@@ -483,6 +510,7 @@ export async function queueLocalMutation(
         end: draft.end,
         location: draft.location ?? "",
         description: draft.description ?? "",
+        ...(action === "delete" ? {} : { colorId: draftColorId(draft, existing[0]) }),
       }),
     ],
   );
@@ -518,7 +546,7 @@ function parsePayload(raw: string): PendingMutation["payload"] {
   const empty = { title: "", calendarId: "", allDay: false, start: "", end: "", location: "", description: "" };
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    return {
+    const payload: PendingMutation["payload"] = {
       title: typeof parsed.title === "string" ? parsed.title : "",
       calendarId: typeof parsed.calendarId === "string" ? parsed.calendarId : "",
       allDay: parsed.allDay === true,
@@ -527,6 +555,14 @@ function parsePayload(raw: string): PendingMutation["payload"] {
       location: typeof parsed.location === "string" ? parsed.location : "",
       description: typeof parsed.description === "string" ? parsed.description : "",
     };
+    if ("colorId" in parsed) {
+      try {
+        payload.colorId = parseGoogleEventColorId(parsed.colorId) ?? null;
+      } catch {
+        payload.colorId = null;
+      }
+    }
+    return payload;
   } catch {
     return empty;
   }

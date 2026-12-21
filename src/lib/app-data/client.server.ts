@@ -24,6 +24,68 @@ function isLoopbackHost(host: string): boolean {
   return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
 }
 
+/** Envoy rewrites the published Host to the provider address. */
+function isProviderHost(host: string): boolean {
+  return (
+    host === "vercel.app" ||
+    host.endsWith(".vercel.app") ||
+    host === "vercel.com" ||
+    host.endsWith(".vercel.com")
+  );
+}
+
+function hostnameCandidate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const host = raw.split(",")[0]?.trim().split(":")[0]?.trim().toLowerCase() || "";
+  if (!host || !host.includes(".") || isLoopbackHost(host) || isProviderHost(host)) {
+    return null;
+  }
+  return host;
+}
+
+function firstPublicHost(header: string | null | undefined): string | null {
+  if (!header) return null;
+  for (const part of header.split(",")) {
+    const host = hostnameCandidate(part);
+    if (host) return host;
+  }
+  return null;
+}
+
+function originPublicHost(origin: string | null | undefined): string | null {
+  if (!origin) return null;
+  try {
+    return hostnameCandidate(new URL(origin).hostname);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Public app host for connector calls. Published Grok Build requests often
+ * arrive with Host / X-Forwarded-Host rewritten to `*.vercel.app`, so prefer
+ * the deployer hostname and the browser Origin when those carry the real host.
+ */
+export function resolveConnectorPublicHost(input: {
+  publicHostname?: string | null;
+  forwardedHost?: string | null;
+  host?: string | null;
+  origin?: string | null;
+}): string | null {
+  return (
+    hostnameCandidate(input.publicHostname) ||
+    firstPublicHost(input.forwardedHost) ||
+    firstPublicHost(input.host) ||
+    originPublicHost(input.origin)
+  );
+}
+
+/** Published Grok Build / App Builder runtime, not the sandbox preview. */
+export function isDeployedConnectorRuntime(): boolean {
+  if (env("GROK_PROJECT_ID") || env("CURSOR_APP_ID") || env("VERCEL")) return true;
+  return process.env.NODE_ENV === "production";
+}
+
 type InboundContext = {
   token: string | null;
   publicHost: string | null;
@@ -35,7 +97,9 @@ function connectorsBaseFor(publicHost: string | null): string | null {
   if (explicit) return explicit.replace(/\/+$/, "");
 
   const host = publicHost?.toLowerCase();
-  if (!host || isLoopbackHost(host)) return null;
+  if (!host || isLoopbackHost(host)) {
+    return isDeployedConnectorRuntime() ? `https://${CONNECTORS_HOST_PROD}` : null;
+  }
   if (
     host === "app-builder-testing.com" ||
     host.endsWith(".app-builder-testing.com")
@@ -50,6 +114,9 @@ function connectorsBaseFor(publicHost: string | null): string | null {
   if (host === "grok.bot" || host.endsWith(".grok.bot")) {
     return `https://${CONNECTORS_HOST_PROD}`;
   }
+  // A published runtime can still see only the provider host. The production
+  // connector gate is the one that serves those apps.
+  if (isDeployedConnectorRuntime()) return `https://${CONNECTORS_HOST_PROD}`;
   return null;
 }
 
@@ -68,6 +135,7 @@ export function isPublishedConnectorHost(host: string | null): boolean {
 
 /** Preview token waits apply only in the sandbox preview, not on a published host. */
 export function connectorCallsArePreview(): boolean {
+  if (isDeployedConnectorRuntime()) return false;
   if (!isWorkspacePreview()) return false;
   return !isPublishedConnectorHost(inboundContext().publicHost);
 }
@@ -82,9 +150,12 @@ function tryGetRequest(): Request | null {
 
 function inboundContext(): InboundContext {
   const req = tryGetRequest();
-  const xf = req?.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const publicHost =
-    (xf || req?.headers.get("host") || "").split(":")[0]?.trim() || null;
+  const publicHost = resolveConnectorPublicHost({
+    publicHostname: env("VITE_PUBLIC_HOSTNAME") ?? null,
+    forwardedHost: req?.headers.get("x-forwarded-host"),
+    host: req?.headers.get("host"),
+    origin: req?.headers.get("origin"),
+  });
   const headerToken = req?.headers.get(CONNECTOR_TOKEN_HEADER)?.trim() || null;
   const envToken =
     process.env.NODE_ENV === "production"

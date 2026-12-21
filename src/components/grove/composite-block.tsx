@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { CompositeBlock, CompositeLine, SourceSpan } from "@/lib/grove/composite";
+import { BOT_SPINE_COLOR, type CompositeBlock, type CompositeLine, type SourceSpan } from "@/lib/grove/composite";
 import type { Bot } from "@/lib/grove/types";
 import { BLOCK_PAD_Y_PX, LINE_PX, fitCompositeLines } from "@/lib/grove/hours";
 import { EventOverflowChip } from "./event-overflow";
@@ -8,6 +8,8 @@ import { Robot } from "./robot";
 import { statusFor } from "@/lib/grove/model";
 import { CalendarDays, CheckSquare } from "lucide-react";
 import { useEscape } from "./ui";
+
+const BOT_GLYPH = BOT_SPINE_COLOR;
 
 function inkOn(hex: string) {
   const value = Number.parseInt(hex.slice(1), 16);
@@ -46,8 +48,8 @@ export function CompositeStack({
   const visibleLines = block.lines.slice(0, fitted.visibleCount);
   const hiddenLines = block.lines.slice(fitted.visibleCount);
   const hidden = hiddenLines.length;
-  const usedLines = visibleLines.length + (hidden > 0 ? 1 : 0);
-  const wrapTitle = fitted.wrapTitle || height - 8 >= usedLines * 18 + 18;
+  const mixed = block.sources.some((source) => source !== "bot");
+  const wrapTitle = fitted.wrapTitle;
   return (
     <div
       className="week-event absolute z-20 overflow-hidden rounded-md bg-paper text-left shadow-sm"
@@ -65,14 +67,15 @@ export function CompositeStack({
         className="flex h-full flex-col justify-start pr-1 pl-2"
         style={{ paddingTop: BLOCK_PAD_Y_PX, paddingBottom: BLOCK_PAD_Y_PX, gap: 0 }}
       >
-        {visibleLines.map((line) => (
+        {visibleLines.map((line, index) => (
           <CompositeLineRow
             key={line.id}
             line={line}
             now={now}
             bots={bots}
             items={block.items}
-            wrapTitle={wrapTitle}
+            wrapTitle={wrapTitle && index === 0}
+            compactBotGlyph={mixed}
             onSelect={onSelect}
             onOpenBot={onOpenBot}
           />
@@ -103,6 +106,7 @@ function CompositeLineRow({
   bots,
   items,
   wrapTitle,
+  compactBotGlyph,
   onSelect,
   onOpenBot,
 }: {
@@ -111,6 +115,7 @@ function CompositeLineRow({
   bots: Bot[];
   items: CompositeBlock["items"];
   wrapTitle: boolean;
+  compactBotGlyph: boolean;
   onSelect: () => void;
   onOpenBot: (botId: string) => void;
 }) {
@@ -129,6 +134,8 @@ function CompositeLineRow({
         now={now}
         bots={bots}
         lineBots={lineBots}
+        compactBotGlyph={compactBotGlyph}
+        wrapTitle={wrapTitle}
         onSelect={onSelect}
         onOpenBot={onOpenBot}
       />
@@ -148,7 +155,7 @@ function CompositeLineRow({
         if (loneBot) onOpenBot(loneBot.id);
       }}
     >
-      <SourceGlyph line={line} now={now} bots={lineBots} />
+      <SourceGlyph line={line} now={now} bots={lineBots} compactBotGlyph={compactBotGlyph} />
       <span
         className={wrapTitle ? "week-title-wrap min-w-0 flex-1 font-medium" : "week-title-line min-w-0 flex-1 font-medium"}
       >
@@ -164,6 +171,8 @@ function BotRunsButton({
   now,
   bots,
   lineBots,
+  compactBotGlyph,
+  wrapTitle,
   onSelect,
   onOpenBot,
 }: {
@@ -172,6 +181,8 @@ function BotRunsButton({
   now: Date;
   bots: Bot[];
   lineBots: Bot[];
+  compactBotGlyph: boolean;
+  wrapTitle: boolean;
   onSelect: () => void;
   onOpenBot: (botId: string) => void;
 }) {
@@ -224,7 +235,11 @@ function BotRunsButton({
         type="button"
         data-composite-line="bot"
         data-bot-aggregate="true"
-        className="flex h-[18px] w-full min-w-0 items-center gap-1 text-left text-[11px] leading-[18px] text-ink"
+        className={
+          wrapTitle
+            ? "flex min-h-[18px] w-full min-w-0 items-start gap-1 text-left text-[11px] text-ink"
+            : "flex h-[18px] w-full min-w-0 items-center gap-1 text-left text-[11px] leading-[18px] text-ink"
+        }
         title={`${line.title} · ${minutesLabel(line.start)}–${minutesLabel(line.end)}`}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -238,8 +253,10 @@ function BotRunsButton({
           });
         }}
       >
-        <SourceGlyph line={line} now={now} bots={lineBots} />
-        <span className="week-title-line min-w-0 flex-1 font-medium">{line.title}</span>
+        <SourceGlyph line={line} now={now} bots={lineBots} compactBotGlyph={compactBotGlyph} />
+        <span className={wrapTitle ? "week-title-wrap min-w-0 flex-1 font-medium" : "week-title-line min-w-0 flex-1 font-medium"}>
+          {line.title}
+        </span>
       </button>
       {open
         ? createPortal(
@@ -288,8 +305,28 @@ function BotRunsButton({
   );
 }
 
-function SourceGlyph({ line, now, bots }: { line: CompositeLine; now: Date; bots: Bot[] }) {
+function SourceGlyph({
+  line,
+  now,
+  bots,
+  compactBotGlyph = false,
+}: {
+  line: CompositeLine;
+  now: Date;
+  bots: Bot[];
+  compactBotGlyph?: boolean;
+}) {
   if (line.source === "bot") {
+    if (compactBotGlyph) {
+      return (
+        <span
+          className="mt-[6px] size-1.5 shrink-0 rounded-full"
+          style={{ backgroundColor: BOT_GLYPH }}
+          data-source-glyph="bot"
+          aria-hidden="true"
+        />
+      );
+    }
     if (bots.length > 1) {
       return (
         <span className="flex h-[18px] shrink-0 items-center -space-x-1" data-avatar-cluster="true" aria-hidden="true">

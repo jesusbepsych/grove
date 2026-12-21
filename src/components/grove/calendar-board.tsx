@@ -40,6 +40,8 @@ import {
   BASE_HOUR_PX,
   BLOCK_GAP_PX,
   BLOCK_PAD_Y_PX,
+  GRID_END_HOUR,
+  GRID_START_HOUR,
   LINE_PX,
   blockHeightFor,
   compositeContentHeight,
@@ -245,7 +247,12 @@ export function CalendarBoard({ now }: { now: Date }) {
         </section>
       </div>
       {railOpen ? (
-        <aside id="day-rail" className="flex h-full min-h-0 min-w-0 flex-col gap-3 overflow-hidden" data-day-rail="true">
+        <aside
+          id="day-rail"
+          className="flex h-full min-h-0 min-w-0 flex-col gap-3 overflow-hidden"
+          data-day-rail="true"
+          style={{ minHeight: 0, height: "100%" }}
+        >
           <DayDetail
             now={now}
             date={selectedDate}
@@ -257,7 +264,7 @@ export function CalendarBoard({ now }: { now: Date }) {
               setRailOpen(false);
             }}
           />
-          <div className="flex min-h-[120px] min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-h-[160px] min-w-0 flex-[2] flex-col overflow-hidden" data-activity-slot="true">
             <ActivityFeed />
           </div>
         </aside>
@@ -326,6 +333,17 @@ function SourceToggle({ on, onClick, label }: { on: boolean; onClick: () => void
   );
 }
 
+function allDayRowHeight(days: Date[], events: GEvent[], jots: Jot[]) {
+  const maxChips = days.reduce((max, date) => {
+    const key = dayKey(date);
+    const count =
+      events.filter((event) => event.allDay && eventOnDay(event, key)).length +
+      jots.filter((jot) => jotOccursOn(jot, date)).length;
+    return Math.max(max, count);
+  }, 1);
+  return Math.max(32, 8 + maxChips * 20);
+}
+
 function markersFor(date: Date, bots: Bot[], events: GEvent[], jots: Jot[]) {
   const key = dayKey(date);
   const dow = date.getDay();
@@ -390,7 +408,11 @@ function WeekGrid(props: GridProps) {
             );
           })}
         </div>
-        <div className="grid h-8 grid-cols-[3.25rem_repeat(7,minmax(5.5rem,1fr))] overflow-hidden border-b border-line/70" data-all-day-row="true">
+        <div
+          className="grid grid-cols-[3.25rem_repeat(7,minmax(5.5rem,1fr))] overflow-visible border-b border-line/70"
+          data-all-day-row="true"
+          style={{ minHeight: allDayRowHeight(days, props.events, props.jots) }}
+        >
           <div className="px-1 py-1 text-[11px] leading-6 text-mute">all day</div>
           {days.map((date) => {
             const key = dayKey(date);
@@ -400,7 +422,11 @@ function WeekGrid(props: GridProps) {
               <div
                 key={key}
                 onClick={() => useGrove.getState().setSelected(key)}
-                className={cn("flex h-8 min-w-0 items-center gap-1 overflow-hidden border-l border-line/50 px-1", key === props.selected && "bg-[#e4f3ef] shadow-[inset_3px_0_0_#0e7c72]")}
+                className={cn(
+                  "all-day-cell flex min-w-0 flex-col items-stretch gap-0.5 overflow-visible border-l border-line/50 px-1 py-0.5",
+                  key === props.selected && "bg-[#e4f3ef] shadow-[inset_3px_0_0_#0e7c72]",
+                )}
+                data-all-day-cell="true"
               >
                 {allDay.map((event) => (
                   <AllDayEventChip key={event.id} title={event.title} color={eventColor(event)} />
@@ -481,9 +507,9 @@ function WeekHours({
           <span
             key={hour}
             className="absolute right-1 -translate-y-1/2 text-[11px] text-mute"
-            style={{ top: hourOffset(index, heights) }}
+            style={{ top: hour === START_HOUR ? 8 : hourOffset(index, heights) }}
           >
-            {hour === START_HOUR ? "" : hourLabel(hour)}
+            {hourLabel(hour)}
           </span>
         ))}
       </div>
@@ -572,14 +598,16 @@ function DayColumn({
         const nextStart = nextStartById.get(item.id);
         const room =
           nextStart === undefined
-            ? rawHeight + 8
+            ? Number.POSITIVE_INFINITY
             : minutesToOffset(nextStart, START_HOUR, heights) - top - BLOCK_GAP_PX;
         const contentHeight = short ? SHORT_EVENT_PX : BLOCK_PAD_Y_PX * 2 + LINE_PX * 2;
         const height = Math.max(
           SHORT_EVENT_PX,
           short ? SHORT_EVENT_PX : Math.min(blockHeightFor(rawHeight, contentHeight), Math.max(SHORT_EVENT_PX, room)),
         );
-        const wrapTitle = !short && titleLineBudget(height) === 2;
+        const wrapTarget = BLOCK_PAD_Y_PX * 2 + LINE_PX * 2;
+        const grownHeight = short ? height : Math.max(height, Math.min(wrapTarget, Math.max(height, room)));
+        const wrapTitle = !short && titleLineBudget(grownHeight) === 2;
         const box = columnMetrics(col, cols, width);
         const ink = inkOn(item.color);
         return (
@@ -598,7 +626,7 @@ function DayColumn({
             )}
             style={{
               top,
-              height,
+              height: grownHeight,
               minHeight: SHORT_EVENT_PX,
               left: box.left,
               width: box.width,
@@ -651,16 +679,16 @@ function DayColumn({
       {stacks.map((block) => {
         const top = minutesToOffset(block.start, START_HOUR, heights);
         const timeHeight = Math.max(SHORT_EVENT_PX, minutesToOffset(block.end, START_HOUR, heights) - top - BLOCK_GAP_PX);
-        const contentHeight = compositeContentHeight(
-          Math.min(2, block.lines.length),
-          Math.max(0, block.lines.length - 2),
-        );
+        const visibleCount = Math.min(2, block.lines.length);
+        const hiddenCount = Math.max(0, block.lines.length - 2);
+        const contentHeight = compositeContentHeight(visibleCount, hiddenCount);
+        const wrapHeight = contentHeight + LINE_PX;
         return (
           <CompositeStack
             key={block.id}
             block={block}
             top={top}
-            height={blockHeightFor(timeHeight, contentHeight)}
+            height={Math.max(blockHeightFor(timeHeight, contentHeight), wrapHeight)}
             now={now}
             bots={bots}
             onSelect={() => useGrove.getState().setSelected(day)}
@@ -673,8 +701,8 @@ function DayColumn({
   );
 }
 
-const START_HOUR = 6;
-const END_HOUR = 22;
+const START_HOUR = GRID_START_HOUR;
+const END_HOUR = GRID_END_HOUR;
 const ROUTINE_MINUTES = 50;
 
 type TimedBlock = {
@@ -871,7 +899,7 @@ function DayCell({
 function AllDayEventChip({ title, color }: { title: string; color: string }) {
   return (
     <p
-      className="all-day-chip jot-chip min-w-0 max-w-full flex-1 truncate rounded px-1 py-0.5 text-[11px] leading-4"
+      className="all-day-chip jot-chip w-full min-w-0 max-w-full truncate rounded px-1 py-0.5 text-[11px] leading-4"
       style={{ backgroundColor: color, color: inkOn(color) }}
       title={title}
       data-all-day-chip="true"
@@ -896,7 +924,7 @@ function AllDayJotChip({ jot, date, color }: { jot: Jot; date: string; color: st
         event.stopPropagation();
         useGrove.getState().toggleJot(jot.id, date);
       }}
-      className="jot-chip all-day-chip flex min-w-0 max-w-full flex-1 items-center gap-1 overflow-hidden rounded-md bg-cream px-1 py-0.5 text-left text-[11px] leading-4"
+      className="jot-chip all-day-chip flex w-full min-w-0 max-w-full items-center gap-1 overflow-hidden rounded-md bg-cream px-1 py-0.5 text-left text-[11px] leading-4"
       aria-pressed={done}
       aria-label={jot.title}
       title={jot.title}
@@ -932,7 +960,7 @@ function DayDetail({
   const packed = markersFor(date, bots, events, jots);
   const removeJot = useGrove((state) => state.removeJot);
   return (
-    <section className="flex min-h-0 flex-[3] flex-col overflow-hidden rounded-3xl bg-paper shadow-card" data-schedule-panel="true">
+    <section className="flex min-h-0 flex-[3] flex-col overflow-hidden rounded-3xl bg-paper shadow-card" data-schedule-panel="true" style={{ minHeight: 0, overflow: "hidden" }}>
       <div className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-2 rounded-t-3xl bg-paper px-4 pt-4 pb-2">
         <h2 className="font-display text-2xl">{format(date, "EEEE, MMM d")}</h2>
         <button
@@ -943,7 +971,7 @@ function DayDetail({
           Hide
         </button>
       </div>
-      <div className="rail-panel min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4">
+      <div className="rail-panel min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4" style={{ minHeight: 0, overflowY: "auto" }}>
         <DetailBlock title="Routines" empty="No bot routines.">
           {packed.botHits.flatMap((bot) =>
             bot.routines

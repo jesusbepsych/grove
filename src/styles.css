@@ -109,6 +109,13 @@
 .all-day-chip {
   position: relative;
   max-width: 100%;
+  width: 100%;
+}
+
+.all-day-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 
 .week-event .line-clamp-2,
@@ -119,6 +126,7 @@
   overflow: hidden;
   line-height: 18px;
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .week-title-line {

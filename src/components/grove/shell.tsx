@@ -13,10 +13,8 @@ import {
 } from "date-fns";
 import { BookOpen, Bot, CalendarDays, Search, Settings } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { redirectToLoginIfRequired } from "@/lib/app-data/login";
-import { useRefetchWhenConnectorReady } from "@/lib/app-data/use-connector-readiness";
 import { cn } from "@/lib/cn";
-import { syncGoogleCalendar } from "@/lib/grove/calendar.functions";
+import { loadSyncedCalendar } from "@/lib/grove/calendar.functions";
 import { isStaticPagesRuntime, resolveDisplayedEvents } from "@/lib/grove/google-calendar";
 import { densityLevel, densityScore, openCount, sampleEvents } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
@@ -210,6 +208,8 @@ function CalendarSync() {
   const setRemote = useGrove((state) => state.setRemote);
   const setRemoteCalendars = useGrove((state) => state.setRemoteCalendars);
   const setLastSyncedAt = useGrove((state) => state.setLastSyncedAt);
+  const setPendingSyncCount = useGrove((state) => state.setPendingSyncCount);
+  const setFailedMutations = useGrove((state) => state.setFailedMutations);
   const range = now ? visibleCalendarRange(now, cursor, view, weekStartsOn) : null;
 
   const staticSite = isStaticPagesRuntime();
@@ -218,7 +218,7 @@ function CalendarSync() {
     enabled: Boolean(range) && !staticSite && calendarMode === "live",
     queryFn: () =>
       withCalendarTimeout(
-        syncGoogleCalendar({
+        loadSyncedCalendar({
           data: {
             timeMin: range!.timeMin,
             timeMax: range!.timeMax,
@@ -230,11 +230,6 @@ function CalendarSync() {
     retry: 0,
   });
 
-  const pending = query.data?.pending === true;
-  const waitStatus = useRefetchWhenConnectorReady(pending, () => {
-    void query.refetch();
-  });
-
   useEffect(() => {
     if (staticSite || calendarMode === "sample") {
       setRemote("idle", []);
@@ -244,40 +239,32 @@ function CalendarSync() {
       const message =
         query.error instanceof Error && query.error.message
           ? query.error.message
-          : "Couldn't load Google Calendar.";
+          : "Couldn't load the synced calendar.";
       setRemote("error", [], message, "", "error");
       return;
     }
     const data = query.data;
     if (!data) return;
-    if (data.ok) {
-      setRemoteCalendars(data.calendars);
-      setLastSyncedAt(new Date().toISOString());
-      setRemote("google", data.events);
+    setRemoteCalendars(data.calendars);
+    setLastSyncedAt(data.lastSyncedAt ?? "");
+    setPendingSyncCount(data.pendingCount);
+    setFailedMutations(data.failed.map((item) => ({ id: item.id, error: item.error, action: item.action })));
+    if (data.waiting) {
+      setRemote("pending", [], "Waiting for first routine sync.", "", "pending");
       return;
     }
-    if (data.loginRequired) {
-      setRemote("login", [], data.errorMessage ?? "Continue with Grok to load your calendar.", data.loginUrl, "login");
-      return;
-    }
-    if (data.pending) {
-      if (waitStatus === "not_embedded" || waitStatus === "timed_out") {
-        setRemote(
-          "error",
-          [],
-          waitStatus === "not_embedded"
-            ? "Open this app from Grok to load your calendar."
-            : "Google Calendar is taking longer than usual. Try Sync now.",
-          "",
-          "error",
-        );
-        return;
-      }
-      setRemote("pending", [], "Google Calendar is still connecting.", "", "pending");
-      return;
-    }
-    setRemote("error", [], data.errorMessage ?? "Couldn't load Google Calendar.", "", data.errorKind ?? "error");
-  }, [calendarMode, query.data, query.isError, setLastSyncedAt, setRemote, setRemoteCalendars, staticSite, waitStatus]);
+    setRemote("google", data.events);
+  }, [
+    calendarMode,
+    query.data,
+    query.isError,
+    setFailedMutations,
+    setLastSyncedAt,
+    setPendingSyncCount,
+    setRemote,
+    setRemoteCalendars,
+    staticSite,
+  ]);
 
   return null;
 }
@@ -300,13 +287,3 @@ function withCalendarTimeout<T>(promise: Promise<T>): Promise<T> {
   });
 }
 
-export function continueCalendarLogin() {
-  const { loginUrl, remote } = useGrove.getState();
-  if (remote !== "login" || !loginUrl) return;
-  redirectToLoginIfRequired({
-    ok: false,
-    data: null,
-    loginRequired: true,
-    loginUrl,
-  });
-}

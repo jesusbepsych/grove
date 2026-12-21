@@ -2,7 +2,7 @@ import { MANUAL_SYNC_COOLDOWN_MS } from "./calendar-sync-trigger.ts";
 import type { ManualSyncTriggerResult } from "./calendar-sync-trigger.ts";
 
 export const DEFAULT_GROVE_SYNC_WEBHOOK_URL =
-  "https://api2.cursor.sh/automations/webhook/0adb7f99-bffc-58bc-85cf-2ecf593d2d12";
+  "https://api2.cursor.sh/automations/webhook/40e396bc-3cd5-5c77-9cb6-fa788f1b1ee5";
 
 const WEBHOOK_TIMEOUT_MS = 15_000;
 

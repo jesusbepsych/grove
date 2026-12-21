@@ -56,6 +56,10 @@ describe("manual sync trigger", () => {
     });
     assert.deepEqual(result, { triggered: true, requestedAt: "2026-12-21T12:00:00.000Z" });
     assert.equal(calls.length, 1);
+    assert.equal(
+      DEFAULT_GROVE_SYNC_WEBHOOK_URL,
+      "https://api2.cursor.sh/automations/webhook/40e396bc-3cd5-5c77-9cb6-fa788f1b1ee5",
+    );
     assert.equal(calls[0]?.url, DEFAULT_GROVE_SYNC_WEBHOOK_URL);
     const headers = calls[0]?.init?.headers as Record<string, string>;
     assert.equal(headers["Content-Type"], "application/json");

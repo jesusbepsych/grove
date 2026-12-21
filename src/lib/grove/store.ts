@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { parseISO } from "date-fns";
 import { personalityFor, scheduledCompletions, stageRank, stageFor } from "./model";
 import { findKnownBot, routinesFor, seedBots, seedJots } from "./seed";
+import { removeJotAt, restoreJotAt } from "./jot-remove";
 import type {
   Bot,
   BotRole,
@@ -56,6 +57,7 @@ type GroveState = {
   addJot: (title: string, date: string, repeat: Repeat) => void;
   toggleJot: (id: string, date: string) => void;
   removeJot: (id: string) => void;
+  restoreJot: (jot: Jot, index: number) => void;
   connectBot: (query: string) => { ok: true; id: string; placeholder: boolean } | { ok: false; reason: "empty" | "duplicate" };
   noteInteraction: (id: string) => void;
   applyRoutine: (botId: string, routine: Routine) => boolean;
@@ -137,7 +139,8 @@ export const useGrove = create<GroveState>()(
             };
           }),
         }),
-      removeJot: (id) => set({ jots: get().jots.filter((jot) => jot.id !== id) }),
+      removeJot: (id) => set({ jots: removeJotAt(get().jots, id).jots }),
+      restoreJot: (jot, index) => set({ jots: restoreJotAt(get().jots, jot, index) }),
       connectBot: (query) => {
         const name = query.trim();
         if (!name) return { ok: false, reason: "empty" };

@@ -168,12 +168,15 @@ describe("day info panel markup contract", () => {
     assert.match(board, /\{section\.label\}/);
   });
 
-  it("keeps the Day Detail jot row clamp, padding, and tooltip", () => {
-    assert.match(board, /data-jot-row="true"/);
-    assert.match(board, /pr-3/);
-    assert.match(board, /jot-row-title/);
-    assert.match(board, /title=\{jot\.title\}/);
+  it("keeps the Day Detail jot row clamp and tooltip", () => {
+    const jotsUi = readFileSync(new URL("../../components/grove/day-info-jots.tsx", import.meta.url), "utf8");
+    assert.match(jotsUi, /data-jot-row="true"/);
+    assert.match(jotsUi, /jot-row-title/);
+    assert.match(jotsUi, /title=\{jot\.title\}/);
+    assert.match(css, /\.jot-row-title \{[\s\S]*overflow:\s*hidden/);
     assert.match(css, /\.jot-row-title \{[\s\S]*text-overflow:\s*ellipsis/);
     assert.match(css, /\.jot-row-title \{[\s\S]*white-space:\s*nowrap/);
+    assert.doesNotMatch(jotsUi, />\s*Remove\s*</);
+    assert.doesNotMatch(board, />\s*Remove\s*</);
   });
 });

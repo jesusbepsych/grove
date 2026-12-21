@@ -57,6 +57,7 @@ import {
   sortDayInfoJots,
 } from "@/lib/grove/day-info";
 import { defaultRailOpen } from "@/lib/grove/rail";
+import { DayInfoJotList, DayInfoUndoToast, useDayInfoJotRemoval } from "./day-info-jots";
 import {
   BLOCK_EDGE_GUTTER_PX,
   clusterLineCountForWidth,
@@ -908,13 +909,19 @@ function DayDetail({
   onHide: () => void;
 }) {
   const packed = markersFor(date, bots, events, jots);
-  const removeJot = useGrove((state) => state.removeJot);
   const dayEvents = sortDayInfoEvents(packed.dayEvents);
   const dayJots = sortDayInfoJots(packed.dayJots);
   const dayRoutines = dayInfoRoutines(bots, date);
   const sections = dayInfoSections();
+  const jotRemoval = useDayInfoJotRemoval(packed.key);
+  const undoOpen = Boolean(jotRemoval.toast);
   return (
-    <section className="flex min-h-0 flex-[3] flex-col overflow-hidden rounded-3xl bg-paper shadow-card" data-schedule-panel="true" style={{ minHeight: 0, overflow: "hidden" }}>
+    <section
+      className="day-info-card relative flex min-h-0 flex-[3] flex-col overflow-hidden rounded-3xl bg-paper shadow-card"
+      data-schedule-panel="true"
+      data-day-info-card="true"
+      style={{ minHeight: 0, overflow: "hidden", position: "relative" }}
+    >
       <div className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-2 rounded-t-3xl bg-paper px-4 pt-4 pb-2">
         <h2 className="font-display text-2xl">{format(date, "EEEE, MMM d")}</h2>
         <button
@@ -950,34 +957,22 @@ function DayDetail({
           }
           if (section.id === "jots") {
             return (
-              <DayInfoSection key={section.id} section={section} count={dayJots.length}>
-                {dayJots.map((jot) => {
-                  const done = jotDoneOn(jot, date);
-                  const color = jotSwatch(jots, jot, date);
-                  return (
-                    <div key={jot.id} className="flex min-w-0 items-center gap-2 pr-3" data-jot-row="true">
-                      <button
-                        type="button"
-                        className="flex h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm"
-                        aria-pressed={done}
-                        title={jot.title}
-                        onClick={() => useGrove.getState().toggleJot(jot.id, packed.key)}
-                      >
-                        <span className="size-4 shrink-0 rounded-sm border-2" style={{ borderColor: color, backgroundColor: done ? color : "transparent" }} />
-                        <span
-                          className={cn("jot-row-title min-w-0 flex-1", done && "text-mute line-through")}
-                          title={jot.title}
-                        >
-                          {jot.title}
-                        </span>
-                      </button>
-                      {jot.repeat !== "none" ? <span className="shrink-0 text-xs text-mute">{jot.repeat}</span> : null}
-                      <button type="button" className="h-11 shrink-0 px-2 text-xs text-mute" onClick={() => removeJot(jot.id)}>
-                        Remove
-                      </button>
-                    </div>
-                  );
-                })}
+              <DayInfoSection
+                key={section.id}
+                section={section}
+                count={dayJots.length}
+                filled={
+                  dayJots.length > 0 ||
+                  jotRemoval.exiting.some((item) => item.dateKey === packed.key)
+                }
+              >
+                <DayInfoJotList
+                  date={date}
+                  dateKey={packed.key}
+                  jots={jots}
+                  dayJots={dayJots}
+                  removal={jotRemoval}
+                />
               </DayInfoSection>
             );
           }
@@ -999,6 +994,11 @@ function DayDetail({
           );
         })}
       </div>
+      {undoOpen ? (
+        <div className="shrink-0 px-3 pb-3 pt-1">
+          <DayInfoUndoToast removal={jotRemoval} />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -1007,13 +1007,15 @@ function DayInfoSection({
   section,
   count,
   children,
+  filled,
 }: {
   section: (typeof DAY_INFO_SECTIONS)[keyof typeof DAY_INFO_SECTIONS];
   count: number;
   children: React.ReactNode;
+  filled?: boolean;
 }) {
   const list = Array.isArray(children) ? children.flat() : [children];
-  const filled = list.some(Boolean);
+  const hasItems = filled ?? list.some(Boolean);
   return (
     <section
       role="group"
@@ -1029,7 +1031,7 @@ function DayInfoSection({
         </span>
       </div>
       <div className="mt-1">
-        {filled ? children : (
+        {hasItems ? children : (
           <p className="day-info-empty" data-day-info-empty={section.id}>
             {section.empty}
           </p>

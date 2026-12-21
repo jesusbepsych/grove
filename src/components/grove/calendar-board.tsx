@@ -49,6 +49,13 @@ import {
   minutesToOffset,
   totalHourHeight,
 } from "@/lib/grove/hours";
+import {
+  DAY_INFO_SECTIONS,
+  dayInfoRoutines,
+  dayInfoSections,
+  sortDayInfoEvents,
+  sortDayInfoJots,
+} from "@/lib/grove/day-info";
 import { defaultRailOpen } from "@/lib/grove/rail";
 import {
   BLOCK_EDGE_GUTTER_PX,
@@ -902,6 +909,10 @@ function DayDetail({
 }) {
   const packed = markersFor(date, bots, events, jots);
   const removeJot = useGrove((state) => state.removeJot);
+  const dayEvents = sortDayInfoEvents(packed.dayEvents);
+  const dayJots = sortDayInfoJots(packed.dayJots);
+  const dayRoutines = dayInfoRoutines(bots, date);
+  const sections = dayInfoSections();
   return (
     <section className="flex min-h-0 flex-[3] flex-col overflow-hidden rounded-3xl bg-paper shadow-card" data-schedule-panel="true" style={{ minHeight: 0, overflow: "hidden" }}>
       <div className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-2 rounded-t-3xl bg-paper px-4 pt-4 pb-2">
@@ -914,73 +925,116 @@ function DayDetail({
           Hide
         </button>
       </div>
-      <div className="rail-panel min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4" style={{ minHeight: 0, overflowY: "auto" }}>
-        <DetailBlock title="Routines" empty="No bot routines.">
-          {packed.botHits.flatMap((bot) =>
-            bot.routines
-              .filter((routine) => routine.enabled && !routine.paused && routine.days.includes(date.getDay()))
-              .map((routine) => (
+      <div
+        className="rail-panel min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4"
+        data-day-info-scroll="true"
+        style={{ minHeight: 0, overflowY: "auto" }}
+      >
+        {sections.map((section) => {
+          if (section.id === "calendar") {
+            return (
+              <DayInfoSection key={section.id} section={section} count={dayEvents.length}>
+                {dayEvents.map((event) => (
+                  <p
+                    key={event.id}
+                    className="flex h-11 items-center gap-2 text-sm"
+                    data-day-info-event="true"
+                    data-all-day={event.allDay ? "true" : "false"}
+                  >
+                    <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: eventColor(event) }} />
+                    <span className="truncate">{formatEventTime(event)} · {event.title}</span>
+                  </p>
+                ))}
+              </DayInfoSection>
+            );
+          }
+          if (section.id === "jots") {
+            return (
+              <DayInfoSection key={section.id} section={section} count={dayJots.length}>
+                {dayJots.map((jot) => {
+                  const done = jotDoneOn(jot, date);
+                  const color = jotSwatch(jots, jot, date);
+                  return (
+                    <div key={jot.id} className="flex min-w-0 items-center gap-2 pr-3" data-jot-row="true">
+                      <button
+                        type="button"
+                        className="flex h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm"
+                        aria-pressed={done}
+                        title={jot.title}
+                        onClick={() => useGrove.getState().toggleJot(jot.id, packed.key)}
+                      >
+                        <span className="size-4 shrink-0 rounded-sm border-2" style={{ borderColor: color, backgroundColor: done ? color : "transparent" }} />
+                        <span
+                          className={cn("jot-row-title min-w-0 flex-1", done && "text-mute line-through")}
+                          title={jot.title}
+                        >
+                          {jot.title}
+                        </span>
+                      </button>
+                      {jot.repeat !== "none" ? <span className="shrink-0 text-xs text-mute">{jot.repeat}</span> : null}
+                      <button type="button" className="h-11 shrink-0 px-2 text-xs text-mute" onClick={() => removeJot(jot.id)}>
+                        Remove
+                      </button>
+                    </div>
+                  );
+                })}
+              </DayInfoSection>
+            );
+          }
+          return (
+            <DayInfoSection key={section.id} section={section} count={dayRoutines.length}>
+              {dayRoutines.map(({ bot, routine }) => (
                 <button
                   key={routine.id}
                   type="button"
                   onClick={() => useGrove.getState().setOpenBot(bot.id)}
                   className="flex h-11 w-full items-center gap-2 text-left text-sm"
+                  data-day-info-routine="true"
                 >
                   <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-8" />
                   <span className="truncate">{bot.name} · {routine.title}</span>
                 </button>
-              )),
-          )}
-        </DetailBlock>
-        <DetailBlock title="Calendar" empty="No events.">
-          {packed.dayEvents.map((event) => (
-            <p key={event.id} className="flex h-11 items-center gap-2 text-sm">
-              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: eventColor(event) }} />
-              <span className="truncate">{formatEventTime(event)} · {event.title}</span>
-            </p>
-          ))}
-        </DetailBlock>
-        <DetailBlock title="Jots" empty="Nothing jotted.">
-          {packed.dayJots.map((jot) => {
-            const done = jotDoneOn(jot, date);
-            const color = jotSwatch(jots, jot, date);
-            return (
-              <div key={jot.id} className="flex min-w-0 items-center gap-2 pr-3" data-jot-row="true">
-                <button
-                  type="button"
-                  className="flex h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm"
-                  aria-pressed={done}
-                  title={jot.title}
-                  onClick={() => useGrove.getState().toggleJot(jot.id, packed.key)}
-                >
-                  <span className="size-4 shrink-0 rounded-sm border-2" style={{ borderColor: color, backgroundColor: done ? color : "transparent" }} />
-                  <span
-                    className={cn("jot-row-title min-w-0 flex-1", done && "text-mute line-through")}
-                    title={jot.title}
-                  >
-                    {jot.title}
-                  </span>
-                </button>
-                {jot.repeat !== "none" ? <span className="shrink-0 text-xs text-mute">{jot.repeat}</span> : null}
-                <button type="button" className="h-11 shrink-0 px-2 text-xs text-mute" onClick={() => removeJot(jot.id)}>
-                  Remove
-                </button>
-              </div>
-            );
-          })}
-        </DetailBlock>
+              ))}
+            </DayInfoSection>
+          );
+        })}
       </div>
     </section>
   );
 }
 
-function DetailBlock({ title, empty, children }: { title: string; empty: string; children: React.ReactNode }) {
+function DayInfoSection({
+  section,
+  count,
+  children,
+}: {
+  section: (typeof DAY_INFO_SECTIONS)[keyof typeof DAY_INFO_SECTIONS];
+  count: number;
+  children: React.ReactNode;
+}) {
   const list = Array.isArray(children) ? children.flat() : [children];
   const filled = list.some(Boolean);
   return (
-    <div>
-      <h3 className="text-xs font-medium tracking-wide text-mute uppercase">{title}</h3>
-      <div className="mt-1">{filled ? children : <p className="text-sm text-mute">{empty}</p>}</div>
-    </div>
+    <section
+      role="group"
+      aria-labelledby={section.headingId}
+      data-day-info-section={section.id}
+    >
+      <div className="day-info-header" data-day-info-header={section.id}>
+        <h3 id={section.headingId} className="day-info-heading">
+          {section.label}
+        </h3>
+        <span className="day-info-count" data-day-info-count={section.id}>
+          {count}
+        </span>
+      </div>
+      <div className="mt-1">
+        {filled ? children : (
+          <p className="day-info-empty" data-day-info-empty={section.id}>
+            {section.empty}
+          </p>
+        )}
+      </div>
+    </section>
   );
 }

@@ -12,6 +12,9 @@ export const MAX_VISIBLE_LINES = 2;
 export const STACK_BLOCK_MIN_PX = 18;
 export const SINGLE_LINE_BLOCK_PX = BLOCK_PAD_Y_PX * 2 + LINE_PX;
 export const MAX_CLUSTER_BLOCK_PX = 56;
+export const EVENT_TIME_MIN_PX = 42;
+export const EVENT_LOCATION_MIN_PX = 72;
+export const COMPANION_CHIP_PX = SINGLE_LINE_BLOCK_PX;
 
 export type HourBlock = {
   start: number;
@@ -69,6 +72,40 @@ export function fitCompositeLines(lineCount: number, blockHeight: number) {
 export function blockHeightFor(durationPx: number, contentHeight: number, short = false): number {
   if (short) return STACK_BLOCK_MIN_PX;
   return clusterBlockHeight(durationPx, contentHeight);
+}
+
+export function uniformHourHeights(
+  startHour: number,
+  endHour: number,
+  px = BASE_HOUR_PX,
+): number[] {
+  const count = Math.max(0, endHour - startHour);
+  const height = Math.min(MAX_HOUR_PX, Math.max(MIN_HOUR_PX, px));
+  return Array.from({ length: count }, () => height);
+}
+
+export function timedEventBlockHeight(
+  start: number,
+  end: number,
+  startHour: number,
+  heights: number[],
+): number {
+  const span = minutesToOffset(end, startHour, heights) - minutesToOffset(start, startHour, heights);
+  return Math.max(SINGLE_LINE_BLOCK_PX, span);
+}
+
+export function eventTitleLineClamp(blockHeight: number): 1 | 2 | 3 {
+  if (blockHeight >= EVENT_LOCATION_MIN_PX) return 3;
+  if (blockHeight >= EVENT_TIME_MIN_PX) return 2;
+  return 1;
+}
+
+export function eventShowsTime(blockHeight: number): boolean {
+  return blockHeight >= EVENT_TIME_MIN_PX;
+}
+
+export function eventShowsLocation(blockHeight: number): boolean {
+  return blockHeight >= EVENT_LOCATION_MIN_PX;
 }
 
 export function hourRowHeights(

@@ -539,13 +539,14 @@ function weekOverlapSamples(now: Date): GEvent[] {
     at(3, 14, 20, "Workshop E", 40, "#51b749"),
     at(3, 14, 25, "Workshop F", 35, "#dbadff"),
     at(4, 9, 0, "Quick ping", 10, "#dc2127"),
+    at(6, 9, 30, "Studio morning", 240, "#7ae7bf"),
     at(4, 9, 20, "Stand-up notes", 25, "#fbd75b"),
     at(4, 10, 0, "Focus block", 60, "#7ae7bf"),
     at(4, 11, 0, "Review notes", 60, "#a4bdfc"),
     at(4, 16, 0, "School pickup", 40, "#51b749"),
     at(4, 16, 15, "Coffee nearby", 25, "#fbd75b"),
     at(5, 15, 0, "Market run", 15, "#ffb878"),
-    at(6, 13, 0, "Saturday ping", 0, "#dc2127"),
+    at(6, 14, 0, "Saturday ping", 0, "#dc2127"),
   ];
 }
 
@@ -681,10 +682,28 @@ export function routineNextRunLabel(
   return next ? `Next: ${formatRunWhen(next, now)}` : "Next: —";
 }
 
+export function formatMinutesClock(minutes: number): string {
+  const safe = Number.isFinite(minutes) ? Math.max(0, minutes) : 0;
+  const hours = Math.floor(safe / 60);
+  const mins = Math.floor(safe % 60);
+  const suffix = hours >= 12 ? "PM" : "AM";
+  const hour = hours % 12 === 0 ? 12 : hours % 12;
+  return `${hour}:${String(mins).padStart(2, "0")} ${suffix}`;
+}
+
+export function formatMinutesRange(start: number, end: number): string {
+  return `${formatMinutesClock(start)} – ${formatMinutesClock(end)}`;
+}
+
 export function formatEventTime(event: GEvent): string {
   if (event.allDay) return "All day";
   const start = parseISO(event.start);
-  return format(start, "h:mm a").toLowerCase();
+  const end = parseISO(event.end);
+  if (Number.isNaN(start.getTime())) return "";
+  if (Number.isNaN(end.getTime()) || end.getTime() <= start.getTime()) {
+    return format(start, "h:mm a");
+  }
+  return `${format(start, "h:mm a")} – ${format(end, "h:mm a")}`;
 }
 
 export function dayLetters(weekStartsOn: 0 | 1): string[] {

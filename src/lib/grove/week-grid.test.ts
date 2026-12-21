@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -54,6 +55,7 @@ describe("botAvatarLayout", () => {
     assert.deepEqual(botAvatarLayout(4), { avatarCount: 3, overflowCount: 1 });
     assert.deepEqual(botAvatarLayout(5), { avatarCount: 3, overflowCount: 2 });
     assert.deepEqual(botAvatarLayout(6), { avatarCount: 3, overflowCount: 3 });
+    assert.deepEqual(botAvatarLayout(3, 1), { avatarCount: 1, overflowCount: 2 });
   });
 });
 
@@ -77,5 +79,17 @@ describe("bot line spacing", () => {
   it("recomputes cluster line counts from the live block width", () => {
     assert.equal(clusterLineCountForWidth(2, 120), 2);
     assert.equal(clusterLineCountForWidth(2, 80), 2);
+  });
+});
+
+describe("week grid duration layout contract", () => {
+  it("renders timed events as duration blocks instead of capped composite pills", () => {
+    const board = readFileSync(new URL("../../components/grove/calendar-board.tsx", import.meta.url), "utf8");
+    assert.match(board, /layoutWeekDay\(/);
+    assert.match(board, /uniformHourHeights\(/);
+    assert.match(board, /TimedEventBlock/);
+    assert.match(board, /CompanionChip/);
+    assert.doesNotMatch(board, /clusterBlockHeight\(0, contentHeight\)/);
+    assert.doesNotMatch(board, /layoutWeekSources\(/);
   });
 });

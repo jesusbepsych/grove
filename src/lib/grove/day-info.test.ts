@@ -168,6 +168,12 @@ describe("day info panel markup contract", () => {
     assert.match(board, /\{section\.label\}/);
   });
 
+  it("shows timed Day Detail events with the start–end range", () => {
+    assert.match(board, /\{formatEventTime\(event\)\} · \{event\.title\}/);
+    const model = readFileSync(new URL("./model.ts", import.meta.url), "utf8");
+    assert.match(model, /\$\{format\(start, "h:mm a"\)\} – \$\{format\(end, "h:mm a"\)\}/);
+  });
+
   it("keeps the Day Detail jot row clamp and tooltip", () => {
     const jotsUi = readFileSync(new URL("../../components/grove/day-info-jots.tsx", import.meta.url), "utf8");
     assert.match(jotsUi, /data-jot-row="true"/);

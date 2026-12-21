@@ -160,8 +160,13 @@ export function buildComposite(cluster: SourceSpan[]): CompositeBlock {
 }
 
 export function layoutWeekSources(items: SourceSpan[]): WeekSourceLayout {
+  const events = items.filter((item) => item.source === "google").sort(compareSourceSpans);
+  const companions = items.filter((item) => item.source !== "google");
   return {
-    blocks: clusterTimedItems(items).map((cluster) => buildComposite(cluster)),
+    blocks: [
+      ...events.map((item) => buildComposite([item])),
+      ...clusterTimedItems(companions).map((cluster) => buildComposite(cluster)),
+    ],
   };
 }
 

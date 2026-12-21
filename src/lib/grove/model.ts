@@ -559,6 +559,129 @@ export function formatClock(time: string): string {
   return m ? `${hour}:${String(m).padStart(2, "0")}${suffix}` : `${hour}${suffix}`;
 }
 
+export function formatClockLong(time: string): string {
+  const [hRaw, mRaw] = time.split(":");
+  const h = Number(hRaw);
+  const m = Number(mRaw);
+  const suffix = h >= 12 ? "AM" : "PM";
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  return `${hour}:${String(Number.isFinite(m) ? m : 0).padStart(2, "0")} ${suffix}`;
+}
+
+export const DAY_CODES = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
+export const DAY_PICKER_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
+export const DAY_PRESETS = {
+  daily: [0, 1, 2, 3, 4, 5, 6],
+  weekdays: [1, 2, 3, 4, 5],
+  weekends: [0, 6],
+} as const;
+
+export type DayPreset = keyof typeof DAY_PRESETS;
+
+export function daysMatchPreset(days: number[], preset: DayPreset): boolean {
+  const expected = DAY_PRESETS[preset];
+  if (days.length !== expected.length) return false;
+  const set = new Set(days);
+  return expected.every((day) => set.has(day));
+}
+
+export function routineIsOn(routine: { enabled: boolean; paused: boolean }): boolean {
+  return routine.enabled && !routine.paused;
+}
+
+export function botSchedulePaused(bot: Bot): boolean {
+  return bot.routines.length === 0 || bot.routines.every((routine) => !routineIsOn(routine));
+}
+
+export function nextRoutineAt(bot: Bot, now: Date): Date | null {
+  let best: Date | null = null;
+  for (const routine of bot.routines) {
+    const at = nextRoutineOccurrence(routine, now);
+    if (!at) continue;
+    if (!best || at.getTime() < best.getTime()) best = at;
+  }
+  return best;
+}
+
+export function lastRoutineAt(bot: Bot, now: Date): Date | null {
+  let best: Date | null = null;
+  for (const routine of bot.routines) {
+    const at = lastRoutineOccurrence(routine, now);
+    if (!at) continue;
+    if (!best || at.getTime() > best.getTime()) best = at;
+  }
+  return best;
+}
+
+export function nextRoutineOccurrence(
+  routine: { days: number[]; time: string; enabled: boolean; paused: boolean },
+  now: Date,
+): Date | null {
+  if (!routineIsOn(routine) || routine.days.length === 0) return null;
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const start = minutesOf(routine.time);
+  for (let ahead = 0; ahead < 8; ahead += 1) {
+    const day = addDays(startOfDay(now), ahead);
+    if (!routine.days.includes(day.getDay())) continue;
+    if (ahead === 0 && start < minutes) continue;
+    const at = new Date(day);
+    at.setHours(Math.floor(start / 60), start % 60, 0, 0);
+    return at;
+  }
+  return null;
+}
+
+export function lastRoutineOccurrence(
+  routine: { days: number[]; time: string; enabled: boolean; paused: boolean },
+  now: Date,
+): Date | null {
+  if (routine.days.length === 0) return null;
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const start = minutesOf(routine.time);
+  for (let ago = 0; ago < 8; ago += 1) {
+    const day = addDays(startOfDay(now), -ago);
+    if (!routine.days.includes(day.getDay())) continue;
+    if (ago === 0 && start > minutes) continue;
+    const at = new Date(day);
+    at.setHours(Math.floor(start / 60), start % 60, 0, 0);
+    return at;
+  }
+  return null;
+}
+
+export function formatRunWhen(at: Date, now: Date): string {
+  const time = format(at, "h:mm a");
+  const delta = differenceInCalendarDays(startOfDay(at), startOfDay(now));
+  if (delta === 0) return `today ${time}`;
+  if (delta === 1) return `tomorrow ${time}`;
+  if (delta === -1) return `yesterday ${time}`;
+  return `${format(at, "EEE")} ${time}`;
+}
+
+export function rosterNextStatus(bot: Bot, now: Date): string {
+  if (botSchedulePaused(bot)) return "Paused";
+  const next = nextRoutineAt(bot, now);
+  if (!next) return "Paused";
+  return `Next: ${formatRunWhen(next, now)}`;
+}
+
+export function routineLastRunLabel(
+  routine: { days: number[]; time: string; enabled: boolean; paused: boolean },
+  now: Date,
+): string {
+  const last = lastRoutineOccurrence(routine, now);
+  return last ? `Last: ${formatRunWhen(last, now)}` : "Last: —";
+}
+
+export function routineNextRunLabel(
+  routine: { days: number[]; time: string; enabled: boolean; paused: boolean },
+  now: Date,
+): string {
+  if (!routineIsOn(routine)) return "Next: Paused";
+  const next = nextRoutineOccurrence(routine, now);
+  return next ? `Next: ${formatRunWhen(next, now)}` : "Next: —";
+}
+
 export function formatEventTime(event: GEvent): string {
   if (event.allDay) return "All day";
   const start = parseISO(event.start);

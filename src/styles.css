@@ -203,6 +203,16 @@
   transition: box-shadow 0.3s ease, transform 0.3s ease;
 }
 
+.roster-grid {
+  display: grid;
+  align-items: start;
+  gap: 12px;
+}
+
+.roster-card[data-expanded="true"] {
+  overflow: visible;
+}
+
 .roster-strip {
   display: flex;
   flex: 1 1 auto;

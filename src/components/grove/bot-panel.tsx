@@ -1,13 +1,21 @@
 import { format, parseISO } from "date-fns";
+import { Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import {
+  DAY_CODES,
+  DAY_PICKER_ORDER,
+  DAY_PRESETS,
   STAGE_LABEL,
   ROLE_BLURB,
   ageLabel,
   bondFor,
+  daysMatchPreset,
   formatClock,
   gearFor,
+  routineIsOn,
+  routineLastRunLabel,
+  routineNextRunLabel,
   stageFor,
   statusFor,
   withSampleBots,
@@ -17,8 +25,6 @@ import type { Routine } from "@/lib/grove/types";
 import { useNow } from "./clock";
 import { Robot } from "./robot";
 import { Button, useEscape } from "./ui";
-
-const DAY = ["S", "M", "T", "W", "T", "F", "S"];
 
 export function BotPanel() {
   const now = useNow();
@@ -139,12 +145,15 @@ export function RoutineEditor({
   botName: string;
   routine: Routine;
 }) {
+  const now = useNow();
   const applyRoutine = useGrove((state) => state.applyRoutine);
   const runRoutine = useGrove((state) => state.runRoutine);
   const [draft, setDraft] = useState(routine);
   const [preview, setPreview] = useState(false);
   const [note, setNote] = useState("");
   const [running, setRunning] = useState(false);
+  const on = routineIsOn(draft);
+  const savedOn = routineIsOn(routine);
 
   useEffect(() => {
     setDraft(routine);
@@ -163,6 +172,12 @@ export function RoutineEditor({
     return () => window.clearTimeout(id);
   }, [running]);
 
+  const markDraft = (next: Routine) => {
+    setDraft(next);
+    setPreview(false);
+    setNote("");
+  };
+
   const confirm = () => {
     const saved = applyRoutine(botId, draft);
     setPreview(false);
@@ -170,89 +185,136 @@ export function RoutineEditor({
   };
 
   return (
-    <div className="rounded-2xl bg-cream p-3">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="font-medium">{routine.title}</p>
-        <p className="text-xs text-mute">{routine.paused ? "Paused" : routine.enabled ? "On" : "Off"}</p>
+    <div
+      className={cn("rounded-2xl bg-cream p-3", !on && "opacity-55")}
+      data-schedule-panel={routine.id}
+      data-enabled={on ? "true" : "false"}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-medium">{routine.title}</p>
+          <p className="mt-1 text-xs text-mute">{routine.promptPreview}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <p className="text-sm tabular-nums text-ink">{formatClock(draft.time)}</p>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            aria-label={`${routine.title} ${on ? "On" : "Off"}`}
+            data-enabled-toggle={routine.id}
+            onClick={() =>
+              markDraft({
+                ...draft,
+                enabled: !on,
+                paused: false,
+              })
+            }
+            className={cn(
+              "relative h-7 w-12 rounded-full transition-colors",
+              on ? "bg-teal" : "bg-line",
+            )}
+          >
+            <span
+              className={cn(
+                "absolute top-0.5 size-6 rounded-full bg-paper shadow-card transition-[left]",
+                on ? "left-5" : "left-0.5",
+              )}
+            />
+          </button>
+          <span className="w-6 text-xs text-mute">{on ? "On" : "Off"}</span>
+        </div>
       </div>
-      <p className="mt-1 text-sm text-mute">{routine.promptPreview}</p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <input
-          type="time"
-          value={draft.time}
-          onChange={(event) => {
-            setDraft({ ...draft, time: event.target.value });
-            setPreview(false);
-            setNote("");
-          }}
-          className="h-11 rounded-xl border border-line bg-paper px-2 text-sm"
-          aria-label={`${routine.title} time`}
-        />
-        <div className="flex flex-wrap gap-1">
-          {DAY.map((letter, index) => {
-            const on = draft.days.includes(index);
+      <div className="mt-3">
+        <p className="text-xs font-medium text-mute">Days</p>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {DAY_PICKER_ORDER.map((day) => {
+            const selected = draft.days.includes(day);
+            const code = DAY_CODES[day];
             return (
               <button
-                key={`${routine.id}-${letter}-${index}`}
+                key={`${routine.id}-${code}`}
                 type="button"
-                aria-pressed={on}
-                aria-label={`Toggle ${letter}`}
+                aria-pressed={selected}
+                aria-label={`Toggle ${code}`}
                 onClick={() => {
-                  const days = on ? draft.days.filter((day) => day !== index) : [...draft.days, index].sort();
-                  setDraft({ ...draft, days });
-                  setPreview(false);
-                  setNote("");
+                  const days = selected ? draft.days.filter((item) => item !== day) : [...draft.days, day].sort();
+                  markDraft({ ...draft, days });
                 }}
                 className={cn(
-                  "size-9 rounded-full text-xs",
-                  on ? "bg-teal text-paper" : "bg-paper text-mute",
+                  "h-9 min-w-9 rounded-full px-2 text-xs",
+                  selected ? "bg-teal text-paper" : "bg-paper text-mute",
                 )}
               >
-                {letter}
+                {code}
               </button>
             );
           })}
         </div>
+        <div className="mt-2 flex flex-wrap gap-1">
+          {(
+            [
+              ["daily", "Daily"],
+              ["weekdays", "Weekdays"],
+              ["weekends", "Weekends"],
+            ] as const
+          ).map(([preset, label]) => (
+            <button
+              key={preset}
+              type="button"
+              aria-pressed={daysMatchPreset(draft.days, preset)}
+              onClick={() => markDraft({ ...draft, days: [...DAY_PRESETS[preset]] })}
+              className={cn(
+                "h-8 rounded-full px-3 text-xs",
+                daysMatchPreset(draft.days, preset) ? "bg-mist text-teal-deep" : "bg-paper text-mute",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <label className="relative mt-3 block">
+        <span className="mb-1 block text-xs font-medium text-mute">Time</span>
+        <Clock className="pointer-events-none absolute bottom-3 left-3 size-4 text-mute" aria-hidden="true" data-clock-glyph="time" />
+        <input
+          type="time"
+          value={draft.time}
+          onChange={(event) => markDraft({ ...draft, time: event.target.value })}
+          className="h-11 w-full rounded-xl border border-line bg-paper py-2 pr-3 pl-9 text-sm text-ink outline-none focus-visible:border-teal focus-visible:ring-2 focus-visible:ring-teal/30"
+          aria-label={`${routine.title} time`}
+          data-time-input={routine.id}
+        />
+      </label>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button
           variant="primary"
           className="h-9"
-          disabled={running}
+          disabled={running || !on || !savedOn}
           aria-busy={running}
+          data-run-now={routine.id}
           onClick={() => {
-            if (running || !runRoutine(botId, routine.id)) return;
+            if (running || !savedOn || !runRoutine(botId, routine.id)) return;
             setRunning(true);
           }}
         >
-          {running ? "Running…" : "Run"}
+          {running ? "Running…" : "Run now"}
         </Button>
-        <Button
-          variant="quiet"
-          className="h-9"
-          onClick={() => {
-            setDraft({ ...draft, paused: !draft.paused, enabled: draft.paused ? true : draft.enabled });
-            setPreview(true);
-            setNote("");
-          }}
+        <button
+          type="button"
+          className="text-sm text-teal-deep underline-offset-2 hover:underline disabled:text-mute disabled:no-underline"
+          disabled={!dirty}
+          data-preview={routine.id}
+          onClick={() => setPreview(true)}
         >
-          {draft.paused ? "Resume" : "Pause"}
-        </Button>
-        <Button
-          variant="quiet"
-          className="h-9"
-          onClick={() => {
-            setDraft({ ...draft, enabled: !draft.enabled });
-            setPreview(true);
-            setNote("");
-          }}
-        >
-          {draft.enabled ? "Disable" : "Enable"}
-        </Button>
-        <Button variant="primary" className="h-9" disabled={!dirty} onClick={() => setPreview(true)}>
           Preview
-        </Button>
+        </button>
       </div>
+      {now ? (
+        <p className="mt-2 text-xs text-mute" data-run-times={routine.id}>
+          {routineLastRunLabel(routine, now)} · {routineNextRunLabel(routine, now)}
+        </p>
+      ) : null}
       {preview && dirty ? (
         <div className="mt-3 rounded-2xl bg-paper p-3">
           <p className="text-sm">{routineChangeCopy(botName, draft)}</p>
@@ -280,10 +342,9 @@ export function RoutineEditor({
 
 function routineChangeCopy(name: string, draft: Routine): string {
   const local = " This stays on this device until a Grok Bot can take it. The prompt stays the same.";
-  if (!draft.enabled) return `${name} will disable ${draft.title}.${local}`;
-  if (draft.paused) return `${name} will pause ${draft.title}.${local}`;
+  if (!routineIsOn(draft)) return `${name} will turn off ${draft.title}.${local}`;
   if (draft.days.length === 0) return `${name} will not run ${draft.title} on any day.${local}`;
-  const days = draft.days.map((day) => DAY[day]).join(" ");
+  const days = draft.days.map((day) => DAY_CODES[day]).join(" ");
   return `${name} will run ${draft.title} at ${formatClock(draft.time)} on ${days}.${local}`;
 }
 

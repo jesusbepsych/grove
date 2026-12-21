@@ -107,6 +107,46 @@
   white-space: nowrap;
 }
 
+.day-info-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background-color: var(--color-paper);
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.day-info-heading {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-mute);
+}
+
+.day-info-count {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--color-mute);
+  text-align: right;
+}
+
+.day-info-empty {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-mute);
+  opacity: 0.55;
+}
+
 .week-event {
   outline: 2px solid transparent;
   outline-offset: -2px;

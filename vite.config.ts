@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
@@ -147,6 +147,41 @@ function authPopupPlugin(): Plugin {
 // AGENTS.md § "First scaffold".
 const pages = process.env.GROVE_PAGES === "1";
 
+/**
+ * GitHub Pages commits a rendered snapshot at index.html. Nitro treats that
+ * file as the SSR renderer template, so a root-hosted build would request
+ * /grove/assets and the published app would render as unstyled HTML.
+ * Hide the snapshot while Vite builds, then restore it for the Pages publisher.
+ */
+function hidePagesSnapshotPlugin(): Plugin {
+  const indexPath = join(process.cwd(), "index.html");
+  const hiddenPath = join(process.cwd(), ".index.pages-snapshot.html");
+  let hidden = false;
+  const hide = () => {
+    if (hidden || !existsSync(indexPath)) return;
+    const html = readFileSync(indexPath, "utf8");
+    if (!html.includes("/grove/assets/") || !html.includes("data-tsr-stream-part")) return;
+    renameSync(indexPath, hiddenPath);
+    hidden = true;
+  };
+  const restore = () => {
+    if (!hidden) return;
+    if (existsSync(hiddenPath) && !existsSync(indexPath)) renameSync(hiddenPath, indexPath);
+    hidden = false;
+  };
+  return {
+    name: "grove:hide-pages-snapshot",
+    enforce: "pre",
+    apply: "build",
+    config() {
+      hide();
+      process.once("exit", restore);
+    },
+    closeBundle: restore,
+    buildEnd: restore,
+  };
+}
+
 export default defineConfig(({ command, isPreview }) => ({
   base: pages ? "/grove/" : "/",
   server: {
@@ -161,6 +196,7 @@ export default defineConfig(({ command, isPreview }) => ({
   },
   resolve: { tsconfigPaths: true },
   plugins: [
+    hidePagesSnapshotPlugin(),
     pgliteBootstrapPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
     authPopupPlugin(),

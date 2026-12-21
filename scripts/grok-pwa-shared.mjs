@@ -151,10 +151,20 @@ export function stripInstallParams(url) {
   return rest ? `${path}?${rest}` : path;
 }
 
+/** Same-origin path only: reject protocol-relative, escaped, or absolute URLs. */
+export function safeInstallAppPath(url) {
+  const stripped = stripInstallParams(url);
+  if (!stripped.startsWith("/") || stripped.startsWith("//") || stripped.includes("\\")) {
+    return "/";
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(stripped)) return "/";
+  return stripped;
+}
+
 export function renderInstallPageHtml(template, { host, url } = {}) {
   return String(template)
     .replaceAll("{{APP_NAME}}", escapeHtml(appNameFromHost(host)))
-    .replaceAll("{{APP_URL}}", escapeHtml(stripInstallParams(url)));
+    .replaceAll("{{APP_URL}}", escapeHtml(safeInstallAppPath(url)));
 }
 
 export function renderWebManifest(hostHeader) {

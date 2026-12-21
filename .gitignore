@@ -5,6 +5,7 @@ dist
 .tanstack
 .grok
 screenshots
+.index.pages-snapshot.html
 artifacts
 .env
 .env.*

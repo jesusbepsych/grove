@@ -49,8 +49,11 @@ function readDraft(input: unknown): EventDraft {
 export const loadSyncedCalendar = createServerFn({ method: "POST" })
   .validator(readRange)
   .handler(async ({ data }): Promise<CalendarSyncResult> => {
-    const { readCalendarSnapshot } = await import("./calendar-store.server");
-    const snapshot = await readCalendarSnapshot({ timeMin: data.timeMin, timeMax: data.timeMax });
+    const { requireCalendarViewer } = await import("./calendar-viewer.server");
+    const userId = await requireCalendarViewer();
+    const { claimCalendarOwner, readCalendarSnapshot } = await import("./calendar-store.server");
+    await claimCalendarOwner(userId);
+    const snapshot = await readCalendarSnapshot(userId, { timeMin: data.timeMin, timeMax: data.timeMax });
     const selected =
       data.selectedCalendarIds ??
       snapshot.calendars.filter((calendar) => calendar.selected).map((calendar) => calendar.id);
@@ -78,8 +81,11 @@ export const saveCalendarEvent = createServerFn({ method: "POST" })
     return { id: id || undefined, draft: readDraft(input) };
   })
   .handler(async ({ data }) => {
-    const { queueLocalMutation } = await import("./calendar-store.server");
-    return queueLocalMutation(data.id ? "update" : "create", data.draft, data.id);
+    const { requireCalendarViewer } = await import("./calendar-viewer.server");
+    const userId = await requireCalendarViewer();
+    const { claimCalendarOwner, queueLocalMutation } = await import("./calendar-store.server");
+    await claimCalendarOwner(userId);
+    return queueLocalMutation(userId, data.id ? "update" : "create", data.draft, data.id);
   });
 
 export const deleteCalendarEvent = createServerFn({ method: "POST" })
@@ -98,8 +104,12 @@ export const deleteCalendarEvent = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ data }) => {
-    const { queueLocalMutation } = await import("./calendar-store.server");
+    const { requireCalendarViewer } = await import("./calendar-viewer.server");
+    const userId = await requireCalendarViewer();
+    const { claimCalendarOwner, queueLocalMutation } = await import("./calendar-store.server");
+    await claimCalendarOwner(userId);
     return queueLocalMutation(
+      userId,
       "delete",
       {
         title: data.title,
@@ -120,8 +130,11 @@ export const setSyncedCalendarSelected = createServerFn({ method: "POST" })
     return { calendarId, selected: record?.selected === true };
   })
   .handler(async ({ data }) => {
-    const { setCalendarSelected } = await import("./calendar-store.server");
-    await setCalendarSelected(data.calendarId, data.selected);
+    const { requireCalendarViewer } = await import("./calendar-viewer.server");
+    const userId = await requireCalendarViewer();
+    const { claimCalendarOwner, setCalendarSelected } = await import("./calendar-store.server");
+    await claimCalendarOwner(userId);
+    await setCalendarSelected(userId, data.calendarId, data.selected);
     return { ok: true };
   });
 
@@ -132,8 +145,11 @@ export const retryCalendarMutation = createServerFn({ method: "POST" })
     return { id };
   })
   .handler(async ({ data }) => {
-    const { retryFailedMutation } = await import("./calendar-store.server");
-    await retryFailedMutation(data.id);
+    const { requireCalendarViewer } = await import("./calendar-viewer.server");
+    const userId = await requireCalendarViewer();
+    const { claimCalendarOwner, retryFailedMutation } = await import("./calendar-store.server");
+    await claimCalendarOwner(userId);
+    await retryFailedMutation(userId, data.id);
     return { ok: true };
   });
 
@@ -144,8 +160,11 @@ export const dismissCalendarMutation = createServerFn({ method: "POST" })
     return { id };
   })
   .handler(async ({ data }) => {
-    const { dismissFailedMutation } = await import("./calendar-store.server");
-    await dismissFailedMutation(data.id);
+    const { requireCalendarViewer } = await import("./calendar-viewer.server");
+    const userId = await requireCalendarViewer();
+    const { claimCalendarOwner, dismissFailedMutation } = await import("./calendar-store.server");
+    await claimCalendarOwner(userId);
+    await dismissFailedMutation(userId, data.id);
     return { ok: true };
   });
 

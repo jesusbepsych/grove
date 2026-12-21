@@ -51,6 +51,7 @@ describe("calendar sync store", () => {
     const { readFile } = await import("node:fs/promises");
     const pg = new PGlite();
     await pg.exec(await readFile(new URL("../../../migrations/0001_calendar_sync.sql", import.meta.url), "utf8"));
+    await pg.exec(await readFile(new URL("../../../migrations/0002_calendar_owner.sql", import.meta.url), "utf8"));
     const sql = Object.assign(
       async () => {
         throw new Error("tagged SQL is unused in this test");
@@ -81,7 +82,8 @@ describe("calendar sync store", () => {
     });
     assert.equal(pushed.syncedCount, 1);
 
-    const created = await store.queueLocalMutation("create", {
+    await store.claimCalendarOwner("user:test");
+    const created = await store.queueLocalMutation("user:test", "create", {
       title: "Grove edit",
       calendarId: "primary",
       allDay: false,
@@ -108,7 +110,7 @@ describe("calendar sync store", () => {
     });
     assert.equal(again.pendingMutations.some((item) => item.id === created.mutationId), true);
 
-    const snapshot = await store.readCalendarSnapshot({
+    const snapshot = await store.readCalendarSnapshot("user:test", {
       timeMin: "2026-12-01T00:00:00.000Z",
       timeMax: "2027-01-01T00:00:00.000Z",
     });
@@ -145,7 +147,9 @@ describe("calendar sync store", () => {
       ],
       ackMutations: [{ id: created.mutationId, status: "applied", googleEventId: "google-created" }],
     });
-    const acked = await store.readCalendarSnapshot();
+    const acked = await store.readCalendarSnapshot("user:test");
+    const other = await store.readCalendarSnapshot("user:other");
+    assert.equal(other.events.length, 0);
     const linked = acked.events.find((event) => event.id === created.eventId);
     assert.equal(linked?.pendingSync, false);
     assert.equal(acked.pendingCount, 0);

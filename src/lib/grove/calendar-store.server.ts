@@ -12,6 +12,28 @@ async function db(): Promise<Sql> {
   const { getSql } = await import("../db.ts");
   return getSql();
 }
+
+const PENDING_OWNER = "pending";
+
+export async function claimCalendarOwner(userId: string): Promise<string> {
+  const sql = await db();
+  const owners = await sql.query<{ user_id: string }>("select user_id from calendar_owner limit 1");
+  if (owners[0] && owners[0].user_id !== userId) throw new Error("Unauthorized");
+  if (!owners[0]) {
+    await sql.query("insert into calendar_owner (user_id) values ($1) on conflict (user_id) do nothing", [userId]);
+  }
+  await sql.query("update calendars set user_id = $1 where user_id = '' or user_id = $2", [userId, PENDING_OWNER]);
+  await sql.query("update calendar_events set user_id = $1 where user_id = '' or user_id = $2", [userId, PENDING_OWNER]);
+  await sql.query("update calendar_outbox set user_id = $1 where user_id = '' or user_id = $2", [userId, PENDING_OWNER]);
+  await sql.query("update calendar_sync_state set user_id = $1 where user_id = '' or user_id = $2", [userId, PENDING_OWNER]);
+  return userId;
+}
+
+async function routineOwnerId(): Promise<string> {
+  const sql = await db();
+  const owners = await sql.query<{ user_id: string }>("select user_id from calendar_owner limit 1");
+  return owners[0]?.user_id ?? PENDING_OWNER;
+}
 import type { GoogleCalendarInfo } from "./google-calendar.ts";
 import {
   eventOverlapsWindow,
@@ -93,23 +115,27 @@ function rowToEvent(row: EventRow, color?: string): GEvent {
   };
 }
 
-export async function readCalendarSnapshot(range?: { timeMin: string; timeMax: string }): Promise<CalendarSnapshot> {
+export async function readCalendarSnapshot(
+  userId: string,
+  range?: { timeMin: string; timeMax: string },
+): Promise<CalendarSnapshot> {
   const sql = await db();
   const state = await sql.query<{
     last_synced_at: string | Date | null;
     last_status: string | null;
     last_error: string | null;
-  }>("select last_synced_at, last_status, last_error from calendar_sync_state where id = 1");
+  }>("select last_synced_at, last_status, last_error from calendar_sync_state where id = 1 and user_id = $1", [userId]);
   const calendars = await sql.query<{
     id: string;
     summary: string;
     is_primary: boolean;
     color: string | null;
     selected: boolean;
-  }>("select id, summary, is_primary, color, selected from calendars order by is_primary desc, summary asc");
+  }>("select id, summary, is_primary, color, selected from calendars where user_id = $1 order by is_primary desc, summary asc", [userId]);
   const colors = new Map(calendars.map((calendar) => [calendar.id, calendar.color ?? undefined]));
   const rows = await sql.query<EventRow>(
-    "select id, google_event_id, calendar_id, title, description, location, start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id from calendar_events where status <> 'cancelled'",
+    "select id, google_event_id, calendar_id, title, description, location, start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id from calendar_events where user_id = $1 and status <> 'cancelled'",
+    [userId],
   );
   const events = rows
     .filter((row) => {
@@ -128,7 +154,8 @@ export async function readCalendarSnapshot(range?: { timeMin: string; timeMax: s
     })
     .map((row) => rowToEvent(row, colors.get(row.calendar_id)));
   const pending = await sql.query<{ count: string | number }>(
-    "select count(*)::int as count from calendar_outbox where status = 'pending'",
+    "select count(*)::int as count from calendar_outbox where user_id = $1 and status = 'pending'",
+    [userId],
   );
   const failedRows = await sql.query<{
     id: string;
@@ -138,7 +165,7 @@ export async function readCalendarSnapshot(range?: { timeMin: string; timeMax: s
     local_event_id: string | null;
     payload_json: string;
     error_message: string | null;
-  }>("select id, action, calendar_id, google_event_id, local_event_id, payload_json, error_message from calendar_outbox where status = 'failed' order by updated_at desc");
+  }>("select id, action, calendar_id, google_event_id, local_event_id, payload_json, error_message from calendar_outbox where user_id = $1 and status = 'failed' order by updated_at desc", [userId]);
   return {
     lastSyncedAt: iso(state[0]?.last_synced_at ?? null),
     lastStatus: state[0]?.last_status ?? null,
@@ -169,7 +196,8 @@ export async function readRoutinePull(): Promise<{
   calendars: GoogleCalendarInfo[];
   pendingMutations: PendingMutation[];
 }> {
-  const snapshot = await readCalendarSnapshot();
+  const userId = await routineOwnerId();
+  const snapshot = await readCalendarSnapshot(userId);
   const sql = await db();
   const rows = await sql.query<{
     id: string;
@@ -178,7 +206,7 @@ export async function readRoutinePull(): Promise<{
     google_event_id: string | null;
     local_event_id: string | null;
     payload_json: string;
-  }>("select id, action, calendar_id, google_event_id, local_event_id, payload_json from calendar_outbox where status = 'pending' order by created_at asc");
+  }>("select id, action, calendar_id, google_event_id, local_event_id, payload_json from calendar_outbox where user_id = $1 and status = 'pending' order by created_at asc", [userId]);
   return {
     lastSyncedAt: snapshot.lastSyncedAt,
     calendars: snapshot.calendars,
@@ -195,24 +223,28 @@ export async function readRoutinePull(): Promise<{
 
 export async function applyRoutinePush(push: SyncPush): Promise<{ syncedCount: number; pendingMutations: PendingMutation[] }> {
   const sql = await db();
+  const userId = await routineOwnerId();
   for (const ack of push.ackMutations) {
-    await applyAck(ack);
+    await applyAck(userId, ack);
   }
   for (const calendar of push.calendars) {
     await sql.query(
-      `insert into calendars (id, summary, is_primary, color, selected, updated_at)
-       values ($1, $2, $3, $4, $5, now())
+      `insert into calendars (id, user_id, summary, is_primary, color, selected, updated_at)
+       values ($1, $2, $3, $4, $5, $6, now())
        on conflict (id) do update set
          summary = excluded.summary,
          is_primary = excluded.is_primary,
          color = excluded.color,
-         updated_at = now()`,
-      [calendar.id, calendar.summary, calendar.primary === true, calendar.color ?? null, calendar.selected !== false],
+         user_id = excluded.user_id,
+         updated_at = now()
+       where calendars.user_id = excluded.user_id or calendars.user_id = '' or calendars.user_id = 'pending'`,
+      [calendar.id, userId, calendar.summary, calendar.primary === true, calendar.color ?? null, calendar.selected !== false],
     );
   }
 
   const pendingRows = await sql.query<{ local_event_id: string | null; google_event_id: string | null; calendar_id: string }>(
-    "select local_event_id, google_event_id, calendar_id from calendar_outbox where status = 'pending'",
+    "select local_event_id, google_event_id, calendar_id from calendar_outbox where user_id = $1 and status = 'pending'",
+    [userId],
   );
   const pendingLocal = new Set(pendingRows.map((row) => row.local_event_id).filter(Boolean));
   const pendingGoogle = new Set(
@@ -227,16 +259,17 @@ export async function applyRoutinePush(push: SyncPush): Promise<{ syncedCount: n
     seen.add(`${event.calendarId}:${googleId}`);
     if (pendingGoogle.has(`${event.calendarId}:${googleId}`)) continue;
     const existing = await sql.query<{ id: string; pending_mutation_id: string | null }>(
-      "select id, pending_mutation_id from calendar_events where calendar_id = $1 and google_event_id = $2",
-      [event.calendarId, googleId],
+      "select id, pending_mutation_id from calendar_events where user_id = $1 and calendar_id = $2 and google_event_id = $3",
+      [userId, event.calendarId, googleId],
     );
     if (existing[0]?.pending_mutation_id || (existing[0] && pendingLocal.has(existing[0].id))) continue;
-    await upsertSyncedEvent(existing[0]?.id ?? `gcal:${event.calendarId}:${googleId}`, event, push.syncedAt);
+    await upsertSyncedEvent(userId, existing[0]?.id ?? `${userId}:gcal:${event.calendarId}:${googleId}`, event, push.syncedAt);
     syncedCount += 1;
   }
 
   const current = await sql.query<EventRow>(
-    "select id, google_event_id, calendar_id, title, description, location, start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id from calendar_events where google_event_id is not null and status <> 'cancelled'",
+    "select id, google_event_id, calendar_id, title, description, location, start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id from calendar_events where user_id = $1 and google_event_id is not null and status <> 'cancelled'",
+    [userId],
   );
   for (const row of current) {
     if (row.pending_mutation_id || pendingLocal.has(row.id)) continue;
@@ -252,29 +285,32 @@ export async function applyRoutinePush(push: SyncPush): Promise<{ syncedCount: n
       push.windowEnd,
     )) continue;
     if (seen.has(`${row.calendar_id}:${row.google_event_id}`)) continue;
-    await sql.query("update calendar_events set status = 'cancelled', updated_at = now(), last_synced_at = $2 where id = $1", [
+    await sql.query("update calendar_events set status = 'cancelled', updated_at = now(), last_synced_at = $3 where id = $1 and user_id = $2", [
       row.id,
+      userId,
       push.syncedAt,
     ]);
   }
 
   await sql.query(
-    `insert into calendar_sync_state (id, last_synced_at, last_status, last_error, window_start, window_end)
-     values (1, $1, 'ok', null, $2, $3)
+    `insert into calendar_sync_state (id, user_id, last_synced_at, last_status, last_error, window_start, window_end)
+     values (1, $1, $2, 'ok', null, $3, $4)
      on conflict (id) do update set
+       user_id = excluded.user_id,
        last_synced_at = excluded.last_synced_at,
        last_status = 'ok',
        last_error = null,
        window_start = excluded.window_start,
-       window_end = excluded.window_end`,
-    [push.syncedAt, push.windowStart, push.windowEnd],
+       window_end = excluded.window_end
+     where calendar_sync_state.user_id = excluded.user_id or calendar_sync_state.user_id = '' or calendar_sync_state.user_id = 'pending'`,
+    [userId, push.syncedAt, push.windowStart, push.windowEnd],
   );
 
   const pull = await readRoutinePull();
   return { syncedCount, pendingMutations: pull.pendingMutations };
 }
 
-async function applyAck(ack: AckMutation): Promise<void> {
+async function applyAck(userId: string, ack: AckMutation): Promise<void> {
   const sql = await db();
   const rows = await sql.query<{
     id: string;
@@ -282,43 +318,44 @@ async function applyAck(ack: AckMutation): Promise<void> {
     local_event_id: string | null;
     google_event_id: string | null;
     status: string;
-  }>("select id, action, local_event_id, google_event_id, status from calendar_outbox where id = $1", [ack.id]);
+  }>("select id, action, local_event_id, google_event_id, status from calendar_outbox where id = $1 and user_id = $2", [ack.id, userId]);
   const row = rows[0];
   if (!row || row.status !== "pending") return;
   if (ack.status === "failed") {
     await sql.query(
-      "update calendar_outbox set status = 'failed', error_message = $2, updated_at = now() where id = $1",
-      [ack.id, ack.error ?? "The routine could not apply this edit."],
+      "update calendar_outbox set status = 'failed', error_message = $3, updated_at = now() where id = $1 and user_id = $2",
+      [ack.id, userId, ack.error ?? "The routine could not apply this edit."],
     );
     return;
   }
   if (row.action === "create" && row.local_event_id && ack.googleEventId) {
     await sql.query(
-      "update calendar_events set google_event_id = $2, pending_mutation_id = null, updated_at = now() where id = $1",
-      [row.local_event_id, ack.googleEventId],
+      "update calendar_events set google_event_id = $3, pending_mutation_id = null, updated_at = now() where id = $1 and user_id = $2",
+      [row.local_event_id, userId, ack.googleEventId],
     );
   } else if (row.action === "delete" && row.local_event_id) {
-    await sql.query("update calendar_events set status = 'cancelled', pending_mutation_id = null, updated_at = now() where id = $1", [
+    await sql.query("update calendar_events set status = 'cancelled', pending_mutation_id = null, updated_at = now() where id = $1 and user_id = $2", [
       row.local_event_id,
+      userId,
     ]);
   } else if (row.local_event_id) {
-    await sql.query("update calendar_events set pending_mutation_id = null, updated_at = now() where id = $1", [row.local_event_id]);
+    await sql.query("update calendar_events set pending_mutation_id = null, updated_at = now() where id = $1 and user_id = $2", [row.local_event_id, userId]);
   }
   await sql.query(
-    "update calendar_outbox set status = 'applied', google_event_id = coalesce($2, google_event_id), error_message = null, updated_at = now() where id = $1",
-    [ack.id, ack.googleEventId ?? null],
+    "update calendar_outbox set status = 'applied', google_event_id = coalesce($3, google_event_id), error_message = null, updated_at = now() where id = $1 and user_id = $2",
+    [ack.id, userId, ack.googleEventId ?? null],
   );
 }
 
-async function upsertSyncedEvent(id: string, event: SyncEventInput, syncedAt: string): Promise<void> {
+async function upsertSyncedEvent(userId: string, id: string, event: SyncEventInput, syncedAt: string): Promise<void> {
   const sql = await db();
   const allDay = event.allDay;
   const range = allDay ? normalizeAllDayRange(event.start, event.end) : null;
   await sql.query(
     `insert into calendar_events (
-       id, google_event_id, calendar_id, title, description, location,
+       id, user_id, google_event_id, calendar_id, title, description, location,
        start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id, updated_at, last_synced_at
-     ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,null,now(),$13)
+     ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,null,now(),$14)
      on conflict (id) do update set
        google_event_id = excluded.google_event_id,
        calendar_id = excluded.calendar_id,
@@ -332,9 +369,11 @@ async function upsertSyncedEvent(id: string, event: SyncEventInput, syncedAt: st
        end_date = excluded.end_date,
        status = excluded.status,
        updated_at = now(),
-       last_synced_at = excluded.last_synced_at`,
+       last_synced_at = excluded.last_synced_at
+     where calendar_events.user_id = excluded.user_id`,
     [
       id,
+      userId,
       event.googleEventId ?? null,
       event.calendarId,
       event.title,
@@ -362,6 +401,7 @@ export type EventDraft = {
 };
 
 export async function queueLocalMutation(
+  userId: string,
   action: "create" | "update" | "delete",
   draft: EventDraft,
   localEventId?: string,
@@ -371,16 +411,17 @@ export async function queueLocalMutation(
   const eventId = localEventId || crypto.randomUUID();
   const existing = localEventId
     ? await sql.query<EventRow>(
-        "select id, google_event_id, calendar_id, title, description, location, start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id from calendar_events where id = $1",
-        [localEventId],
+        "select id, google_event_id, calendar_id, title, description, location, start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id from calendar_events where id = $1 and user_id = $2",
+        [localEventId, userId],
       )
     : [];
   const googleEventId = existing[0]?.google_event_id ?? null;
   if (action !== "create" && !existing[0]) throw new Error("That event is no longer here.");
 
   if (action === "delete") {
-    await sql.query("update calendar_events set status = 'cancelled', pending_mutation_id = $2, updated_at = now() where id = $1", [
+    await sql.query("update calendar_events set status = 'cancelled', pending_mutation_id = $3, updated_at = now() where id = $1 and user_id = $2", [
       eventId,
+      userId,
       mutationId,
     ]);
   } else {
@@ -389,9 +430,9 @@ export async function queueLocalMutation(
     if (allDay && !range) throw new Error("Pick a date for the all-day event.");
     await sql.query(
       `insert into calendar_events (
-         id, google_event_id, calendar_id, title, description, location,
+         id, user_id, google_event_id, calendar_id, title, description, location,
          start_at, end_at, all_day, start_date, end_date, status, pending_mutation_id, updated_at
-       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'confirmed',$12,now())
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'confirmed',$13,now())
        on conflict (id) do update set
          calendar_id = excluded.calendar_id,
          title = excluded.title,
@@ -404,9 +445,11 @@ export async function queueLocalMutation(
          end_date = excluded.end_date,
          status = 'confirmed',
          pending_mutation_id = excluded.pending_mutation_id,
-         updated_at = now()`,
+         updated_at = now()
+       where calendar_events.user_id = excluded.user_id`,
       [
         eventId,
+        userId,
         googleEventId,
         draft.calendarId,
         draft.title,
@@ -423,10 +466,11 @@ export async function queueLocalMutation(
   }
 
   await sql.query(
-    `insert into calendar_outbox (id, action, calendar_id, google_event_id, local_event_id, payload_json, status, created_at, updated_at)
-     values ($1,$2,$3,$4,$5,$6,'pending',now(),now())`,
+    `insert into calendar_outbox (id, user_id, action, calendar_id, google_event_id, local_event_id, payload_json, status, created_at, updated_at)
+     values ($1,$2,$3,$4,$5,$6,$7,'pending',now(),now())`,
     [
       mutationId,
+      userId,
       action,
       draft.calendarId,
       googleEventId,
@@ -445,29 +489,29 @@ export async function queueLocalMutation(
   return { eventId, mutationId };
 }
 
-export async function setCalendarSelected(calendarId: string, selected: boolean): Promise<void> {
+export async function setCalendarSelected(userId: string, calendarId: string, selected: boolean): Promise<void> {
   const sql = await db();
-  await sql.query("update calendars set selected = $2, updated_at = now() where id = $1", [calendarId, selected]);
+  await sql.query("update calendars set selected = $3, updated_at = now() where id = $1 and user_id = $2", [calendarId, userId, selected]);
 }
 
-export async function retryFailedMutation(id: string): Promise<void> {
+export async function retryFailedMutation(userId: string, id: string): Promise<void> {
   const sql = await db();
   await sql.query(
-    "update calendar_outbox set status = 'pending', error_message = null, updated_at = now() where id = $1 and status = 'failed'",
-    [id],
+    "update calendar_outbox set status = 'pending', error_message = null, updated_at = now() where id = $1 and user_id = $2 and status = 'failed'",
+    [id, userId],
   );
 }
 
-export async function dismissFailedMutation(id: string): Promise<void> {
+export async function dismissFailedMutation(userId: string, id: string): Promise<void> {
   const sql = await db();
   const rows = await sql.query<{ local_event_id: string | null }>(
-    "select local_event_id from calendar_outbox where id = $1 and status = 'failed'",
-    [id],
+    "select local_event_id from calendar_outbox where id = $1 and user_id = $2 and status = 'failed'",
+    [id, userId],
   );
   if (rows[0]?.local_event_id) {
-    await sql.query("update calendar_events set pending_mutation_id = null, updated_at = now() where id = $1", [rows[0].local_event_id]);
+    await sql.query("update calendar_events set pending_mutation_id = null, updated_at = now() where id = $1 and user_id = $2", [rows[0].local_event_id, userId]);
   }
-  await sql.query("delete from calendar_outbox where id = $1 and status = 'failed'", [id]);
+  await sql.query("delete from calendar_outbox where id = $1 and user_id = $2 and status = 'failed'", [id, userId]);
 }
 
 function parsePayload(raw: string): PendingMutation["payload"] {

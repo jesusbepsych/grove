@@ -86,6 +86,7 @@ describe("timed events", () => {
     assert.equal(event.location, "Studio");
     assert.equal(event.link, "https://calendar.google.com/event?eid=sync");
     assert.equal(event.color, "#5484ed");
+    assert.equal(event.colorId, "9");
     const local = timedEventLocal(event);
     assert.ok(local);
     const start = new Date("2026-12-21T15:30:00-05:00");

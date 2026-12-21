@@ -1,4 +1,4 @@
-import { addCalendarDays, isDateOnly } from "./google-calendar.ts";
+import { addCalendarDays, isDateOnly, parseGoogleEventColorId } from "./google-calendar.ts";
 
 export type SyncCalendarInput = {
   id: string;
@@ -19,6 +19,7 @@ export type SyncEventInput = {
   start: string;
   end: string;
   status?: string;
+  colorId?: string;
 };
 
 export type AckMutation = {
@@ -124,6 +125,7 @@ function readEvent(value: unknown): SyncEventInput {
   const end = text(row.end) || text(row.endDate) || text(row.end_date) || start;
   if (!calendarId || !title || !googleEventId || !start) throw new Error("Event is missing required fields.");
   if (allDay && !normalizeAllDayRange(start, end)) throw new Error("All-day event needs a civil date.");
+  const colorId = parseGoogleEventColorId(row.colorId ?? row.color_id);
   return {
     googleEventId,
     calendarId,
@@ -134,6 +136,7 @@ function readEvent(value: unknown): SyncEventInput {
     start,
     end,
     status: text(row.status) || "confirmed",
+    colorId: colorId || undefined,
   };
 }
 

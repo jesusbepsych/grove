@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { GEvent } from "./types";
-import { asRecord, text, type GoogleCalendarInfo } from "./google-calendar";
+import { asRecord, parseGoogleEventColorId, text, type GoogleCalendarInfo } from "./google-calendar";
 import type { EventDraft, FailedMutation } from "./calendar-store.server";
 import type { ManualSyncTriggerResult } from "./calendar-sync-trigger";
 
@@ -44,6 +44,7 @@ function readDraft(input: unknown): EventDraft {
     end,
     location: text(record?.location) || undefined,
     description: text(record?.description) || undefined,
+    colorId: record && "colorId" in record ? (parseGoogleEventColorId(record.colorId) ?? null) : undefined,
   };
 }
 

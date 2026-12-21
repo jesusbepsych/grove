@@ -69,6 +69,8 @@ export type GEvent = {
   link?: string;
   /** Google Calendar event color, when the source assigned one. */
   color?: string;
+  /** Google Calendar colorId `"1"`–`"11"`, when the event has its own color. */
+  colorId?: string;
   calendarId?: string;
   status?: string;
   sample?: boolean;

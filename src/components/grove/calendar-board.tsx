@@ -59,9 +59,9 @@ import {
 import { defaultRailOpen } from "@/lib/grove/rail";
 import { ActivityFeed } from "./activity-feed";
 import { CompositeStack } from "./composite-block";
-import { ConnectDialog } from "./connect-dialog";
 import { EventOverflowChip } from "./event-overflow";
 import { Robot } from "./robot";
+import { Roster } from "./roster-strip";
 import { continueCalendarLogin, eventsFor } from "./shell";
 import { Button, fieldClass } from "./ui";
 
@@ -264,38 +264,6 @@ export function CalendarBoard({ now }: { now: Date }) {
       ) : null}
       </div>
     </div>
-  );
-}
-
-function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
-  const setOpenBot = useGrove((state) => state.setOpenBot);
-  const [connect, setConnect] = useState(false);
-  return (
-    <>
-      <div className="flex shrink-0 gap-2 overflow-x-auto pb-1">
-        {bots.map((bot) => (
-          <button
-            key={bot.id}
-            type="button"
-            onClick={() => setOpenBot(bot.id)}
-            className="flex w-24 shrink-0 flex-col items-center rounded-2xl bg-paper px-2 py-2 shadow-card"
-          >
-            <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-12" />
-            <span className="mt-1 max-w-full truncate text-sm">{bot.name}</span>
-            {bot.placeholder ? <span className="text-[11px] leading-tight text-clay">Placeholder</span> : null}
-            {bot.sample ? <span className="text-[11px] leading-tight text-clay">Sample</span> : null}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => setConnect(true)}
-          className="flex h-auto w-24 shrink-0 flex-col items-center justify-center rounded-2xl border border-dashed border-line text-sm text-mute"
-        >
-          Connect
-        </button>
-      </div>
-      {connect ? <ConnectDialog onClose={() => setConnect(false)} /> : null}
-    </>
   );
 }
 

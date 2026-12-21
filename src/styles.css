@@ -181,6 +181,92 @@
   transition: box-shadow 0.3s ease, transform 0.3s ease;
 }
 
+.roster-strip {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 12px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  overflow-anchor: none;
+  padding-bottom: 2px;
+  cursor: grab;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.roster-strip[data-overflow="false"] {
+  overflow-x: hidden;
+  cursor: default;
+}
+
+.roster-strip[data-dragging="true"] {
+  cursor: grabbing;
+  scroll-snap-type: none;
+  user-select: none;
+}
+
+.roster-strip[data-overflow="true"] button.roster-strip-card {
+  cursor: grab;
+}
+
+.roster-strip[data-dragging="true"] button.roster-strip-card {
+  cursor: grabbing;
+}
+
+.roster-strip:hover,
+.roster-strip:focus-visible {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-ink) 38%, transparent) transparent;
+}
+
+.roster-strip::-webkit-scrollbar {
+  height: 0;
+}
+
+.roster-strip:hover::-webkit-scrollbar,
+.roster-strip:focus-visible::-webkit-scrollbar {
+  height: 8px;
+}
+
+.roster-strip::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.roster-strip:hover::-webkit-scrollbar-thumb,
+.roster-strip:focus-visible::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-ink) 38%, transparent);
+}
+
+.roster-strip[data-fade="right"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+.roster-strip[data-fade="left"] {
+  mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+
+.roster-strip[data-fade="both"] {
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
+.roster-strip-card,
+.roster-connect {
+  flex: 0 0 96px;
+  width: 96px;
+  min-width: 96px;
+  max-width: 96px;
+  scroll-snap-align: start;
+}
+
+.roster-connect {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 .density-card,
 .density-pulse {
   background-color: var(--density-rest, #d5e8f4);

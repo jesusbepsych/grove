@@ -94,7 +94,14 @@ function GoogleCalendarSettings() {
   const query = useQuery({
     queryKey: ["gcal-calendars"],
     enabled: !staticSite && calendarMode === "live",
-    queryFn: () => listGoogleCalendars(),
+    queryFn: () =>
+      Promise.race([
+        listGoogleCalendars(),
+        new Promise<never>((_, reject) => {
+          setTimeout(() => reject(new Error("Google Calendar sync timed out.")), 15_000);
+        }),
+      ]),
+    retry: 0,
     staleTime: 60_000,
   });
   const pending = query.data?.pending === true || remote === "pending";
@@ -202,9 +209,9 @@ function GoogleCalendarSettings() {
 }
 
 function statusCopy(kind: string, message: string, waitStatus: string): string {
-  if (kind === "pending" || waitStatus === "waiting") return "Connecting to your data…";
   if (waitStatus === "not_embedded") return "Open this app from Grok to load your data.";
   if (waitStatus === "timed_out") return "Calendar is taking longer than usual. Try Sync now.";
+  if (kind === "pending" || waitStatus === "waiting") return "Connecting to your data…";
   if (kind === "not_connected") return "Connect this connector in Grok to load your data.";
   if (kind === "login") return "Continue with Grok to load your data.";
   if (kind === "scope_denied") return "This view isn't available — the app requested a tool outside its grant.";

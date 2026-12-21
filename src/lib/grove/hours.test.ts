@@ -2,7 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   BASE_HOUR_PX,
-  BLOCK_OVERFLOW_PX,
+  GRID_END_HOUR,
+  GRID_START_HOUR,
   LINE_PX,
   MAX_HOUR_PX,
   MIN_FONT_PX,
@@ -25,19 +26,19 @@ describe("hourRowHeights", () => {
     assert.deepEqual(heights, [BASE_HOUR_PX, BASE_HOUR_PX]);
   });
 
-  it("never grows an hour row past 56px even when a block wants more lines", () => {
+  it("keeps every hour row at the compact 40px base even when a block wants more lines", () => {
     const contentHeight = compositeContentHeight(4, 2);
     const heights = hourRowHeights(6, 10, [{ start: 9 * 60, end: 10 * 60, contentHeight }]);
     assert.ok(contentHeight > MAX_HOUR_PX);
-    assert.ok(heights.every((height) => height >= MIN_HOUR_PX && height <= MAX_HOUR_PX));
-    assert.ok((heights[3] ?? 0) <= MAX_HOUR_PX);
+    assert.deepEqual(heights, [40, 40, 40, 40]);
   });
 
-  it("grows toward content without exceeding the 56px cap", () => {
-    const contentHeight = compositeContentHeight(2, 1);
-    const heights = hourRowHeights(6, 10, [{ start: 9 * 60, end: 10 * 60, contentHeight }]);
-    assert.ok((heights[3] ?? 0) >= Math.min(MAX_HOUR_PX, contentHeight - BLOCK_OVERFLOW_PX) - 0.5);
-    assert.ok((heights[3] ?? 0) <= MAX_HOUR_PX);
+  it("covers 6 AM through 10 PM as seventeen compact rows", () => {
+    const heights = hourRowHeights(GRID_START_HOUR, GRID_END_HOUR, []);
+    assert.equal(GRID_START_HOUR, 6);
+    assert.equal(GRID_END_HOUR, 23);
+    assert.equal(heights.length, 17);
+    assert.ok(heights.every((height) => height === BASE_HOUR_PX));
   });
 
   it("never reports a row shorter than the 40px minimum", () => {
@@ -68,13 +69,18 @@ describe("fitCompositeLines", () => {
     const fitted = fitCompositeLines(4, 62);
     assert.equal(fitted.visibleCount, 2);
     assert.equal(fitted.hiddenCount, 2);
-    assert.equal(fitted.wrapTitle, false);
+    assert.equal(fitted.wrapTitle, true);
   });
 
   it("lets a single title wrap when the block has room for two lines", () => {
     assert.equal(titleLineBudget(44), 2);
     assert.equal(fitCompositeLines(1, 44).wrapTitle, true);
     assert.equal(fitCompositeLines(1, 26).wrapTitle, false);
+  });
+
+  it("wraps the first composite title before ellipsis when a second line of room remains", () => {
+    assert.equal(fitCompositeLines(2, 36).wrapTitle, false);
+    assert.equal(fitCompositeLines(2, 62).wrapTitle, true);
   });
 });
 

@@ -16,9 +16,14 @@ export function ActivityFeed() {
     .sort((a, b) => (a.report.at < b.report.at ? 1 : -1));
 
   return (
-    <section className="flex h-full min-h-0 flex-col rounded-3xl bg-paper shadow-card" aria-label="Activity" data-activity-panel="true">
+    <section
+      className="flex h-full min-h-[160px] flex-col overflow-hidden rounded-3xl bg-paper shadow-card"
+      aria-label="Activity"
+      data-activity-panel="true"
+      style={{ minHeight: 160, minWidth: 0 }}
+    >
       <h2 className="sticky top-0 z-10 shrink-0 rounded-t-3xl bg-paper px-4 pt-3 pb-2 font-display text-xl">Activity</h2>
-      <ul className="rail-panel min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3">
+      <ul className="rail-panel min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3" style={{ minHeight: 0, overflowY: "auto" }}>
         {items.length === 0 ? <li className="px-1 text-sm text-mute">No reports yet.</li> : null}
         {items.map(({ bot, report }) => {
           const open = openId === report.id;

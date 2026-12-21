@@ -6,7 +6,9 @@ import {
   buildCompositeLines,
   capCompositeLines,
   clusterOverlaps,
+  clusterBotsByHour,
   layoutWeekSources,
+  spineColorFor,
   unionRange,
   type SourceSpan,
 } from "./composite.ts";
@@ -188,5 +190,82 @@ describe("layoutWeekSources", () => {
     );
     assert.equal(layout.stacks[0]?.start, 90);
     assert.equal(layout.stacks[0]?.end, 160);
+  });
+
+  it("folds Thursday 8 AM bots into the overlapping Quick ping block", () => {
+    const layout = layoutWeekSources([
+      item("quick", "google", 9 * 60, 9 * 60 + 10, "Quick ping", { color: "#dc2127" }),
+      item("pip", "bot", 8 * 60, 8 * 60 + 50, "Morning brief", { botName: "Pip", botId: "pip" }),
+      item("otto", "bot", 8 * 60 + 15, 8 * 60 + 65, "Inbox triage", { botName: "Otto", botId: "otto" }),
+    ]);
+    assert.equal(layout.googleOnly.length, 0);
+    assert.equal(layout.stacks.length, 1);
+    assert.equal(layout.stacks[0]?.spineColor, "#dc2127");
+    assert.deepEqual(
+      layout.stacks[0]?.lines.map((line) => [line.source, line.title]),
+      [
+        ["google", "Quick ping"],
+        ["bot", "2 bots"],
+      ],
+    );
+  });
+});
+
+describe("clusterBotsByHour", () => {
+  it("merges 8:00 and 8:30 bot runs even when their minutes do not overlap", () => {
+    const groups = clusterBotsByHour([
+      item("a", "bot", 8 * 60, 8 * 60 + 10, "A", { botName: "Pip" }),
+      item("b", "bot", 8 * 60 + 30, 8 * 60 + 40, "B", { botName: "Otto" }),
+    ]);
+    assert.equal(groups.length, 1);
+    const layout = layoutWeekSources([
+      item("a", "bot", 8 * 60, 8 * 60 + 10, "A", { botName: "Pip", botId: "pip" }),
+      item("b", "bot", 8 * 60 + 30, 8 * 60 + 40, "B", { botName: "Otto", botId: "otto" }),
+      item("c", "bot", 8 * 60 + 5, 8 * 60 + 12, "C", { botName: "Mara", botId: "mara" }),
+      item("d", "bot", 8 * 60 + 40, 8 * 60 + 48, "D", { botName: "Sol", botId: "sol" }),
+    ]);
+    assert.equal(layout.stacks.length, 1);
+    assert.equal(layout.stacks[0]?.spineColor, "#0e7c72");
+    assert.equal(layout.stacks[0]?.lines.length, 1);
+    assert.equal(layout.stacks[0]?.lines[0]?.title, "4 bots");
+  });
+
+  it("keeps a single bot line through 6 runs and splits only past 6", () => {
+    const six = Array.from({ length: 6 }, (_, index) =>
+      item(`b${index}`, "bot", 8 * 60 + index, 8 * 60 + 10 + index, `Run ${index}`, {
+        botName: `Bot ${index}`,
+        botId: `bot-${index}`,
+      }),
+    );
+    const seven = [
+      ...six,
+      item("b6", "bot", 8 * 60 + 6, 8 * 60 + 16, "Run 6", { botName: "Bot 6", botId: "bot-6" }),
+    ];
+    assert.equal(layoutWeekSources(six).stacks[0]?.lines.length, 1);
+    assert.equal(layoutWeekSources(six).stacks[0]?.lines[0]?.title, "6 bots");
+    const split = layoutWeekSources(seven).stacks[0]?.lines ?? [];
+    assert.equal(split.length, 2);
+    assert.equal(split[0]?.title, "6 bots");
+    assert.equal(split[1]?.title, "Bot 6");
+  });
+});
+
+describe("spineColorFor", () => {
+  it("prefers Google, then jot, then bot", () => {
+    assert.equal(
+      spineColorFor([
+        item("g", "google", 60, 90, "Meet", { color: "#dc2127" }),
+        item("j", "jot", 60, 80, "Note", { color: "#e07a3d" }),
+        item("b", "bot", 60, 90, "Run", { color: "#0e7c72" }),
+      ]),
+      "#dc2127",
+    );
+    assert.equal(
+      spineColorFor([
+        item("j", "jot", 60, 80, "Note", { color: "#e07a3d" }),
+        item("b", "bot", 60, 90, "Run", { color: "#0e7c72" }),
+      ]),
+      "#e07a3d",
+    );
   });
 });

@@ -1,5 +1,7 @@
+export const GRID_START_HOUR = 6;
+export const GRID_END_HOUR = 23;
 export const MIN_HOUR_PX = 40;
-export const MAX_HOUR_PX = 56;
+export const MAX_HOUR_PX = 40;
 export const BASE_HOUR_PX = 40;
 export const MIN_FONT_PX = 11;
 export const LINE_PX = 18;
@@ -23,28 +25,33 @@ export function compositeContentHeight(visibleCount: number, hiddenCount: number
 
 export function titleLineBudget(blockHeight: number): 1 | 2 {
   const inner = blockHeight - BLOCK_PAD_Y_PX * 2;
-  return inner >= LINE_PX * 2 - 2 ? 2 : 1;
+  return inner >= LINE_PX + 14 ? 2 : 1;
 }
 
 export function fitCompositeLines(lineCount: number, blockHeight: number) {
   const inner = Math.max(LINE_PX, blockHeight - BLOCK_PAD_Y_PX * 2);
   const maxLines = Math.max(1, Math.floor((inner + 0.01) / LINE_PX));
+  const canWrap = titleLineBudget(blockHeight) === 2;
   if (lineCount <= 1) {
     return {
       visibleCount: Math.max(0, lineCount),
       hiddenCount: 0,
-      wrapTitle: lineCount === 1 && maxLines >= 2,
+      wrapTitle: lineCount === 1 && canWrap,
     };
   }
   if (lineCount <= Math.min(MAX_VISIBLE_LINES, maxLines)) {
-    return { visibleCount: lineCount, hiddenCount: 0, wrapTitle: false };
+    return {
+      visibleCount: lineCount,
+      hiddenCount: 0,
+      wrapTitle: canWrap,
+    };
   }
   const visibleCount =
     maxLines >= 3 ? Math.min(MAX_VISIBLE_LINES, lineCount) : Math.max(1, Math.min(MAX_VISIBLE_LINES, maxLines - 1));
   return {
     visibleCount,
     hiddenCount: Math.max(0, lineCount - visibleCount),
-    wrapTitle: false,
+    wrapTitle: canWrap,
   };
 }
 
@@ -59,28 +66,12 @@ export function blockHeightFor(durationPx: number, contentHeight: number, short 
 export function hourRowHeights(
   startHour: number,
   endHour: number,
-  blocks: HourBlock[],
+  _blocks: HourBlock[] = [],
   basePx = BASE_HOUR_PX,
 ): number[] {
   const count = Math.max(0, endHour - startHour);
   const floor = Math.min(MAX_HOUR_PX, Math.max(MIN_HOUR_PX, basePx));
-  const heights = Array.from({ length: count }, () => floor);
-
-  for (const block of blocks) {
-    const indexes = hoursSpanned(block.start, block.end, startHour, endHour);
-    if (!indexes.length) continue;
-    const durationMin = Math.max(1, Math.max(block.end, block.start + 1) - block.start);
-    const hoursNeeded = durationMin / 60;
-    const content = Math.max(STACK_BLOCK_MIN_PX, block.contentHeight);
-    const neededSpan = Math.max(floor * hoursNeeded, content - BLOCK_OVERFLOW_PX);
-    const neededHour = neededSpan / hoursNeeded;
-    const clamped = Math.min(MAX_HOUR_PX, Math.max(floor, neededHour));
-    for (const index of indexes) {
-      heights[index] = Math.min(MAX_HOUR_PX, Math.max(heights[index] ?? floor, clamped));
-    }
-  }
-
-  return heights.map((height) => Math.min(MAX_HOUR_PX, Math.max(MIN_HOUR_PX, height)));
+  return Array.from({ length: count }, () => floor);
 }
 
 export function minutesToOffset(minutes: number, startHour: number, heights: number[]): number {

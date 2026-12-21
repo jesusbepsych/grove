@@ -70,7 +70,8 @@ import { CompositeStack } from "./composite-block";
 import { Robot } from "./robot";
 import { Roster } from "./roster-strip";
 import { CalendarSyncPill } from "./calendar-sync-pill";
-import { continueCalendarLogin, eventsFor } from "./shell";
+import { EventEditor, type EditorState } from "./event-editor";
+import { eventsFor } from "./shell";
 import { Button, fieldClass } from "./ui";
 
 export function CalendarBoard({ now }: { now: Date }) {
@@ -94,6 +95,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   const railOpen = useGrove((state) => state.railOpen);
   const setRailOpen = useGrove((state) => state.setRailOpen);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [editor, setEditor] = useState<EditorState | null>(null);
   const today = dayKey(now);
   const railTouched = useRef(false);
 
@@ -147,6 +149,13 @@ export function CalendarBoard({ now }: { now: Date }) {
             </h2>
             <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
               <CalendarSyncPill />
+              <button
+                type="button"
+                className="h-11 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"
+                onClick={() => setEditor({ mode: "create", date: selected || today })}
+              >
+                New event
+              </button>
               <button
                 type="button"
                 className="inline-flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-mist"
@@ -227,13 +236,8 @@ export function CalendarBoard({ now }: { now: Date }) {
           </div>
           {calendarMode === "live" && remote !== "google" && remote !== "idle" ? (
             <p className="mb-3 text-sm text-mute">
-              {remoteMessage || "Google Calendar isn't available yet."}{" "}
-              {showSample ? "Showing sample days." : null}{" "}
-              {remote === "login" ? (
-                <button type="button" className="text-teal-deep underline" onClick={continueCalendarLogin}>
-                  Continue with Grok
-                </button>
-              ) : null}
+              {remoteMessage || "Waiting for first routine sync."}{" "}
+              {showSample ? "Showing sample days." : null}
             </p>
           ) : null}
           <div className="min-h-0 flex-1 overflow-auto pb-3" data-calendar-scroll="true">
@@ -275,6 +279,7 @@ export function CalendarBoard({ now }: { now: Date }) {
             bots={sources.bots ? activeBots : []}
             events={sources.events ? events : []}
             jots={sources.jots ? jots : []}
+            onEdit={(event) => setEditor({ mode: "edit", event })}
             onHide={() => {
               railTouched.current = true;
               setRailOpen(false);
@@ -286,6 +291,7 @@ export function CalendarBoard({ now }: { now: Date }) {
         </aside>
       ) : null}
       </div>
+      {editor ? <EventEditor state={editor} onClose={() => setEditor(null)} /> : null}
     </div>
   );
 }
@@ -910,6 +916,7 @@ function DayDetail({
   events,
   jots,
   onHide,
+  onEdit,
 }: {
   now: Date;
   date: Date;
@@ -917,6 +924,7 @@ function DayDetail({
   events: GEvent[];
   jots: Jot[];
   onHide: () => void;
+  onEdit: (event: GEvent) => void;
 }) {
   const packed = markersFor(date, bots, events, jots);
   const dayEvents = sortDayInfoEvents(packed.dayEvents);
@@ -952,18 +960,21 @@ function DayDetail({
             return (
               <DayInfoSection key={section.id} section={section} count={dayEvents.length}>
                 {dayEvents.map((event) => (
-                  <p
+                  <button
                     key={event.id}
-                    className="flex h-11 items-center gap-2 text-sm"
+                    type="button"
+                    className="flex h-11 w-full items-center gap-2 text-left text-sm"
                     data-day-info-event="true"
                     data-all-day={event.allDay ? "true" : "false"}
+                    onClick={() => onEdit(event)}
                   >
                     <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: eventColor(event) }} />
                     <span className="min-w-0 truncate">
                       {formatEventTime(event)} · {event.title}
                       {event.location ? ` · ${event.location}` : ""}
+                      {event.pendingSync ? " · Pending sync" : ""}
                     </span>
-                  </p>
+                  </button>
                 ))}
               </DayInfoSection>
             );

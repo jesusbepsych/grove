@@ -30,6 +30,8 @@ type GroveState = {
   selectedCalendarIds: string[] | null;
   remoteCalendars: GoogleCalendarInfo[];
   lastSyncedAt: string;
+  pendingSyncCount: number;
+  failedMutations: { id: string; error: string; action: string }[];
   remoteErrorKind: string;
   showSampleCounts: boolean;
   showSampleTimers: boolean;
@@ -55,6 +57,8 @@ type GroveState = {
   toggleCalendarId: (calendarId: string) => void;
   setRemoteCalendars: (remoteCalendars: GoogleCalendarInfo[]) => void;
   setLastSyncedAt: (lastSyncedAt: string) => void;
+  setPendingSyncCount: (pendingSyncCount: number) => void;
+  setFailedMutations: (failedMutations: { id: string; error: string; action: string }[]) => void;
   setShowSampleCounts: (showSampleCounts: boolean) => void;
   setShowSampleTimers: (showSampleTimers: boolean) => void;
   setShowSampleRunning: (showSampleRunning: boolean) => void;
@@ -95,6 +99,8 @@ export const useGrove = create<GroveState>()(
       selectedCalendarIds: null,
       remoteCalendars: [],
       lastSyncedAt: "",
+      pendingSyncCount: 0,
+      failedMutations: [],
       remoteErrorKind: "",
       showSampleCounts: true,
       showSampleTimers: true,
@@ -128,6 +134,8 @@ export const useGrove = create<GroveState>()(
       },
       setRemoteCalendars: (remoteCalendars) => set({ remoteCalendars }),
       setLastSyncedAt: (lastSyncedAt) => set({ lastSyncedAt }),
+      setPendingSyncCount: (pendingSyncCount) => set({ pendingSyncCount }),
+      setFailedMutations: (failedMutations) => set({ failedMutations }),
       setShowSampleCounts: (showSampleCounts) => set({ showSampleCounts }),
       setShowSampleTimers: (showSampleTimers) => set({ showSampleTimers }),
       setShowSampleRunning: (showSampleRunning) => set({ showSampleRunning }),

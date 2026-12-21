@@ -72,6 +72,9 @@ export type GEvent = {
   calendarId?: string;
   status?: string;
   sample?: boolean;
+  /** Local edit waiting for the next routine sync. */
+  pendingSync?: boolean;
+  description?: string;
 };
 
 export type CalendarSyncMode = "live" | "sample";

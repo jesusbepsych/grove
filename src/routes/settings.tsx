@@ -1,11 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
-import { useEffect } from "react";
-import { Shell, continueCalendarLogin } from "@/components/grove/shell";
+import { Shell } from "@/components/grove/shell";
 import { Button } from "@/components/grove/ui";
-import { useRefetchWhenConnectorReady } from "@/lib/app-data/use-connector-readiness";
-import { listGoogleCalendars } from "@/lib/grove/calendar.functions";
+import {
+  dismissCalendarMutation,
+  loadSyncedCalendar,
+  retryCalendarMutation,
+  setSyncedCalendarSelected,
+} from "@/lib/grove/calendar.functions";
 import { isStaticPagesRuntime } from "@/lib/grove/google-calendar";
 import { useGrove } from "@/lib/grove/store";
 import { cn } from "@/lib/cn";
@@ -30,7 +33,7 @@ function SettingsPage() {
     <Shell>
       <h1 className="font-display text-4xl">Settings</h1>
       <p className="mt-1 max-w-lg text-sm text-mute">
-        Grove keeps jots and bots on this device. Google events load when Calendar is connected through Grok.
+        Grove keeps jots and bots on this device. Calendar days arrive when the sync routine writes them.
       </p>
       <GoogleCalendarSettings />
       <div className="mt-6 max-w-xl space-y-3">
@@ -81,50 +84,39 @@ function SettingsPage() {
 function GoogleCalendarSettings() {
   const calendarMode = useGrove((state) => state.calendarMode);
   const setCalendarMode = useGrove((state) => state.setCalendarMode);
-  const remote = useGrove((state) => state.remote);
-  const remoteMessage = useGrove((state) => state.remoteMessage);
-  const remoteErrorKind = useGrove((state) => state.remoteErrorKind);
   const remoteCalendars = useGrove((state) => state.remoteCalendars);
   const selectedCalendarIds = useGrove((state) => state.selectedCalendarIds);
   const toggleCalendarId = useGrove((state) => state.toggleCalendarId);
   const lastSyncedAt = useGrove((state) => state.lastSyncedAt);
-  const setRemoteCalendars = useGrove((state) => state.setRemoteCalendars);
+  const failedMutations = useGrove((state) => state.failedMutations);
+  const setFailedMutations = useGrove((state) => state.setFailedMutations);
   const client = useQueryClient();
   const staticSite = isStaticPagesRuntime();
   const query = useQuery({
-    queryKey: ["gcal-calendars"],
+    queryKey: ["gcal", "settings"],
     enabled: !staticSite && calendarMode === "live",
     queryFn: () =>
-      Promise.race([
-        listGoogleCalendars(),
-        new Promise<never>((_, reject) => {
-          setTimeout(() => reject(new Error("Google Calendar sync timed out.")), 15_000);
-        }),
-      ]),
+      loadSyncedCalendar({
+        data: {
+          timeMin: new Date(Date.now() - 86400000 * 40).toISOString(),
+          timeMax: new Date(Date.now() + 86400000 * 40).toISOString(),
+          selectedCalendarIds: null,
+        },
+      }),
     retry: 0,
-    staleTime: 60_000,
-  });
-  const pending = query.data?.pending === true || remote === "pending";
-  const waitStatus = useRefetchWhenConnectorReady(pending, () => {
-    void query.refetch();
+    staleTime: 30_000,
   });
 
-  const calendars = query.data?.ok ? query.data.calendars : remoteCalendars;
-  useEffect(() => {
-    if (query.data?.ok) setRemoteCalendars(query.data.calendars);
-  }, [query.data, setRemoteCalendars]);
-
-  const connected = remote === "google" || query.data?.ok === true;
+  const calendars = query.data?.calendars ?? remoteCalendars;
   const selected = selectedCalendarIds ?? calendars.filter((calendar) => calendar.selected).map((calendar) => calendar.id);
-  const listError = query.data && !query.data.ok ? query.data : null;
-  const errorKind = listError?.errorKind ?? remoteErrorKind;
-  const errorMessage = listError?.errorMessage ?? remoteMessage;
+  const syncedAt = query.data?.lastSyncedAt ?? lastSyncedAt;
+  const failed = query.data?.failed ?? failedMutations;
 
   return (
     <section className="mt-6 max-w-xl rounded-3xl bg-paper p-5 shadow-card" data-calendar-settings="true">
       <h2 className="font-display text-2xl">Google Calendar</h2>
       <p className="mt-2 text-sm text-mute">
-        Live days come through Grok's calendar connection. Sample data stays on this device.
+        Live days come from the routine sync. Sample data stays on this device.
       </p>
       <div className="mt-4 flex rounded-full bg-cream p-1" role="group" aria-label="Calendar source">
         {(["live", "sample"] as const).map((mode) => (
@@ -138,43 +130,67 @@ function GoogleCalendarSettings() {
             )}
             aria-pressed={calendarMode === mode}
           >
-            {mode === "live" ? "Live Google Calendar" : "Sample data"}
+            {mode === "live" ? "Live synced" : "Sample data"}
           </button>
         ))}
       </div>
 
       {staticSite ? (
         <p className="mt-4 text-sm text-mute" data-calendar-status="pages">
-          This published copy uses sample days. Open Grove from Grok to sync a live calendar.
+          This published copy uses sample days. The routine sync writes to the live Grove app.
         </p>
       ) : calendarMode === "sample" ? (
         <p className="mt-4 text-sm text-mute" data-calendar-status="sample">
-          Sample data is on. Switch to Live Google Calendar to read the connected account.
+          Sample data is on. Switch to Live synced to read the routine calendar.
         </p>
       ) : (
         <div className="mt-4 space-y-3">
-          <p className="text-sm" data-calendar-status={connected ? "connected" : errorKind || remote}>
-            {connected
-              ? "Connected. Grove is reading the calendars you leave checked."
-              : statusCopy(errorKind, errorMessage, waitStatus)}
+          <p className="text-sm" data-calendar-status={syncedAt ? "connected" : "waiting"}>
+            {syncedAt ? "The routine calendar is loaded." : "Waiting for first routine sync."}
           </p>
-          {connected && lastSyncedAt ? (
-            <p className="text-xs text-mute">Last synced {formatSynced(lastSyncedAt)}</p>
+          {syncedAt ? <p className="text-xs text-mute">Last synced {formatSynced(syncedAt)}</p> : null}
+          <Button
+            variant="quiet"
+            onClick={() => {
+              void query.refetch();
+              void client.invalidateQueries({ queryKey: ["gcal"] });
+            }}
+          >
+            Reload
+          </Button>
+          {failed.length > 0 ? (
+            <ul className="space-y-2" data-failed-sync="true">
+              {failed.map((item) => (
+                <li key={item.id} className="rounded-2xl bg-cream px-3 py-2 text-sm">
+                  <p>{item.error}</p>
+                  <div className="mt-2 flex gap-2">
+                    <Button
+                      variant="quiet"
+                      onClick={() => {
+                        void retryCalendarMutation({ data: { id: item.id } }).then(() => {
+                          setFailedMutations(failedMutations.filter((row) => row.id !== item.id));
+                          void client.invalidateQueries({ queryKey: ["gcal"] });
+                        });
+                      }}
+                    >
+                      Retry
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        void dismissCalendarMutation({ data: { id: item.id } }).then(() => {
+                          setFailedMutations(failedMutations.filter((row) => row.id !== item.id));
+                          void client.invalidateQueries({ queryKey: ["gcal"] });
+                        });
+                      }}
+                    >
+                      Dismiss
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
           ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="quiet"
-              onClick={() => {
-                void query.refetch();
-                void client.invalidateQueries({ queryKey: ["gcal"] });
-              }}
-            >
-              Sync now
-            </Button>
-            {errorKind === "login" || remote === "login" ? (
-              <Button onClick={continueCalendarLogin}>Continue with Grok</Button>
-            ) : null}
-          </div>
           {calendars.length > 0 ? (
             <ul className="space-y-2" data-calendar-list="true">
               {calendars.map((calendar) => {
@@ -185,7 +201,10 @@ function GoogleCalendarSettings() {
                       <input
                         type="checkbox"
                         checked={on}
-                        onChange={() => toggleCalendarId(calendar.id)}
+                        onChange={() => {
+                          toggleCalendarId(calendar.id);
+                          void setSyncedCalendarSelected({ data: { calendarId: calendar.id, selected: !on } });
+                        }}
                         aria-label={`Show ${calendar.summary}`}
                       />
                       <span
@@ -206,17 +225,6 @@ function GoogleCalendarSettings() {
       )}
     </section>
   );
-}
-
-function statusCopy(kind: string, message: string, waitStatus: string): string {
-  if (waitStatus === "not_embedded") return "Open this app from Grok to load your data.";
-  if (waitStatus === "timed_out") return "Calendar is taking longer than usual. Try Sync now.";
-  if (kind === "pending" || waitStatus === "waiting") return "Connecting to your data…";
-  if (kind === "not_connected") return "Connect this connector in Grok to load your data.";
-  if (kind === "login") return "Continue with Grok to load your data.";
-  if (kind === "scope_denied") return "This view isn't available — the app requested a tool outside its grant.";
-  if (kind === "access_denied") return "You don't have access to this data.";
-  return message || "Google Calendar isn't connected yet. Sample days stay on until it is.";
 }
 
 function formatSynced(iso: string): string {

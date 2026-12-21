@@ -1,49 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { GEvent } from "./types";
-import {
-  asRecord,
-  parseGoogleEvents,
-  text,
-  type GoogleCalendarInfo,
-} from "./google-calendar";
+import { asRecord, text, type GoogleCalendarInfo } from "./google-calendar";
+import type { EventDraft, FailedMutation } from "./calendar-store.server";
 
 export type { GoogleCalendarInfo };
 
-type CalendarFailure = {
-  ok: false;
+export type CalendarSyncResult = {
+  ok: true;
   events: GEvent[];
   calendars: GoogleCalendarInfo[];
-  pending: boolean;
-  loginRequired: boolean;
-  loginUrl?: string;
-  errorKind?: string;
-  errorMessage?: string;
+  selectedCalendarIds: string[];
+  lastSyncedAt: string | null;
+  pendingCount: number;
+  failed: FailedMutation[];
+  waiting: boolean;
 };
-
-export type CalendarSyncResult =
-  | {
-      ok: true;
-      events: GEvent[];
-      calendars: GoogleCalendarInfo[];
-      selectedCalendarIds: string[];
-      pending: false;
-      loginRequired: false;
-    }
-  | CalendarFailure;
-
-export type CalendarListResult =
-  | {
-      ok: true;
-      calendars: GoogleCalendarInfo[];
-      pending: false;
-      loginRequired: false;
-    }
-  | Omit<CalendarFailure, "events">;
-
-/** Kept for existing tests and any leftover search callers. */
-export function parseCalendarEvents(data: unknown): GEvent[] {
-  return parseGoogleEvents(data);
-}
 
 function readRange(input: unknown): { timeMin: string; timeMax: string; selectedCalendarIds: string[] | null } {
   const record = asRecord(input);
@@ -57,81 +28,128 @@ function readRange(input: unknown): { timeMin: string; timeMax: string; selected
   return { timeMin, timeMax, selectedCalendarIds };
 }
 
-function failure(result: {
-  pending: boolean;
-  loginRequired: boolean;
-  loginUrl?: string;
-  errorKind: string;
-  errorMessage: string;
-}): CalendarFailure {
+function readDraft(input: unknown): EventDraft {
+  const record = asRecord(input);
+  const title = text(record?.title);
+  const calendarId = text(record?.calendarId);
+  const start = text(record?.start);
+  const end = text(record?.end) || start;
+  if (!title || !calendarId || !start) throw new Error("Title, calendar, and start are required.");
   return {
-    ok: false,
-    events: [],
-    calendars: [],
-    pending: result.pending,
-    loginRequired: result.loginRequired,
-    loginUrl: result.loginUrl,
-    errorKind: result.errorKind,
-    errorMessage: result.errorMessage,
+    title,
+    calendarId,
+    allDay: record?.allDay === true,
+    start,
+    end,
+    location: text(record?.location) || undefined,
+    description: text(record?.description) || undefined,
   };
 }
 
-export const listGoogleCalendars = createServerFn({ method: "POST" }).handler(
-  async (): Promise<CalendarListResult> => {
-    const { listViewerCalendars } = await import("./google-calendar.server");
-    const result = await listViewerCalendars();
-    if (!result.ok) {
-      return {
-        ok: false,
-        calendars: [],
-        pending: result.pending,
-        loginRequired: result.loginRequired,
-        loginUrl: result.loginUrl,
-        errorKind: result.errorKind,
-        errorMessage: result.errorMessage,
-      };
-    }
-    return { ok: true, calendars: result.calendars, pending: false, loginRequired: false };
-  },
-);
-
-export const syncGoogleCalendar = createServerFn({ method: "POST" })
+export const loadSyncedCalendar = createServerFn({ method: "POST" })
   .validator(readRange)
   .handler(async ({ data }): Promise<CalendarSyncResult> => {
-    const { syncViewerCalendar } = await import("./google-calendar.server");
-    const result = await syncViewerCalendar(data);
-    if (!result.ok) return failure(result);
+    const { readCalendarSnapshot } = await import("./calendar-store.server");
+    const snapshot = await readCalendarSnapshot({ timeMin: data.timeMin, timeMax: data.timeMax });
+    const selected =
+      data.selectedCalendarIds ??
+      snapshot.calendars.filter((calendar) => calendar.selected).map((calendar) => calendar.id);
+    const allowed = new Set(selected);
+    const events =
+      snapshot.calendars.length === 0
+        ? snapshot.events
+        : snapshot.events.filter((event) => !event.calendarId || allowed.has(event.calendarId));
     return {
       ok: true,
-      events: result.events,
-      calendars: result.calendars,
-      selectedCalendarIds: result.selectedCalendarIds,
-      pending: false,
-      loginRequired: false,
+      events,
+      calendars: snapshot.calendars,
+      selectedCalendarIds: selected,
+      lastSyncedAt: snapshot.lastSyncedAt,
+      pendingCount: snapshot.pendingCount,
+      failed: snapshot.failed,
+      waiting: !snapshot.lastSyncedAt,
     };
   });
 
-/** Previous name used by the calendar shell; now syncs the visible window. */
-export const searchCalendar = createServerFn({ method: "POST" })
+export const saveCalendarEvent = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
-    const range = readRange(input);
-    const query = text(asRecord(input)?.query);
-    return { ...range, query };
+    const record = asRecord(input);
+    const id = text(record?.id);
+    return { id: id || undefined, draft: readDraft(input) };
   })
-  .handler(async ({ data }): Promise<CalendarSyncResult> => {
-    const { syncViewerCalendar } = await import("./google-calendar.server");
-    const result = await syncViewerCalendar({
-      timeMin: data.timeMin,
-      timeMax: data.timeMax,
-      selectedCalendarIds: data.selectedCalendarIds,
-    });
-    if (!result.ok) return failure(result);
-    return {
-      ok: true,
-      events: result.events,
-      calendars: result.calendars,
-      selectedCalendarIds: result.selectedCalendarIds,
-      pending: false,
-      loginRequired: false,
-    };
+  .handler(async ({ data }) => {
+    const { queueLocalMutation } = await import("./calendar-store.server");
+    return queueLocalMutation(data.id ? "update" : "create", data.draft, data.id);
   });
+
+export const deleteCalendarEvent = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const record = asRecord(input);
+    const id = text(record?.id);
+    const calendarId = text(record?.calendarId);
+    if (!id || !calendarId) throw new Error("Event id and calendar are required.");
+    return {
+      id,
+      calendarId,
+      title: text(record?.title) || "Event",
+      allDay: record?.allDay === true,
+      start: text(record?.start),
+      end: text(record?.end),
+    };
+  })
+  .handler(async ({ data }) => {
+    const { queueLocalMutation } = await import("./calendar-store.server");
+    return queueLocalMutation(
+      "delete",
+      {
+        title: data.title,
+        calendarId: data.calendarId,
+        allDay: data.allDay,
+        start: data.start,
+        end: data.end,
+      },
+      data.id,
+    );
+  });
+
+export const setSyncedCalendarSelected = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const record = asRecord(input);
+    const calendarId = text(record?.calendarId);
+    if (!calendarId) throw new Error("Calendar id is required.");
+    return { calendarId, selected: record?.selected === true };
+  })
+  .handler(async ({ data }) => {
+    const { setCalendarSelected } = await import("./calendar-store.server");
+    await setCalendarSelected(data.calendarId, data.selected);
+    return { ok: true };
+  });
+
+export const retryCalendarMutation = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const id = text(asRecord(input)?.id);
+    if (!id) throw new Error("Mutation id is required.");
+    return { id };
+  })
+  .handler(async ({ data }) => {
+    const { retryFailedMutation } = await import("./calendar-store.server");
+    await retryFailedMutation(data.id);
+    return { ok: true };
+  });
+
+export const dismissCalendarMutation = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const id = text(asRecord(input)?.id);
+    if (!id) throw new Error("Mutation id is required.");
+    return { id };
+  })
+  .handler(async ({ data }) => {
+    const { dismissFailedMutation } = await import("./calendar-store.server");
+    await dismissFailedMutation(data.id);
+    return { ok: true };
+  });
+
+/** Kept so older imports still resolve; live sync now reads Postgres. */
+export const syncGoogleCalendar = loadSyncedCalendar;
+export const listGoogleCalendars = loadSyncedCalendar;
+export const searchCalendar = loadSyncedCalendar;

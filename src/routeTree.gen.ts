@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as BotsRouteImport } from './routes/bots'
 import { Route as MemoireRouteImport } from './routes/memoire'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as ApiWebhooksCalendarSyncRouteImport } from './routes/api/webhooks/calendar-sync'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,18 +35,25 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksCalendarSyncRoute = ApiWebhooksCalendarSyncRouteImport.update({
+  id: '/api/webhooks/calendar-sync',
+  path: '/api/webhooks/calendar-sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/bots': typeof BotsRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
+  '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/bots': typeof BotsRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
+  '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,21 @@ export interface FileRoutesById {
   '/bots': typeof BotsRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
+  '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/bots' | '/memoire' | '/settings'
+  fullPaths:
+    '/' | '/bots' | '/memoire' | '/settings' | '/api/webhooks/calendar-sync'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/bots' | '/memoire' | '/settings'
-  id: '__root__' | '/' | '/bots' | '/memoire' | '/settings'
+  to: '/' | '/bots' | '/memoire' | '/settings' | '/api/webhooks/calendar-sync'
+  id:
+    | '__root__'
+    | '/'
+    | '/bots'
+    | '/memoire'
+    | '/settings'
+    | '/api/webhooks/calendar-sync'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +83,7 @@ export interface RootRouteChildren {
   BotsRoute: typeof BotsRoute
   MemoireRoute: typeof MemoireRoute
   SettingsRoute: typeof SettingsRoute
+  ApiWebhooksCalendarSyncRoute: typeof ApiWebhooksCalendarSyncRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +116,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/calendar-sync': {
+      id: '/api/webhooks/calendar-sync'
+      path: '/api/webhooks/calendar-sync'
+      fullPath: '/api/webhooks/calendar-sync'
+      preLoaderRoute: typeof ApiWebhooksCalendarSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +131,7 @@ const rootRouteChildren: RootRouteChildren = {
   BotsRoute: BotsRoute,
   MemoireRoute: MemoireRoute,
   SettingsRoute: SettingsRoute,
+  ApiWebhooksCalendarSyncRoute: ApiWebhooksCalendarSyncRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import type { GEvent } from "./types";
 import { asRecord, text, type GoogleCalendarInfo } from "./google-calendar";
 import type { EventDraft, FailedMutation } from "./calendar-store.server";
+import type { ManualSyncTriggerResult } from "./calendar-sync-trigger";
 
 export type { GoogleCalendarInfo };
 
@@ -167,6 +168,16 @@ export const dismissCalendarMutation = createServerFn({ method: "POST" })
     await dismissFailedMutation(userId, data.id);
     return { ok: true };
   });
+
+/** Ask the signed-in viewer's routine to pull Google Calendar now. */
+export const triggerManualCalendarSync = createServerFn({ method: "POST" }).handler(
+  async (): Promise<ManualSyncTriggerResult> => {
+    const { requireCalendarViewer } = await import("./calendar-viewer.server");
+    await requireCalendarViewer();
+    const { triggerGroveSyncWebhook } = await import("./calendar-sync-trigger.server");
+    return triggerGroveSyncWebhook();
+  },
+);
 
 /** Kept so older imports still resolve; live sync now reads Postgres. */
 export const syncGoogleCalendar = loadSyncedCalendar;

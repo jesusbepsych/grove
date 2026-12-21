@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
+import { RefreshCw } from "lucide-react";
 import { Shell } from "@/components/grove/shell";
 import { Button } from "@/components/grove/ui";
 import {
@@ -11,6 +12,7 @@ import {
 } from "@/lib/grove/calendar.functions";
 import { isStaticPagesRuntime } from "@/lib/grove/google-calendar";
 import { useGrove } from "@/lib/grove/store";
+import { useManualCalendarSync } from "@/lib/grove/use-manual-calendar-sync";
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/settings")({ component: SettingsPage });
@@ -91,7 +93,9 @@ function GoogleCalendarSettings() {
   const failedMutations = useGrove((state) => state.failedMutations);
   const setFailedMutations = useGrove((state) => state.setFailedMutations);
   const client = useQueryClient();
+  const manual = useManualCalendarSync();
   const staticSite = isStaticPagesRuntime();
+  const syncing = manual.phase === "syncing";
   const query = useQuery({
     queryKey: ["gcal", "settings"],
     enabled: !staticSite && calendarMode === "live",
@@ -116,7 +120,7 @@ function GoogleCalendarSettings() {
     <section className="mt-6 max-w-xl rounded-3xl bg-paper p-5 shadow-card" data-calendar-settings="true">
       <h2 className="font-display text-2xl">Google Calendar</h2>
       <p className="mt-2 text-sm text-mute">
-        Live days come from the routine sync. Sample data stays on this device.
+        Live days come from the routine sync. Sync asks Google Calendar for fresh days now. Sample data stays on this device.
       </p>
       <div className="mt-4 flex rounded-full bg-cream p-1" role="group" aria-label="Calendar source">
         {(["live", "sample"] as const).map((mode) => (
@@ -145,19 +149,34 @@ function GoogleCalendarSettings() {
         </p>
       ) : (
         <div className="mt-4 space-y-3">
-          <p className="text-sm" data-calendar-status={syncedAt ? "connected" : "waiting"}>
-            {syncedAt ? "The routine calendar is loaded." : "Waiting for first routine sync."}
+          <p className="text-sm" data-calendar-status={syncing ? "syncing" : syncedAt ? "connected" : "waiting"}>
+            {syncing
+              ? "Syncing with Google Calendar…"
+              : syncedAt
+                ? "The routine calendar is loaded."
+                : "Waiting for first routine sync."}
           </p>
           {syncedAt ? <p className="text-xs text-mute">Last synced {formatSynced(syncedAt)}</p> : null}
           <Button
             variant="quiet"
+            disabled={syncing}
+            data-manual-sync={manual.phase}
             onClick={() => {
-              void query.refetch();
-              void client.invalidateQueries({ queryKey: ["gcal"] });
+              void manual.start();
             }}
           >
-            Reload
+            <RefreshCw className={cn("size-3.5", syncing && "animate-spin")} aria-hidden="true" />
+            {syncing ? "Syncing…" : "Sync"}
           </Button>
+          {manual.detail && !syncing ? (
+            <p
+              className={cn("text-sm", manual.phase === "error" || manual.phase === "missing_secret" ? "text-clay" : "text-mute")}
+              role="status"
+              data-manual-sync-detail={manual.phase}
+            >
+              {manual.detail}
+            </p>
+          ) : null}
           {failed.length > 0 ? (
             <ul className="space-y-2" data-failed-sync="true">
               {failed.map((item) => (

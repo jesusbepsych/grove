@@ -164,17 +164,18 @@ describe("buildComposite", () => {
 });
 
 describe("layoutWeekSources", () => {
-  it("renders Google-only overlaps as one cluster block, not per-item columns", () => {
+  it("keeps overlapping Google events as separate blocks for column layout", () => {
     const layout = layoutWeekSources([
       item("g1", "google", 60, 120, "Studio pairing"),
       item("g2", "google", 90, 150, "Call with Ren"),
     ]);
-    assert.equal(layout.blocks.length, 1);
+    assert.equal(layout.blocks.length, 2);
     assert.deepEqual(
-      layout.blocks[0]?.lines.events.map((line) => line.title),
+      layout.blocks.map((block) => block.lines.events[0]?.title),
       ["Studio pairing", "Call with Ren"],
     );
     assert.equal(layout.blocks[0]?.lines.bots.length, 0);
+    assert.equal(layout.blocks[1]?.lines.bots.length, 0);
   });
 
   it("aggregates overlapping bot-only runs into one stack", () => {
@@ -189,50 +190,55 @@ describe("layoutWeekSources", () => {
     assert.equal(layout.blocks[0]?.lines.bots[0]?.title, "2 bots");
   });
 
-  it("builds a composite when Google events overlap a bot run", () => {
+  it("keeps Google events separate from overlapping bot runs", () => {
     const layout = layoutWeekSources([
       item("g1", "google", 90, 150, "Roadmap"),
       item("g2", "google", 100, 160, "Budget sync"),
       item("bot", "bot", 90, 140, "Edit pass", { botName: "Mara" }),
     ]);
-    assert.equal(layout.blocks.length, 1);
+    assert.equal(layout.blocks.length, 3);
     assert.deepEqual(
-      flattenClusterLines(layout.blocks[0]!.lines).map((line) => line.source),
+      layout.blocks.map((block) => block.sources.join(",")),
       ["google", "google", "bot"],
     );
-    assert.equal(layout.blocks[0]?.start, 90);
-    assert.equal(layout.blocks[0]?.end, 160);
+    assert.equal(layout.blocks[2]?.lines.bots[0]?.title, "Mara");
   });
 
-  it("folds Thursday 8 AM bots into the overlapping Quick ping block", () => {
+  it("keeps Thursday 8 AM bots off the overlapping Quick ping event", () => {
     const layout = layoutWeekSources([
       item("quick", "google", 9 * 60, 9 * 60 + 10, "Quick ping", { color: "#dc2127" }),
       item("pip", "bot", 8 * 60, 8 * 60 + 50, "Morning brief", { botName: "Pip", botId: "pip" }),
       item("otto", "bot", 8 * 60 + 15, 8 * 60 + 65, "Inbox triage", { botName: "Otto", botId: "otto" }),
     ]);
-    assert.equal(layout.blocks.length, 1);
-    assert.equal(layout.blocks[0]?.start, 8 * 60);
-    assert.equal(layout.blocks[0]?.spineColor, "#dc2127");
+    assert.equal(layout.blocks.length, 2);
+    const eventBlock = layout.blocks.find((block) => block.sources.includes("google"));
+    const botBlock = layout.blocks.find((block) => block.sources.includes("bot"));
+    assert.equal(eventBlock?.spineColor, "#dc2127");
     assert.deepEqual(
-      layout.blocks[0]?.lines.events.map((line) => line.title),
+      eventBlock?.lines.events.map((line) => line.title),
       ["Quick ping"],
     );
+    assert.equal(eventBlock?.lines.bots.length, 0);
+    assert.equal(botBlock?.start, 8 * 60);
     assert.deepEqual(
-      layout.blocks[0]?.lines.bots.map((line) => line.title),
+      botBlock?.lines.bots.map((line) => line.title),
       ["2 bots"],
     );
   });
 
-  it("builds Tuesday 8 AM as one Morning standup cluster with 2 bots", () => {
+  it("keeps Tuesday Morning standup separate from the 2 bot runs", () => {
     const layout = layoutWeekSources([
       item("standup", "google", 8 * 60, 8 * 60 + 45, "Morning standup", { color: "#5484ed" }),
       item("pip", "bot", 8 * 60, 8 * 60 + 50, "Morning brief", { botName: "Pip", botId: "pip" }),
       item("otto", "bot", 8 * 60 + 15, 8 * 60 + 65, "Inbox triage", { botName: "Otto", botId: "otto" }),
     ]);
-    assert.equal(layout.blocks.length, 1);
-    assert.equal(layout.blocks[0]?.spineColor, "#5484ed");
-    assert.equal(layout.blocks[0]?.lines.events[0]?.title, "Morning standup");
-    assert.equal(layout.blocks[0]?.lines.bots[0]?.title, "2 bots");
+    assert.equal(layout.blocks.length, 2);
+    const eventBlock = layout.blocks.find((block) => block.sources.includes("google"));
+    const botBlock = layout.blocks.find((block) => block.sources.includes("bot"));
+    assert.equal(eventBlock?.spineColor, "#5484ed");
+    assert.equal(eventBlock?.lines.events[0]?.title, "Morning standup");
+    assert.equal(eventBlock?.lines.bots.length, 0);
+    assert.equal(botBlock?.lines.bots[0]?.title, "2 bots");
   });
 });
 

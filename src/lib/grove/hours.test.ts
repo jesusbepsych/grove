@@ -15,11 +15,16 @@ import {
   clusterContentHeight,
   compositeContentHeight,
   fitCompositeLines,
+  eventShowsLocation,
+  eventShowsTime,
+  eventTitleLineClamp,
   hourOffset,
   hourRowHeights,
   minutesToOffset,
+  timedEventBlockHeight,
   titleLineBudget,
   totalHourHeight,
+  uniformHourHeights,
 } from "./hours.ts";
 
 describe("hourRowHeights", () => {
@@ -117,6 +122,45 @@ describe("fitCompositeLines", () => {
   it("wraps the first composite title before ellipsis when a second line of room remains", () => {
     assert.equal(fitCompositeLines(2, 36).wrapTitle, false);
     assert.equal(fitCompositeLines(2, 62).wrapTitle, true);
+  });
+});
+
+describe("uniformHourHeights", () => {
+  it("keeps every week hour at the same 40px so multi-hour events span cleanly", () => {
+    const heights = uniformHourHeights(GRID_START_HOUR, GRID_END_HOUR);
+    assert.equal(heights.length, 17);
+    assert.ok(heights.every((height) => height === BASE_HOUR_PX));
+  });
+});
+
+describe("timedEventBlockHeight", () => {
+  it("lets a 4-hour 9:30–13:30 event span four hour rows instead of a 26–56px pill", () => {
+    const heights = uniformHourHeights(GRID_START_HOUR, GRID_END_HOUR);
+    const start = 9 * 60 + 30;
+    const end = 13 * 60 + 30;
+    const height = timedEventBlockHeight(start, end, GRID_START_HOUR, heights);
+    const fourHours = 4 * BASE_HOUR_PX;
+    assert.equal(height, fourHours);
+    assert.ok(height > MAX_CLUSTER_BLOCK_PX);
+    assert.equal(minutesToOffset(start, GRID_START_HOUR, heights), 3.5 * BASE_HOUR_PX);
+    assert.equal(minutesToOffset(end, GRID_START_HOUR, heights), 7.5 * BASE_HOUR_PX);
+  });
+
+  it("still keeps a short event at the single-line minimum", () => {
+    const heights = uniformHourHeights(GRID_START_HOUR, GRID_END_HOUR);
+    assert.equal(timedEventBlockHeight(9 * 60, 9 * 60 + 10, GRID_START_HOUR, heights), SINGLE_LINE_BLOCK_PX);
+  });
+});
+
+describe("event block content budget", () => {
+  it("shows the time range from 42px and location from 72px", () => {
+    assert.equal(eventShowsTime(41), false);
+    assert.equal(eventShowsTime(42), true);
+    assert.equal(eventShowsLocation(71), false);
+    assert.equal(eventShowsLocation(72), true);
+    assert.equal(eventTitleLineClamp(26), 1);
+    assert.equal(eventTitleLineClamp(42), 2);
+    assert.equal(eventTitleLineClamp(72), 3);
   });
 });
 

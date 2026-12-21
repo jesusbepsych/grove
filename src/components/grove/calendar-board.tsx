@@ -22,6 +22,7 @@ import {
   eventMinutes,
   eventOnDay,
   formatEventTime,
+  formatMinutesRange,
   jotDoneOn,
   jotOccursOn,
   jotSwatch,
@@ -34,21 +35,23 @@ import type { Bot, GEvent, Jot } from "@/lib/grove/types";
 import {
   BOT_SPINE_COLOR,
   JOT_SPINE_COLOR,
-  clusterLineCount,
-  layoutWeekSources,
   type SourceSpan,
 } from "@/lib/grove/composite";
 import {
   BASE_HOUR_PX,
   GRID_END_HOUR,
   GRID_START_HOUR,
-  clusterBlockHeight,
-  clusterContentHeight,
   hourOffset,
-  hourRowHeights,
   minutesToOffset,
   totalHourHeight,
+  uniformHourHeights,
 } from "@/lib/grove/hours";
+import {
+  companionChipBox,
+  eventColumnBox,
+  layoutWeekDay,
+  type TimedEventSpan,
+} from "@/lib/grove/week-layout";
 import {
   DAY_INFO_SECTIONS,
   dayInfoRoutines,
@@ -60,13 +63,14 @@ import { defaultRailOpen } from "@/lib/grove/rail";
 import { DayInfoJotList, DayInfoUndoToast, useDayInfoJotRemoval } from "./day-info-jots";
 import {
   BLOCK_EDGE_GUTTER_PX,
-  clusterLineCountForWidth,
   readWeekGridMetrics,
   weekGridMetrics,
   type WeekGridMetrics,
 } from "@/lib/grove/week-grid";
 import { ActivityFeed } from "./activity-feed";
-import { CompositeStack } from "./composite-block";
+import { CompanionChip } from "./composite-block";
+import { EventOverflowChip } from "./event-overflow";
+import { TimedEventBlock } from "./timed-event-block";
 import { Robot } from "./robot";
 import { Roster } from "./roster-strip";
 import { CalendarSyncPill } from "./calendar-sync-pill";
@@ -251,6 +255,7 @@ export function CalendarBoard({ now }: { now: Date }) {
               events={sources.events ? events : []}
               jots={sources.jots ? jots : []}
               railOpen={railOpen}
+              onEdit={(event) => setEditor({ mode: "edit", event })}
             />
           ) : (
             <MonthGrid
@@ -471,6 +476,7 @@ function WeekGrid(props: GridProps) {
           events={props.events}
           jots={props.jots}
           railOpen={Boolean(props.railOpen)}
+          onEdit={props.onEdit}
         />
       </div>
     </div>
@@ -488,6 +494,7 @@ function WeekHours({
   events,
   jots,
   railOpen,
+  onEdit,
 }: {
   days: Date[];
   hours: number[];
@@ -499,32 +506,22 @@ function WeekHours({
   events: GEvent[];
   jots: Jot[];
   railOpen: boolean;
+  onEdit?: (event: GEvent) => void;
 }) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [metrics, setMetrics] = useState<WeekGridMetrics>(() => weekGridMetrics(0));
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
+  const heights = uniformHourHeights(START_HOUR, END_HOUR, BASE_HOUR_PX);
   const models = days.map((date) => {
     const fills = eventSpans(date, { now, focus: date, weekStartsOn: 0, selected, bots, events, jots });
     const routines = routineBlocks(date, { now, focus: date, weekStartsOn: 0, selected, bots, events, jots });
     const timedJots = jotSpans(date, jots);
-    const sources = [...fills.map(googleSource), ...routines.map(botSource), ...timedJots];
-    return { date, layout: layoutWeekSources(sources) };
+    return {
+      date,
+      fills,
+      companions: [...routines.map(botSource), ...timedJots],
+    };
   });
-  const heights = hourRowHeights(
-    START_HOUR,
-    END_HOUR,
-    models.flatMap(({ layout }) =>
-      layout.blocks.map((block) => {
-        const lineCount = clusterLineCountForWidth(clusterLineCount(block.lines), metrics.blockWidth);
-        return {
-          start: block.start,
-          end: block.end,
-          contentHeight: clusterBlockHeight(0, clusterContentHeight(lineCount)),
-        };
-      }),
-    ),
-    BASE_HOUR_PX,
-  );
   const nowTop = minutesToOffset(nowMinutes, START_HOUR, heights);
 
   useLayoutEffect(() => {
@@ -568,8 +565,10 @@ function WeekHours({
           </span>
         ))}
       </div>
-      {models.map(({ date, layout }) => {
+      {models.map(({ date, fills, companions }) => {
         const key = dayKey(date);
+        const columnWidth =
+          columnWidths[key] > 0 ? columnWidths[key]! : metrics.columnWidth || metrics.blockWidth;
         return (
           <DayColumn
             key={key}
@@ -577,15 +576,14 @@ function WeekHours({
             selected={key === selected}
             hours={hours}
             heights={heights}
-            blocks={layout.blocks}
+            fills={fills}
+            companions={companions}
+            events={events}
             now={now}
             bots={bots}
             today={key === dayKey(now)}
-            blockWidth={
-              columnWidths[key] > 0
-                ? Math.max(0, columnWidths[key]! - BLOCK_EDGE_GUTTER_PX * 2)
-                : metrics.blockWidth
-            }
+            columnWidth={columnWidth}
+            onEdit={onEdit}
           />
         );
       })}
@@ -603,22 +601,38 @@ function DayColumn({
   selected,
   hours,
   heights,
-  blocks,
+  fills,
+  companions,
+  events,
   now,
   bots,
   today,
-  blockWidth,
+  columnWidth,
+  onEdit,
 }: {
   day: string;
   selected: boolean;
   hours: number[];
   heights: number[];
-  blocks: ReturnType<typeof layoutWeekSources>["blocks"];
+  fills: EventFill[];
+  companions: SourceSpan[];
+  events: GEvent[];
   now: Date;
   bots: Bot[];
   today: boolean;
-  blockWidth: number;
+  columnWidth: number;
+  onEdit?: (event: GEvent) => void;
 }) {
+  const innerWidth = Math.max(0, columnWidth - BLOCK_EDGE_GUTTER_PX * 2);
+  const layout = layoutWeekDay({
+    events: fills,
+    companions,
+    columnWidth: innerWidth,
+    heights,
+    startHour: START_HOUR,
+  });
+  const eventsById = new Map(events.map((event) => [event.id, event]));
+
   return (
     <div
       onClick={() => useGrove.getState().setSelected(day)}
@@ -634,18 +648,57 @@ function DayColumn({
           style={{ height: heights[index] ?? BASE_HOUR_PX }}
         />
       ))}
-      {blocks.map((block) => {
-        const top = minutesToOffset(block.start, START_HOUR, heights);
-        const lineCount = clusterLineCountForWidth(clusterLineCount(block.lines), blockWidth);
-        const contentHeight = clusterContentHeight(lineCount);
+      {layout.events.map((placed) => {
+        const box = eventColumnBox(placed.col, placed.cols, innerWidth);
+        const source = eventsById.get(placed.item.id);
         return (
-          <CompositeStack
-            key={block.id}
-            block={block}
-            top={top}
-            height={clusterBlockHeight(0, contentHeight)}
-            left={BLOCK_EDGE_GUTTER_PX}
-            width={blockWidth > 0 ? blockWidth : undefined}
+          <TimedEventBlock
+            key={placed.item.id}
+            event={placed.item}
+            top={placed.top}
+            height={placed.height}
+            left={box.left}
+            width={box.width}
+            titleInset={placed.titleInset}
+            onOpen={() => {
+              useGrove.getState().setSelected(day);
+              if (source) onEdit?.(source);
+            }}
+          />
+        );
+      })}
+      {layout.overflow.map((slot) => {
+        const box = eventColumnBox(slot.col, slot.cols, innerWidth);
+        return (
+          <EventOverflowChip
+            key={slot.id}
+            count={slot.events.length}
+            events={slot.events.map((item) => ({
+              id: item.id,
+              title: item.title,
+              startLabel: formatMinutesRange(item.start, item.end),
+              endLabel: "",
+              color: item.color,
+              ink: "#1a2b28",
+            }))}
+            style={{
+              top: slot.top,
+              height: Math.max(18, Math.min(slot.height, 26)),
+              left: box.left,
+              width: box.width,
+            }}
+          />
+        );
+      })}
+      {layout.companions.map((chip) => {
+        const box = companionChipBox(chip, columnWidth);
+        return (
+          <CompanionChip
+            key={chip.id}
+            chip={chip}
+            top={chip.top}
+            left={box.left}
+            width={box.width}
             now={now}
             bots={bots}
             onSelect={() => useGrove.getState().setSelected(day)}
@@ -670,7 +723,7 @@ type TimedBlock = {
   bot?: Bot;
 };
 
-type EventFill = TimedBlock & { color: string; duration: number };
+type EventFill = TimedEventSpan;
 
 function inkOn(hex: string) {
   const value = Number.parseInt(hex.slice(1), 16);
@@ -684,14 +737,6 @@ function hourLabel(hour: number) {
   const suffix = hour >= 12 ? "PM" : "AM";
   const h = hour % 12 === 0 ? 12 : hour % 12;
   return `${h} ${suffix}`;
-}
-
-function minutesLabel(minutes: number) {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  const suffix = h >= 12 ? "pm" : "am";
-  const hour = h % 12 === 0 ? 12 : h % 12;
-  return m ? `${hour}:${String(m).padStart(2, "0")}${suffix}` : `${hour}${suffix}`;
 }
 
 function routineBlocks(date: Date, props: GridProps): TimedBlock[] {
@@ -739,21 +784,10 @@ function eventSpans(date: Date, props: GridProps): EventFill[] {
       end: Math.min(end, windowEnd),
       duration,
       color: eventColor(event),
+      location: event.location,
     });
   }
   return fills;
-}
-
-function googleSource(fill: EventFill): SourceSpan {
-  return {
-    id: fill.id,
-    title: fill.title,
-    start: fill.start,
-    end: fill.end,
-    source: "google",
-    color: fill.color,
-    duration: fill.duration,
-  };
 }
 
 function botSource(block: TimedBlock): SourceSpan {
@@ -806,6 +840,7 @@ type GridProps = {
   events: GEvent[];
   jots: Jot[];
   railOpen?: boolean;
+  onEdit?: (event: GEvent) => void;
 };
 
 function DayCell({

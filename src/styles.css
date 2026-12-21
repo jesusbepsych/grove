@@ -311,6 +311,24 @@
   white-space: normal;
 }
 
+.week-title-wrap-3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.timed-event-block {
+  box-sizing: border-box;
+}
+
+.companion-pill {
+  box-sizing: border-box;
+}
+
 .week-title-line {
   display: block;
   overflow: hidden;

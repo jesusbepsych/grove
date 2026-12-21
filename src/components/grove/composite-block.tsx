@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  buildComposite,
   flattenClusterLines,
   type ClusterLines,
   type CompositeBlock,
@@ -8,7 +9,8 @@ import {
   type SourceSpan,
 } from "@/lib/grove/composite";
 import type { Bot } from "@/lib/grove/types";
-import { BLOCK_PAD_Y_PX, LINE_PX } from "@/lib/grove/hours";
+import { BLOCK_PAD_Y_PX, COMPANION_CHIP_PX, LINE_PX } from "@/lib/grove/hours";
+import type { CompanionChipModel } from "@/lib/grove/week-layout";
 import {
   BLOCK_EDGE_GUTTER_PX,
   BOT_AVATAR_GAP_PX,
@@ -192,6 +194,7 @@ function BotLine({
   items,
   onSelect,
   onOpenBot,
+  compact = false,
 }: {
   line: CompositeLine;
   now: Date;
@@ -199,6 +202,7 @@ function BotLine({
   items: CompositeBlock["items"];
   onSelect: () => void;
   onOpenBot: (botId: string) => void;
+  compact?: boolean;
 }) {
   const runs = items.filter((item) => line.itemIds.includes(item.id));
   const runAvatars = runBots(line, items, bots);
@@ -223,6 +227,7 @@ function BotLine({
         label={label}
         onSelect={onSelect}
         onOpenBot={onOpenBot}
+        compact={compact}
       />
     );
   }
@@ -242,7 +247,7 @@ function BotLine({
         if (loneBot) onOpenBot(loneBot.id);
       }}
     >
-      <BotGlyph now={now} bots={lineBots} runCount={Math.max(line.itemIds.length, 1)} />
+      <BotGlyph now={now} bots={lineBots} runCount={Math.max(line.itemIds.length, 1)} compact={compact} />
     </button>
   );
 }
@@ -256,6 +261,7 @@ function BotRunsButton({
   label,
   onSelect,
   onOpenBot,
+  compact = false,
 }: {
   line: CompositeLine;
   runs: SourceSpan[];
@@ -265,6 +271,7 @@ function BotRunsButton({
   label: string;
   onSelect: () => void;
   onOpenBot: (botId: string) => void;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -332,7 +339,12 @@ function BotRunsButton({
           });
         }}
       >
-        <BotGlyph now={now} bots={lineBots} runCount={Math.max(line.itemIds.length, lineBots.length, 1)} />
+        <BotGlyph
+          now={now}
+          bots={lineBots}
+          runCount={Math.max(line.itemIds.length, lineBots.length, 1)}
+          compact={compact}
+        />
       </button>
       {open
         ? createPortal(
@@ -381,8 +393,18 @@ function BotRunsButton({
   );
 }
 
-function BotGlyph({ now, bots, runCount }: { now: Date; bots: Bot[]; runCount: number }) {
-  const layout = botAvatarLayout(runCount);
+function BotGlyph({
+  now,
+  bots,
+  runCount,
+  compact = false,
+}: {
+  now: Date;
+  bots: Bot[];
+  runCount: number;
+  compact?: boolean;
+}) {
+  const layout = botAvatarLayout(runCount, compact ? 1 : undefined);
   const shown = bots.slice(0, layout.avatarCount);
   const avatarSpan =
     shown.length <= 0 ? 0 : shown.length * BOT_AVATAR_PX + Math.max(0, shown.length - 1) * BOT_AVATAR_GAP_PX;
@@ -414,5 +436,79 @@ function BotGlyph({ now, bots, runCount }: { now: Date; bots: Bot[]; runCount: n
         </span>
       ) : null}
     </span>
+  );
+}
+
+export function CompanionChip({
+  chip,
+  top,
+  left,
+  width,
+  now,
+  bots,
+  onSelect,
+  onOpenBot,
+}: {
+  chip: CompanionChipModel;
+  top: number;
+  left: number;
+  width: number;
+  now: Date;
+  bots: Bot[];
+  onSelect: () => void;
+  onOpenBot: (botId: string) => void;
+}) {
+  const block = buildComposite(chip.items);
+  if (!chip.overlay) {
+    return (
+      <CompositeStack
+        block={block}
+        top={top}
+        height={COMPANION_CHIP_PX}
+        left={left}
+        width={width}
+        now={now}
+        bots={bots}
+        onSelect={onSelect}
+        onOpenBot={onOpenBot}
+      />
+    );
+  }
+
+  const botLine = block.lines.bots[0];
+  const jotLine = block.lines.jots[0];
+  return (
+    <div
+      className="week-event companion-pill absolute z-30 overflow-hidden rounded-full bg-paper text-left shadow-sm"
+      data-companion-chip="true"
+      data-companion-kind={chip.kind}
+      data-companion-overlay="true"
+      data-cluster-start={String(chip.start)}
+      style={{ top, left, width, height: COMPANION_CHIP_PX }}
+    >
+      <span
+        className="absolute inset-y-1 left-1 w-[3px] rounded-full"
+        data-spine="true"
+        style={{ backgroundColor: chip.color }}
+        aria-hidden="true"
+      />
+      <div className="flex h-full items-center pr-1.5 pl-2.5">
+        {botLine ? (
+          <BotLine
+            line={botLine}
+            now={now}
+            bots={bots}
+            items={block.items}
+            onSelect={onSelect}
+            onOpenBot={onOpenBot}
+            compact
+          />
+        ) : jotLine ? (
+          <JotLine line={jotLine} onSelect={onSelect} />
+        ) : (
+          <span className="truncate text-[11px] font-medium text-ink">{chip.title}</span>
+        )}
+      </div>
+    </div>
   );
 }

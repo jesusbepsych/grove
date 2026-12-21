@@ -61,10 +61,11 @@ export function blockFitsDayColumn(
   return block.left >= column.left + gutterPx - 0.5 && block.right <= column.right - gutterPx + 0.5;
 }
 
-export function botAvatarLayout(runCount: number): BotAvatarLayout {
+export function botAvatarLayout(runCount: number, cap = BOT_AVATAR_VISIBLE_CAP): BotAvatarLayout {
   const runs = Number.isFinite(runCount) ? Math.max(0, Math.floor(runCount)) : 0;
-  if (runs <= BOT_AVATAR_VISIBLE_CAP) return { avatarCount: runs, overflowCount: 0 };
-  return { avatarCount: BOT_AVATAR_VISIBLE_CAP, overflowCount: runs - BOT_AVATAR_VISIBLE_CAP };
+  const visibleCap = Math.max(1, Math.floor(cap) || BOT_AVATAR_VISIBLE_CAP);
+  if (runs <= visibleCap) return { avatarCount: runs, overflowCount: 0 };
+  return { avatarCount: visibleCap, overflowCount: runs - visibleCap };
 }
 
 export function botLineLabel(names: string[], runCount: number): string {

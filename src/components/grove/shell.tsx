@@ -1,15 +1,26 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { addDays, endOfMonth, max, min, parseISO, startOfDay, startOfMonth } from "date-fns";
+import {
+  addDays,
+  endOfMonth,
+  endOfWeek,
+  max,
+  min,
+  parseISO,
+  startOfDay,
+  startOfMonth,
+  startOfWeek,
+} from "date-fns";
 import { BookOpen, Bot, CalendarDays, Search, Settings } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { redirectToLoginIfRequired } from "@/lib/app-data/login";
 import { useRefetchWhenConnectorReady } from "@/lib/app-data/use-connector-readiness";
 import { cn } from "@/lib/cn";
-import { searchCalendar } from "@/lib/grove/calendar.functions";
+import { syncGoogleCalendar } from "@/lib/grove/calendar.functions";
+import { isStaticPagesRuntime, resolveDisplayedEvents } from "@/lib/grove/google-calendar";
 import { densityLevel, densityScore, openCount, sampleEvents } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
-import type { GEvent } from "@/lib/grove/types";
+import type { CalendarSyncMode, GEvent, RemoteKind, ViewMode, WeekStart } from "@/lib/grove/types";
 import { useNow } from "./clock";
 import { DensityChip, DensityScene } from "./density";
 import { BotPanel } from "./bot-panel";
@@ -141,9 +152,10 @@ function useDensityReading() {
   const showSample = useGrove((state) => state.showSample);
   const remote = useGrove((state) => state.remote);
   const remoteEvents = useGrove((state) => state.remoteEvents);
+  const calendarMode = useGrove((state) => state.calendarMode);
   const selected = useGrove((state) => state.selected);
   if (!now) return null;
-  const events = eventsFor(now, remote, remoteEvents, showSample);
+  const events = eventsFor(now, remote, remoteEvents, showSample, calendarMode);
   const picked = selected ? parseISO(selected) : now;
   const anchor = picked < startOfDay(now) ? startOfDay(now) : startOfDay(picked);
   return {
@@ -154,32 +166,64 @@ function useDensityReading() {
 
 export function eventsFor(
   now: Date,
-  remote: ReturnType<typeof useGrove.getState>["remote"],
+  remote: RemoteKind,
   remoteEvents: GEvent[],
   showSample: boolean,
+  calendarMode: CalendarSyncMode = "live",
 ): GEvent[] {
-  if (remote === "google") return remoteEvents;
-  if (showSample) return sampleEvents(now);
-  return [];
+  return resolveDisplayedEvents({
+    mode: calendarMode,
+    remote,
+    remoteEvents,
+    showSample,
+    sample: sampleEvents(now),
+  });
+}
+
+export function visibleCalendarRange(
+  now: Date,
+  cursor: string,
+  view: ViewMode,
+  weekStartsOn: WeekStart,
+): { timeMin: string; timeMax: string } {
+  const anchor = cursor ? parseISO(cursor) : now;
+  const visibleStart =
+    view === "week"
+      ? startOfWeek(anchor, { weekStartsOn })
+      : startOfWeek(startOfMonth(anchor), { weekStartsOn });
+  const visibleEnd =
+    view === "week"
+      ? addDays(startOfWeek(anchor, { weekStartsOn }), 7)
+      : addDays(endOfWeek(endOfMonth(anchor), { weekStartsOn }), 1);
+  const timeMin = addDays(min([startOfDay(now), visibleStart]), -1);
+  const timeMax = addDays(max([addDays(startOfDay(now), 28), visibleEnd]), 1);
+  return { timeMin: timeMin.toISOString(), timeMax: timeMax.toISOString() };
 }
 
 function CalendarSync() {
   const now = useNow();
   const cursor = useGrove((state) => state.cursor);
+  const view = useGrove((state) => state.view);
+  const weekStartsOn = useGrove((state) => state.weekStartsOn);
+  const calendarMode = useGrove((state) => state.calendarMode);
+  const selectedCalendarIds = useGrove((state) => state.selectedCalendarIds);
   const setRemote = useGrove((state) => state.setRemote);
-  const anchor = now && cursor ? parseISO(cursor) : now;
-  const range = now && anchor
-    ? {
-        timeMin: min([startOfDay(now), startOfMonth(anchor)]).toISOString(),
-        timeMax: max([addDays(startOfDay(now), 28), addDays(endOfMonth(anchor), 28)]).toISOString(),
-      }
-    : null;
+  const setRemoteCalendars = useGrove((state) => state.setRemoteCalendars);
+  const setLastSyncedAt = useGrove((state) => state.setLastSyncedAt);
+  const range = now ? visibleCalendarRange(now, cursor, view, weekStartsOn) : null;
 
-  const staticSite = import.meta.env.BASE_URL !== "/";
+  const staticSite = isStaticPagesRuntime();
   const query = useQuery({
-    queryKey: ["gcal", range?.timeMin, range?.timeMax],
-    enabled: Boolean(range) && !staticSite,
-    queryFn: () => searchCalendar({ data: range! }),
+    queryKey: ["gcal", range?.timeMin, range?.timeMax, selectedCalendarIds],
+    enabled: Boolean(range) && !staticSite && calendarMode === "live",
+    queryFn: () =>
+      syncGoogleCalendar({
+        data: {
+          timeMin: range!.timeMin,
+          timeMax: range!.timeMax,
+          selectedCalendarIds,
+        },
+      }),
     staleTime: 60_000,
   });
 
@@ -189,22 +233,32 @@ function CalendarSync() {
   });
 
   useEffect(() => {
+    if (staticSite || calendarMode === "sample") {
+      setRemote("idle", []);
+      return;
+    }
+    if (query.isError) {
+      setRemote("error", [], "Couldn't load Google Calendar.", "", "error");
+      return;
+    }
     const data = query.data;
     if (!data) return;
     if (data.ok) {
+      setRemoteCalendars(data.calendars);
+      setLastSyncedAt(new Date().toISOString());
       setRemote("google", data.events);
       return;
     }
     if (data.loginRequired) {
-      setRemote("login", [], data.errorMessage ?? "Continue with Grok to load your calendar.", data.loginUrl);
+      setRemote("login", [], data.errorMessage ?? "Continue with Grok to load your calendar.", data.loginUrl, "login");
       return;
     }
     if (data.pending) {
-      setRemote("pending", [], "Google Calendar is still connecting.");
+      setRemote("pending", [], "Google Calendar is still connecting.", "", "pending");
       return;
     }
-    setRemote("error", [], data.errorMessage ?? "Couldn't load Google Calendar.");
-  }, [query.data, setRemote]);
+    setRemote("error", [], data.errorMessage ?? "Couldn't load Google Calendar.", "", data.errorKind ?? "error");
+  }, [calendarMode, query.data, query.isError, setLastSyncedAt, setRemote, setRemoteCalendars, staticSite]);
 
   return null;
 }

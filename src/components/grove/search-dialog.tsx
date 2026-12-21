@@ -16,6 +16,7 @@ export function SearchDialog() {
   const remote = useGrove((state) => state.remote);
   const remoteEvents = useGrove((state) => state.remoteEvents);
   const showSample = useGrove((state) => state.showSample);
+  const calendarMode = useGrove((state) => state.calendarMode);
   const setSelected = useGrove((state) => state.setSelected);
   const setCursor = useGrove((state) => state.setCursor);
   const setOpenBot = useGrove((state) => state.setOpenBot);
@@ -28,7 +29,7 @@ export function SearchDialog() {
   const results = useMemo(() => {
     if (!needle || !now) return { jots: [], routines: [], events: [] };
     const bots = withSampleBots(storedBots, showSampleRunning, now);
-    const events = eventsFor(now, remote, remoteEvents, showSample);
+    const events = eventsFor(now, remote, remoteEvents, showSample, calendarMode);
     return {
       jots: jots.filter((jot) => jot.title.toLowerCase().includes(needle)).slice(0, 6),
       routines: bots
@@ -45,7 +46,7 @@ export function SearchDialog() {
         .slice(0, 6),
       events: events.filter((event) => event.title.toLowerCase().includes(needle)).slice(0, 6),
     };
-  }, [needle, now, jots, storedBots, showSampleRunning, remote, remoteEvents, showSample]);
+  }, [needle, now, jots, storedBots, showSampleRunning, remote, remoteEvents, showSample, calendarMode]);
 
   if (!open) return null;
 

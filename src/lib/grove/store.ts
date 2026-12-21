@@ -327,7 +327,10 @@ export const useGrove = create<GroveState>()(
       merge: (persisted, current) => {
         const incoming = persisted && typeof persisted === "object" ? { ...(persisted as Record<string, unknown>) } : {};
         delete incoming.railOpen;
-        return { ...current, ...incoming, railOpen: current.railOpen } as typeof current;
+        const persistedBots = Array.isArray(incoming.bots) ? (incoming.bots as Bot[]) : current.bots;
+        const seen = new Set(persistedBots.map((bot) => bot.id));
+        const bots = [...persistedBots, ...seedBots().filter((bot) => !seen.has(bot.id))];
+        return { ...current, ...incoming, bots, railOpen: current.railOpen } as typeof current;
       },
       partialize: (state) => ({
         jots: state.jots,

@@ -1,12 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  COMPOSITE_LINE_CAP,
+  buildClusterLines,
   buildComposite,
   buildCompositeLines,
-  capCompositeLines,
+  clusterLineCount,
   clusterOverlaps,
-  clusterBotsByHour,
+  clusterTimedItems,
+  flattenClusterLines,
   layoutWeekSources,
   spineColorFor,
   unionRange,
@@ -64,9 +65,35 @@ describe("clusterOverlaps", () => {
   });
 });
 
-describe("buildCompositeLines", () => {
-  it("orders Google events, then one aggregated bot line, then jots", () => {
-    const lines = buildCompositeLines([
+describe("clusterTimedItems", () => {
+  it("clusters every timed source together instead of splitting Google from bots", () => {
+    const clusters = clusterTimedItems([
+      item("standup", "google", 8 * 60, 8 * 60 + 45, "Morning standup"),
+      item("pip", "bot", 8 * 60, 8 * 60 + 50, "Morning brief", { botName: "Pip", botId: "pip" }),
+      item("otto", "bot", 8 * 60 + 15, 8 * 60 + 65, "Inbox triage", { botName: "Otto", botId: "otto" }),
+    ]);
+    assert.equal(clusters.length, 1);
+    assert.deepEqual(
+      clusters[0]?.map((entry) => entry.id).sort(),
+      ["otto", "pip", "standup"],
+    );
+  });
+
+  it("merges 8:00 and 8:30 bot runs into one cluster even when minutes do not overlap", () => {
+    const clusters = clusterTimedItems([
+      item("a", "bot", 8 * 60, 8 * 60 + 10, "A", { botName: "Pip", botId: "pip" }),
+      item("b", "bot", 8 * 60 + 30, 8 * 60 + 40, "B", { botName: "Otto", botId: "otto" }),
+      item("c", "bot", 8 * 60 + 5, 8 * 60 + 12, "C", { botName: "Nia", botId: "nia" }),
+      item("d", "bot", 8 * 60 + 35, 8 * 60 + 42, "D", { botName: "Lumen", botId: "lumen" }),
+    ]);
+    assert.equal(clusters.length, 1);
+    assert.equal(clusters[0]?.length, 4);
+  });
+});
+
+describe("buildClusterLines", () => {
+  it("emits events, then bots, then jots in the structured lines object", () => {
+    const lines = buildClusterLines([
       item("jot-1", "jot", 60, 90, "Water the fern"),
       item("bot-2", "bot", 70, 120, "Inbox triage", { botName: "Otto", botId: "otto" }),
       item("g-2", "google", 80, 140, "Call with Ren"),
@@ -74,7 +101,19 @@ describe("buildCompositeLines", () => {
       item("g-1", "google", 60, 120, "Studio pairing"),
     ]);
     assert.deepEqual(
-      lines.map((line) => [line.source, line.title]),
+      lines.events.map((line) => line.title),
+      ["Studio pairing", "Call with Ren"],
+    );
+    assert.deepEqual(
+      lines.bots.map((line) => line.title),
+      ["2 bots"],
+    );
+    assert.deepEqual(
+      lines.jots.map((line) => line.title),
+      ["Water the fern"],
+    );
+    assert.deepEqual(
+      flattenClusterLines(lines).map((line) => [line.source, line.title]),
       [
         ["google", "Studio pairing"],
         ["google", "Call with Ren"],
@@ -104,63 +143,38 @@ describe("buildCompositeLines", () => {
     assert.equal(lines[0]?.title, "Pip");
     assert.deepEqual(lines[0]?.botIds, ["pip"]);
   });
-
-  it("aggregates identical-source jots in the same slot", () => {
-    const lines = buildCompositeLines([
-      item("j1", "jot", 60, 90, "Water the fern"),
-      item("j2", "jot", 70, 100, "Return books"),
-    ]);
-    assert.equal(lines.length, 1);
-    assert.equal(lines[0]?.source, "jot");
-    assert.equal(lines[0]?.title, "Water the fern · Return books");
-  });
-});
-
-describe("capCompositeLines", () => {
-  it("keeps two visible lines and moves the rest behind +N more", () => {
-    const lines = buildCompositeLines([
-      item("g1", "google", 60, 120, "One"),
-      item("g2", "google", 65, 125, "Two"),
-      item("g3", "google", 70, 130, "Three"),
-      item("g4", "google", 75, 135, "Four"),
-      item("bot", "bot", 60, 110, "Edit pass", { botName: "Mara" }),
-      item("jot", "jot", 60, 80, "Pack bag"),
-    ]);
-    const capped = capCompositeLines(lines);
-    assert.equal(capped.visibleLines.length, COMPOSITE_LINE_CAP);
-    assert.equal(capped.hiddenLines.length, 4);
-    assert.deepEqual(
-      capped.visibleLines.map((line) => line.title),
-      ["One", "Two"],
-    );
-    assert.deepEqual(
-      capped.hiddenLines.map((line) => line.source),
-      ["google", "google", "bot", "jot"],
-    );
-  });
 });
 
 describe("buildComposite", () => {
-  it("uses the union range and a primary Google spine color", () => {
+  it("builds one cluster block with a structured lines object and a single spine color", () => {
     const block = buildComposite([
       item("g", "google", 90, 150, "Critique", { color: "#ffb878" }),
       item("bot", "bot", 60, 110, "Sketch hour", { botName: "Nia", color: "#0e7c72" }),
+      item("jot", "jot", 70, 90, "Pack bag", { color: "#e07a3d" }),
     ]);
     assert.equal(block.start, 60);
     assert.equal(block.end, 150);
     assert.equal(block.spineColor, "#ffb878");
-    assert.deepEqual(block.sources, ["google", "bot"]);
+    assert.deepEqual(block.sources, ["google", "bot", "jot"]);
+    assert.equal(block.lines.events[0]?.title, "Critique");
+    assert.equal(block.lines.bots[0]?.title, "Nia");
+    assert.equal(block.lines.jots[0]?.title, "Pack bag");
+    assert.equal(clusterLineCount(block.lines), 3);
   });
 });
 
 describe("layoutWeekSources", () => {
-  it("leaves Google-only overlaps for column packing", () => {
+  it("renders Google-only overlaps as one cluster block, not per-item columns", () => {
     const layout = layoutWeekSources([
-      item("g1", "google", 60, 120),
-      item("g2", "google", 90, 150),
+      item("g1", "google", 60, 120, "Studio pairing"),
+      item("g2", "google", 90, 150, "Call with Ren"),
     ]);
-    assert.equal(layout.stacks.length, 0);
-    assert.equal(layout.googleOnly.length, 2);
+    assert.equal(layout.blocks.length, 1);
+    assert.deepEqual(
+      layout.blocks[0]?.lines.events.map((line) => line.title),
+      ["Studio pairing", "Call with Ren"],
+    );
+    assert.equal(layout.blocks[0]?.lines.bots.length, 0);
   });
 
   it("aggregates overlapping bot-only runs into one stack", () => {
@@ -168,12 +182,11 @@ describe("layoutWeekSources", () => {
       item("bot-a", "bot", 60, 110, "Morning brief", { botName: "Pip" }),
       item("bot-b", "bot", 75, 125, "Inbox triage", { botName: "Otto" }),
     ]);
-    assert.equal(layout.googleOnly.length, 0);
-    assert.equal(layout.stacks.length, 1);
-    assert.equal(layout.stacks[0]?.start, 60);
-    assert.equal(layout.stacks[0]?.end, 125);
-    assert.equal(layout.stacks[0]?.lines.length, 1);
-    assert.equal(layout.stacks[0]?.lines[0]?.source, "bot");
+    assert.equal(layout.blocks.length, 1);
+    assert.equal(layout.blocks[0]?.start, 60);
+    assert.equal(layout.blocks[0]?.end, 125);
+    assert.equal(layout.blocks[0]?.lines.bots.length, 1);
+    assert.equal(layout.blocks[0]?.lines.bots[0]?.title, "2 bots");
   });
 
   it("builds a composite when Google events overlap a bot run", () => {
@@ -182,14 +195,13 @@ describe("layoutWeekSources", () => {
       item("g2", "google", 100, 160, "Budget sync"),
       item("bot", "bot", 90, 140, "Edit pass", { botName: "Mara" }),
     ]);
-    assert.equal(layout.googleOnly.length, 0);
-    assert.equal(layout.stacks.length, 1);
+    assert.equal(layout.blocks.length, 1);
     assert.deepEqual(
-      layout.stacks[0]?.lines.map((line) => line.source),
+      flattenClusterLines(layout.blocks[0]!.lines).map((line) => line.source),
       ["google", "google", "bot"],
     );
-    assert.equal(layout.stacks[0]?.start, 90);
-    assert.equal(layout.stacks[0]?.end, 160);
+    assert.equal(layout.blocks[0]?.start, 90);
+    assert.equal(layout.blocks[0]?.end, 160);
   });
 
   it("folds Thursday 8 AM bots into the overlapping Quick ping block", () => {
@@ -198,36 +210,49 @@ describe("layoutWeekSources", () => {
       item("pip", "bot", 8 * 60, 8 * 60 + 50, "Morning brief", { botName: "Pip", botId: "pip" }),
       item("otto", "bot", 8 * 60 + 15, 8 * 60 + 65, "Inbox triage", { botName: "Otto", botId: "otto" }),
     ]);
-    assert.equal(layout.googleOnly.length, 0);
-    assert.equal(layout.stacks.length, 1);
-    assert.equal(layout.stacks[0]?.spineColor, "#dc2127");
+    assert.equal(layout.blocks.length, 1);
+    assert.equal(layout.blocks[0]?.start, 8 * 60);
+    assert.equal(layout.blocks[0]?.spineColor, "#dc2127");
     assert.deepEqual(
-      layout.stacks[0]?.lines.map((line) => [line.source, line.title]),
-      [
-        ["google", "Quick ping"],
-        ["bot", "2 bots"],
-      ],
+      layout.blocks[0]?.lines.events.map((line) => line.title),
+      ["Quick ping"],
     );
+    assert.deepEqual(
+      layout.blocks[0]?.lines.bots.map((line) => line.title),
+      ["2 bots"],
+    );
+  });
+
+  it("builds Tuesday 8 AM as one Morning standup cluster with 2 bots", () => {
+    const layout = layoutWeekSources([
+      item("standup", "google", 8 * 60, 8 * 60 + 45, "Morning standup", { color: "#5484ed" }),
+      item("pip", "bot", 8 * 60, 8 * 60 + 50, "Morning brief", { botName: "Pip", botId: "pip" }),
+      item("otto", "bot", 8 * 60 + 15, 8 * 60 + 65, "Inbox triage", { botName: "Otto", botId: "otto" }),
+    ]);
+    assert.equal(layout.blocks.length, 1);
+    assert.equal(layout.blocks[0]?.spineColor, "#5484ed");
+    assert.equal(layout.blocks[0]?.lines.events[0]?.title, "Morning standup");
+    assert.equal(layout.blocks[0]?.lines.bots[0]?.title, "2 bots");
   });
 });
 
-describe("clusterBotsByHour", () => {
-  it("merges 8:00 and 8:30 bot runs even when their minutes do not overlap", () => {
-    const groups = clusterBotsByHour([
-      item("a", "bot", 8 * 60, 8 * 60 + 10, "A", { botName: "Pip" }),
-      item("b", "bot", 8 * 60 + 30, 8 * 60 + 40, "B", { botName: "Otto" }),
-    ]);
-    assert.equal(groups.length, 1);
+describe("8:00 and 8:30 cluster merge", () => {
+  it("emits one 4 bots line for Wednesday and Thursday 8:00 plus 8:30", () => {
     const layout = layoutWeekSources([
-      item("a", "bot", 8 * 60, 8 * 60 + 10, "A", { botName: "Pip", botId: "pip" }),
-      item("b", "bot", 8 * 60 + 30, 8 * 60 + 40, "B", { botName: "Otto", botId: "otto" }),
-      item("c", "bot", 8 * 60 + 5, 8 * 60 + 12, "C", { botName: "Mara", botId: "mara" }),
-      item("d", "bot", 8 * 60 + 40, 8 * 60 + 48, "D", { botName: "Sol", botId: "sol" }),
+      item("pip", "bot", 8 * 60, 8 * 60 + 10, "Morning brief", { botName: "Pip", botId: "pip" }),
+      item("otto", "bot", 8 * 60 + 15, 8 * 60 + 25, "Inbox triage", { botName: "Otto", botId: "otto" }),
+      item("nia", "bot", 8 * 60 + 30, 8 * 60 + 40, "Late brief", { botName: "Nia", botId: "nia" }),
+      item("lumen", "bot", 8 * 60 + 30, 8 * 60 + 40, "Late check-in", { botName: "Lumen", botId: "lumen" }),
     ]);
-    assert.equal(layout.stacks.length, 1);
-    assert.equal(layout.stacks[0]?.spineColor, "#0e7c72");
-    assert.equal(layout.stacks[0]?.lines.length, 1);
-    assert.equal(layout.stacks[0]?.lines[0]?.title, "4 bots");
+    assert.equal(layout.blocks.length, 1);
+    assert.equal(layout.blocks[0]?.spineColor, "#0e7c72");
+    assert.equal(layout.blocks[0]?.lines.bots.length, 1);
+    assert.equal(layout.blocks[0]?.lines.bots[0]?.title, "4 bots");
+    assert.equal(
+      layout.blocks.flatMap((block) => block.lines.bots.map((line) => line.title)).filter((title) => title === "2 bots")
+        .length,
+      0,
+    );
   });
 
   it("keeps a single bot line through 6 runs and splits only past 6", () => {
@@ -241,9 +266,9 @@ describe("clusterBotsByHour", () => {
       ...six,
       item("b6", "bot", 8 * 60 + 6, 8 * 60 + 16, "Run 6", { botName: "Bot 6", botId: "bot-6" }),
     ];
-    assert.equal(layoutWeekSources(six).stacks[0]?.lines.length, 1);
-    assert.equal(layoutWeekSources(six).stacks[0]?.lines[0]?.title, "6 bots");
-    const split = layoutWeekSources(seven).stacks[0]?.lines ?? [];
+    assert.equal(layoutWeekSources(six).blocks[0]?.lines.bots.length, 1);
+    assert.equal(layoutWeekSources(six).blocks[0]?.lines.bots[0]?.title, "6 bots");
+    const split = layoutWeekSources(seven).blocks[0]?.lines.bots ?? [];
     assert.equal(split.length, 2);
     assert.equal(split[0]?.title, "6 bots");
     assert.equal(split[1]?.title, "Bot 6");

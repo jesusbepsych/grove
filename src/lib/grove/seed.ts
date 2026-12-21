@@ -190,6 +190,44 @@ export function seedBots(): Bot[] {
           "Otto parked the form at the top of next week so it doesn't pretend to be done.",
       },
     ]),
+    {
+      ...bot("nia", "Nia", "creative", 21, 3, [
+        {
+          id: "nia-r1",
+          at: daysAgo(1, 8),
+          summary: "Late brief stayed on the Wednesday and Thursday board.",
+          detail: "Nia left two notes from the 8:30 pass. Neither needs a reply today.",
+        },
+      ]),
+      routines: [
+        routine(
+          "nia-late-brief",
+          "Late brief",
+          [3, 4],
+          "08:30",
+          "Scan the morning board and leave one late note.",
+        ),
+      ],
+    },
+    {
+      ...bot("lumen", "Lumen", "wellness", 9, 2, [
+        {
+          id: "lumen-r1",
+          at: daysAgo(0, 8),
+          summary: "Second 8:30 check-in stayed short.",
+          detail: "Lumen asked one question and stopped.",
+        },
+      ]),
+      routines: [
+        routine(
+          "lumen-check",
+          "Late check-in",
+          [3, 4],
+          "08:30",
+          "Ask how the morning feels. Keep it to one line.",
+        ),
+      ],
+    },
   ];
 }
 

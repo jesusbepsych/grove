@@ -93,6 +93,14 @@
   color: var(--color-clay);
 }
 
+.hour-row,
+[data-hour-row] {
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  box-sizing: border-box;
+}
+
 .week-event {
   outline: 2px solid transparent;
   outline-offset: -2px;

@@ -12,7 +12,7 @@ import {
   subMonths,
   subWeeks,
 } from "date-fns";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
@@ -33,35 +33,25 @@ import { useGrove } from "@/lib/grove/store";
 import type { Bot, GEvent, Jot } from "@/lib/grove/types";
 import {
   BOT_SPINE_COLOR,
+  JOT_SPINE_COLOR,
+  clusterLineCount,
   layoutWeekSources,
   type SourceSpan,
 } from "@/lib/grove/composite";
 import {
   BASE_HOUR_PX,
-  BLOCK_GAP_PX,
-  BLOCK_PAD_Y_PX,
   GRID_END_HOUR,
   GRID_START_HOUR,
-  LINE_PX,
-  blockHeightFor,
-  compositeContentHeight,
+  clusterBlockHeight,
+  clusterContentHeight,
   hourOffset,
   hourRowHeights,
   minutesToOffset,
-  titleLineBudget,
   totalHourHeight,
 } from "@/lib/grove/hours";
-import {
-  SHORT_EVENT_PX,
-  columnMetrics,
-  eventBlockHeight,
-  isShortEvent,
-  layoutDayEvents,
-} from "@/lib/grove/overlap";
 import { defaultRailOpen } from "@/lib/grove/rail";
 import { ActivityFeed } from "./activity-feed";
 import { CompositeStack } from "./composite-block";
-import { EventOverflowChip } from "./event-overflow";
 import { Robot } from "./robot";
 import { Roster } from "./roster-strip";
 import { continueCalendarLogin, eventsFor } from "./shell";
@@ -447,6 +437,7 @@ function WeekGrid(props: GridProps) {
           nowMinutes={nowMinutes}
           bots={props.bots}
           events={props.events}
+          jots={props.jots}
         />
       </div>
     </div>
@@ -462,6 +453,7 @@ function WeekHours({
   nowMinutes,
   bots,
   events,
+  jots,
 }: {
   days: Date[];
   hours: number[];
@@ -471,33 +463,16 @@ function WeekHours({
   nowMinutes: number;
   bots: Bot[];
   events: GEvent[];
+  jots: Jot[];
 }) {
   const models = days.map((date) => {
-    const fills = eventSpans(date, { now, focus: date, weekStartsOn: 0, selected, bots, events, jots: [] });
-    const routines = routineBlocks(date, { now, focus: date, weekStartsOn: 0, selected, bots, events, jots: [] });
-    const sources = [...fills.map(googleSource), ...routines.map(botSource)];
-    return { date, fills, layout: layoutWeekSources(sources) };
+    const fills = eventSpans(date, { now, focus: date, weekStartsOn: 0, selected, bots, events, jots });
+    const routines = routineBlocks(date, { now, focus: date, weekStartsOn: 0, selected, bots, events, jots });
+    const timedJots = jotSpans(date, jots);
+    const sources = [...fills.map(googleSource), ...routines.map(botSource), ...timedJots];
+    return { date, layout: layoutWeekSources(sources) };
   });
-  const heights = hourRowHeights(
-    START_HOUR,
-    END_HOUR,
-    models.flatMap(({ fills, layout }) => [
-      ...layout.stacks.map((stack) => ({
-        start: stack.start,
-        end: stack.end,
-        contentHeight: compositeContentHeight(stack.lines.length > 2 ? 2 : stack.lines.length, Math.max(0, stack.lines.length - 2)),
-      })),
-      ...layout.googleOnly.map((item) => {
-        const fill = fills.find((entry) => entry.id === item.id);
-        return {
-          start: item.start,
-          end: item.end,
-          contentHeight: fill && isShortEvent(fill.start, fill.end, fill.duration) ? SHORT_EVENT_PX : BLOCK_PAD_Y_PX * 2 + LINE_PX * 2,
-        };
-      }),
-    ]),
-    BASE_HOUR_PX,
-  );
+  const heights = hourRowHeights(START_HOUR, END_HOUR, [], BASE_HOUR_PX);
   const nowTop = minutesToOffset(nowMinutes, START_HOUR, heights);
 
   return (
@@ -513,7 +488,7 @@ function WeekHours({
           </span>
         ))}
       </div>
-      {models.map(({ date, fills, layout }) => {
+      {models.map(({ date, layout }) => {
         const key = dayKey(date);
         return (
           <DayColumn
@@ -522,8 +497,7 @@ function WeekHours({
             selected={key === selected}
             hours={hours}
             heights={heights}
-            fills={fills.filter((fill) => layout.googleOnly.some((item) => item.id === fill.id))}
-            stacks={layout.stacks}
+            blocks={layout.blocks}
             now={now}
             bots={bots}
             today={key === dayKey(now)}
@@ -544,8 +518,7 @@ function DayColumn({
   selected,
   hours,
   heights,
-  fills,
-  stacks,
+  blocks,
   now,
   bots,
   today,
@@ -554,31 +527,13 @@ function DayColumn({
   selected: boolean;
   hours: number[];
   heights: number[];
-  fills: EventFill[];
-  stacks: ReturnType<typeof layoutWeekSources>["stacks"];
+  blocks: ReturnType<typeof layoutWeekSources>["blocks"];
   now: Date;
   bots: Bot[];
   today: boolean;
 }) {
-  const columnRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-
-  useLayoutEffect(() => {
-    const node = columnRef.current;
-    if (!node) return;
-    const update = () => setWidth(node.clientWidth);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  const layout = width > 0 ? layoutDayEvents(fills, width) : { placed: [], overflow: [], fitColumns: 4 };
-  const nextStartById = nextStartInColumn(layout.placed);
-
   return (
     <div
-      ref={columnRef}
       onClick={() => useGrove.getState().setSelected(day)}
       className={cn("relative border-l border-line/50", selected && "bg-[#e4f3ef] shadow-[inset_3px_0_0_#0e7c72]")}
     >
@@ -586,109 +541,20 @@ function DayColumn({
         <div
           key={hour}
           data-hour-row={hour}
-          className="border-t border-line/50"
+          className="hour-row border-t border-line/50"
           style={{ height: heights[index] ?? BASE_HOUR_PX }}
         />
       ))}
-      {layout.placed.map(({ item, col, cols }) => {
-        const top = minutesToOffset(item.start, START_HOUR, heights);
-        const short = isShortEvent(item.start, item.end, item.duration);
-        const spanPx = minutesToOffset(Math.max(item.end, item.start), START_HOUR, heights) - top - BLOCK_GAP_PX;
-        const rawHeight = eventBlockHeight(item.start, item.end, item.duration, spanPx);
-        const nextStart = nextStartById.get(item.id);
-        const room =
-          nextStart === undefined
-            ? Number.POSITIVE_INFINITY
-            : minutesToOffset(nextStart, START_HOUR, heights) - top - BLOCK_GAP_PX;
-        const contentHeight = short ? SHORT_EVENT_PX : BLOCK_PAD_Y_PX * 2 + LINE_PX * 2;
-        const height = Math.max(
-          SHORT_EVENT_PX,
-          short ? SHORT_EVENT_PX : Math.min(blockHeightFor(rawHeight, contentHeight), Math.max(SHORT_EVENT_PX, room)),
-        );
-        const wrapTarget = BLOCK_PAD_Y_PX * 2 + LINE_PX * 2;
-        const grownHeight = short ? height : Math.max(height, Math.min(wrapTarget, Math.max(height, room)));
-        const wrapTitle = !short && titleLineBudget(grownHeight) === 2;
-        const box = columnMetrics(col, cols, width);
-        const ink = inkOn(item.color);
-        return (
-          <button
-            key={item.id}
-            type="button"
-            data-week-event={item.id}
-            data-short-event={short ? "true" : undefined}
-            onClick={(event) => {
-              event.stopPropagation();
-              useGrove.getState().setSelected(day);
-            }}
-            className={cn(
-              "week-event absolute z-0 overflow-hidden rounded-md text-left",
-              short ? "flex h-[18px] items-center gap-1 bg-transparent px-0.5" : "px-1",
-            )}
-            style={{
-              top,
-              height: grownHeight,
-              minHeight: SHORT_EVENT_PX,
-              left: box.left,
-              width: box.width,
-              paddingTop: short ? 0 : BLOCK_PAD_Y_PX,
-              paddingBottom: short ? 0 : BLOCK_PAD_Y_PX,
-              backgroundColor: short ? "transparent" : item.color,
-              color: short ? "var(--color-ink)" : ink,
-            }}
-            title={`${item.title} · ${minutesLabel(item.start)}–${minutesLabel(item.end)}`}
-          >
-            {short ? (
-              <>
-                <span
-                  className="size-[18px] shrink-0 rounded-sm"
-                  style={{ backgroundColor: item.color }}
-                  aria-hidden="true"
-                />
-                <span className="week-title-line min-w-0 text-[11px] font-medium leading-[18px]">{item.title}</span>
-              </>
-            ) : (
-              <span className={cn("text-[11px] font-medium", wrapTitle ? "week-title-wrap" : "week-title-line")}>{item.title}</span>
-            )}
-          </button>
-        );
-      })}
-      {layout.overflow.map((slot) => {
-        const top = minutesToOffset(slot.start, START_HOUR, heights);
-        const height = Math.max(SHORT_EVENT_PX, minutesToOffset(slot.end, START_HOUR, heights) - top - 1);
-        const box = columnMetrics(slot.col, slot.cols, width);
-        return (
-          <EventOverflowChip
-            key={slot.id}
-            count={slot.events.length}
-            events={slot.events.map((item) => ({
-              id: item.id,
-              title: item.title,
-              startLabel: minutesLabel(item.start),
-              endLabel: minutesLabel(item.end),
-              color: item.color,
-              ink: inkOn(item.color),
-            }))}
-            style={
-              slot.cols === 1
-                ? { top: top + Math.max(0, height - 20), height: 18, left: 1, right: 1, width: "auto" }
-                : { top, height: Math.min(height, 28), left: box.left, width: box.width }
-            }
-          />
-        );
-      })}
-      {stacks.map((block) => {
+      {blocks.map((block) => {
         const top = minutesToOffset(block.start, START_HOUR, heights);
-        const timeHeight = Math.max(SHORT_EVENT_PX, minutesToOffset(block.end, START_HOUR, heights) - top - BLOCK_GAP_PX);
-        const visibleCount = Math.min(2, block.lines.length);
-        const hiddenCount = Math.max(0, block.lines.length - 2);
-        const contentHeight = compositeContentHeight(visibleCount, hiddenCount);
-        const wrapHeight = contentHeight + LINE_PX;
+        const durationPx = Math.max(0, minutesToOffset(block.end, START_HOUR, heights) - top);
+        const contentHeight = clusterContentHeight(clusterLineCount(block.lines));
         return (
           <CompositeStack
             key={block.id}
             block={block}
             top={top}
-            height={Math.max(blockHeightFor(timeHeight, contentHeight), wrapHeight)}
+            height={clusterBlockHeight(durationPx, contentHeight)}
             now={now}
             bots={bots}
             onSelect={() => useGrove.getState().setSelected(day)}
@@ -787,25 +653,6 @@ function eventSpans(date: Date, props: GridProps): EventFill[] {
   return fills;
 }
 
-function nextStartInColumn(placed: { item: EventFill; col: number }[]) {
-  const next = new Map<string, number>();
-  const byCol = new Map<number, EventFill[]>();
-  for (const entry of placed) {
-    const list = byCol.get(entry.col) ?? [];
-    list.push(entry.item);
-    byCol.set(entry.col, list);
-  }
-  for (const list of byCol.values()) {
-    const ordered = [...list].sort((a, b) => a.start - b.start || a.end - b.end);
-    for (let index = 0; index < ordered.length - 1; index += 1) {
-      const current = ordered[index]!;
-      const following = ordered[index + 1]!;
-      if (following.start >= current.end) next.set(current.id, following.start);
-    }
-  }
-  return next;
-}
-
 function googleSource(fill: EventFill): SourceSpan {
   return {
     id: fill.id,
@@ -829,6 +676,34 @@ function botSource(block: TimedBlock): SourceSpan {
     botId: block.bot?.id,
     botName: block.bot?.name,
   };
+}
+
+function jotSpans(date: Date, jots: Jot[]): SourceSpan[] {
+  const windowStart = START_HOUR * 60;
+  const windowEnd = END_HOUR * 60;
+  return jots.flatMap((jot) => {
+    if (!jotOccursOn(jot, date)) return [];
+    const timed = jot as Jot & { time?: string; minutes?: number };
+    if (!timed.time && timed.minutes == null) return [];
+    const start =
+      timed.minutes ??
+      (() => {
+        const [h, m] = (timed.time ?? "0:00").split(":").map((part) => Number(part));
+        return (h || 0) * 60 + (m || 0);
+      })();
+    const end = start + 30;
+    if (end <= windowStart || start >= windowEnd) return [];
+    return [
+      {
+        id: jot.id,
+        title: jot.title,
+        start: Math.max(start, windowStart),
+        end: Math.min(end, windowEnd),
+        source: "jot" as const,
+        color: JOT_SPINE_COLOR,
+      },
+    ];
+  });
 }
 
 type GridProps = {

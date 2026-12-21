@@ -2,13 +2,18 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   BASE_HOUR_PX,
+  BLOCK_OVERFLOW_PX,
   GRID_END_HOUR,
   GRID_START_HOUR,
   LINE_PX,
+  MAX_CLUSTER_BLOCK_PX,
   MAX_HOUR_PX,
   MIN_FONT_PX,
   MIN_HOUR_PX,
+  SINGLE_LINE_BLOCK_PX,
   blockHeightFor,
+  clusterBlockHeight,
+  clusterContentHeight,
   compositeContentHeight,
   fitCompositeLines,
   hourOffset,
@@ -39,6 +44,7 @@ describe("hourRowHeights", () => {
     assert.equal(GRID_END_HOUR, 23);
     assert.equal(heights.length, 17);
     assert.ok(heights.every((height) => height === BASE_HOUR_PX));
+    assert.equal(BASE_HOUR_PX, 40);
   });
 
   it("never reports a row shorter than the 40px minimum", () => {
@@ -56,10 +62,33 @@ describe("compositeContentHeight", () => {
   });
 });
 
+describe("clusterContentHeight", () => {
+  it("sizes a single-line bot block to 26px", () => {
+    assert.equal(SINGLE_LINE_BLOCK_PX, 26);
+    assert.equal(clusterContentHeight(1), 26);
+    assert.equal(clusterContentHeight(2), 44);
+  });
+});
+
+describe("clusterBlockHeight", () => {
+  it("keeps a single-line bot block at 26px instead of stretching to the routine duration", () => {
+    const durationPx = (50 / 60) * 40;
+    assert.equal(clusterBlockHeight(durationPx, clusterContentHeight(1)), 26);
+  });
+
+  it("caps cluster blocks at 56px and never overhangs more than 8px when content is close to duration", () => {
+    assert.equal(MAX_CLUSTER_BLOCK_PX, 56);
+    assert.equal(clusterBlockHeight(40, 44), 44);
+    assert.ok(clusterBlockHeight(40, 44) - 40 <= BLOCK_OVERFLOW_PX);
+    assert.equal(clusterBlockHeight(40, 80), 56);
+    assert.equal(clusterBlockHeight(70, 26), 26);
+  });
+});
+
 describe("blockHeightFor", () => {
-  it("does not extend a block more than 8px past its duration", () => {
-    assert.equal(blockHeightFor(40, 62), 48);
-    assert.equal(blockHeightFor(50, 44), 50);
+  it("does not extend a block more than 8px past its duration when content is nearby", () => {
+    assert.equal(blockHeightFor(40, 44), 44);
+    assert.equal(blockHeightFor(50, 44), 44);
     assert.equal(blockHeightFor(12, 40, true), 18);
   });
 });

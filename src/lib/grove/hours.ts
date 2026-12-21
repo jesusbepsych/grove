@@ -10,6 +10,8 @@ export const BLOCK_GAP_PX = 2;
 export const BLOCK_OVERFLOW_PX = 8;
 export const MAX_VISIBLE_LINES = 2;
 export const STACK_BLOCK_MIN_PX = 18;
+export const SINGLE_LINE_BLOCK_PX = BLOCK_PAD_Y_PX * 2 + LINE_PX;
+export const MAX_CLUSTER_BLOCK_PX = 56;
 
 export type HourBlock = {
   start: number;
@@ -21,6 +23,19 @@ export function compositeContentHeight(visibleCount: number, hiddenCount: number
   const visible = Math.min(MAX_VISIBLE_LINES, Math.max(1, visibleCount));
   const lines = visible + (hiddenCount > 0 ? 1 : 0);
   return Math.max(STACK_BLOCK_MIN_PX, BLOCK_PAD_Y_PX * 2 + lines * LINE_PX);
+}
+
+export function clusterContentHeight(lineCount: number): number {
+  return Math.max(SINGLE_LINE_BLOCK_PX, BLOCK_PAD_Y_PX * 2 + Math.max(1, lineCount) * LINE_PX);
+}
+
+export function clusterBlockHeight(durationPx: number, contentPx: number): number {
+  const content = Math.min(MAX_CLUSTER_BLOCK_PX, Math.max(SINGLE_LINE_BLOCK_PX, contentPx));
+  const duration = Math.max(0, durationPx);
+  if (content <= duration) return content;
+  const overhangLimit = duration + BLOCK_OVERFLOW_PX;
+  if (content <= overhangLimit) return content;
+  return Math.min(MAX_CLUSTER_BLOCK_PX, Math.max(content, overhangLimit));
 }
 
 export function titleLineBudget(blockHeight: number): 1 | 2 {
@@ -57,10 +72,7 @@ export function fitCompositeLines(lineCount: number, blockHeight: number) {
 
 export function blockHeightFor(durationPx: number, contentHeight: number, short = false): number {
   if (short) return STACK_BLOCK_MIN_PX;
-  const duration = Math.max(STACK_BLOCK_MIN_PX, durationPx);
-  const content = Math.max(STACK_BLOCK_MIN_PX, contentHeight);
-  if (content <= duration) return duration;
-  return Math.min(content, duration + BLOCK_OVERFLOW_PX);
+  return clusterBlockHeight(durationPx, contentHeight);
 }
 
 export function hourRowHeights(

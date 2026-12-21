@@ -2,7 +2,6 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   BASE_HOUR_PX,
-  BLOCK_OVERFLOW_PX,
   GRID_END_HOUR,
   GRID_START_HOUR,
   LINE_PX,
@@ -31,14 +30,20 @@ describe("hourRowHeights", () => {
     assert.deepEqual(heights, [BASE_HOUR_PX, BASE_HOUR_PX]);
   });
 
-  it("keeps every hour row at the compact 40px base even when a block wants more lines", () => {
-    const contentHeight = compositeContentHeight(4, 2);
-    const heights = hourRowHeights(6, 10, [{ start: 9 * 60, end: 10 * 60, contentHeight }]);
-    assert.ok(contentHeight > MAX_HOUR_PX);
-    assert.deepEqual(heights, [40, 40, 40, 40]);
+  it("grows an hour row to the tallest block in that row, up to the 56px cap", () => {
+    const twoLine = clusterBlockHeight(40, clusterContentHeight(2));
+    const heights = hourRowHeights(6, 10, [{ start: 8 * 60, end: 9 * 60, contentHeight: twoLine }]);
+    assert.equal(twoLine, 44);
+    assert.deepEqual(heights, [40, 40, 44, 40]);
   });
 
-  it("covers 6 AM through 10 PM as seventeen compact rows", () => {
+  it("caps a grown hour row at 56px", () => {
+    const heights = hourRowHeights(6, 8, [{ start: 6 * 60, end: 7 * 60, contentHeight: 80 }]);
+    assert.equal(heights[0], MAX_CLUSTER_BLOCK_PX);
+    assert.equal(MAX_HOUR_PX, 56);
+  });
+
+  it("covers 6 AM through 10 PM as seventeen compact rows when blocks fit", () => {
     const heights = hourRowHeights(GRID_START_HOUR, GRID_END_HOUR, []);
     assert.equal(GRID_START_HOUR, 6);
     assert.equal(GRID_END_HOUR, 23);
@@ -63,10 +68,12 @@ describe("compositeContentHeight", () => {
 });
 
 describe("clusterContentHeight", () => {
-  it("sizes a single-line bot block to 26px", () => {
+  it("sizes blocks with lines * 18 + 8 and a 26px minimum", () => {
     assert.equal(SINGLE_LINE_BLOCK_PX, 26);
     assert.equal(clusterContentHeight(1), 26);
     assert.equal(clusterContentHeight(2), 44);
+    assert.equal(clusterContentHeight(2), Math.max(26, 2 * 18 + 8));
+    assert.equal(clusterContentHeight(3), Math.max(26, 3 * 18 + 8));
   });
 });
 
@@ -76,17 +83,17 @@ describe("clusterBlockHeight", () => {
     assert.equal(clusterBlockHeight(durationPx, clusterContentHeight(1)), 26);
   });
 
-  it("caps cluster blocks at 56px and never overhangs more than 8px when content is close to duration", () => {
+  it("caps cluster blocks at 56px", () => {
     assert.equal(MAX_CLUSTER_BLOCK_PX, 56);
     assert.equal(clusterBlockHeight(40, 44), 44);
-    assert.ok(clusterBlockHeight(40, 44) - 40 <= BLOCK_OVERFLOW_PX);
     assert.equal(clusterBlockHeight(40, 80), 56);
     assert.equal(clusterBlockHeight(70, 26), 26);
+    assert.equal(clusterBlockHeight(30, Math.max(26, 2 * 18 + 8)), 44);
   });
 });
 
 describe("blockHeightFor", () => {
-  it("does not extend a block more than 8px past its duration when content is nearby", () => {
+  it("sizes cluster blocks from content height", () => {
     assert.equal(blockHeightFor(40, 44), 44);
     assert.equal(blockHeightFor(50, 44), 44);
     assert.equal(blockHeightFor(12, 40, true), 18);

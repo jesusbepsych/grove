@@ -1,7 +1,7 @@
 export const GRID_START_HOUR = 6;
 export const GRID_END_HOUR = 23;
 export const MIN_HOUR_PX = 40;
-export const MAX_HOUR_PX = 40;
+export const MAX_HOUR_PX = 56;
 export const BASE_HOUR_PX = 40;
 export const MIN_FONT_PX = 11;
 export const LINE_PX = 18;
@@ -26,16 +26,12 @@ export function compositeContentHeight(visibleCount: number, hiddenCount: number
 }
 
 export function clusterContentHeight(lineCount: number): number {
-  return Math.max(SINGLE_LINE_BLOCK_PX, BLOCK_PAD_Y_PX * 2 + Math.max(1, lineCount) * LINE_PX);
+  const lines = Math.max(1, Math.floor(lineCount) || 1);
+  return Math.max(SINGLE_LINE_BLOCK_PX, lines * LINE_PX + BLOCK_PAD_Y_PX * 2);
 }
 
-export function clusterBlockHeight(durationPx: number, contentPx: number): number {
-  const content = Math.min(MAX_CLUSTER_BLOCK_PX, Math.max(SINGLE_LINE_BLOCK_PX, contentPx));
-  const duration = Math.max(0, durationPx);
-  if (content <= duration) return content;
-  const overhangLimit = duration + BLOCK_OVERFLOW_PX;
-  if (content <= overhangLimit) return content;
-  return Math.min(MAX_CLUSTER_BLOCK_PX, Math.max(content, overhangLimit));
+export function clusterBlockHeight(_durationPx: number, contentPx: number): number {
+  return Math.min(MAX_CLUSTER_BLOCK_PX, Math.max(SINGLE_LINE_BLOCK_PX, contentPx));
 }
 
 export function titleLineBudget(blockHeight: number): 1 | 2 {
@@ -78,12 +74,22 @@ export function blockHeightFor(durationPx: number, contentHeight: number, short 
 export function hourRowHeights(
   startHour: number,
   endHour: number,
-  _blocks: HourBlock[] = [],
+  blocks: HourBlock[] = [],
   basePx = BASE_HOUR_PX,
 ): number[] {
   const count = Math.max(0, endHour - startHour);
   const floor = Math.min(MAX_HOUR_PX, Math.max(MIN_HOUR_PX, basePx));
-  return Array.from({ length: count }, () => floor);
+  const heights = Array.from({ length: count }, () => floor);
+
+  for (const block of blocks) {
+    const needed = Math.min(MAX_HOUR_PX, Math.max(floor, block.contentHeight));
+    if (needed <= floor) continue;
+    const startIndex = Math.floor(block.start / 60) - startHour;
+    if (startIndex < 0 || startIndex >= heights.length) continue;
+    heights[startIndex] = Math.min(MAX_HOUR_PX, Math.max(heights[startIndex] ?? floor, needed));
+  }
+
+  return heights.map((height) => Math.min(MAX_HOUR_PX, Math.max(MIN_HOUR_PX, height)));
 }
 
 export function minutesToOffset(minutes: number, startHour: number, heights: number[]): number {

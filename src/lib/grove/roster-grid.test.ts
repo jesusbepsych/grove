@@ -5,7 +5,10 @@ import {
   filterRoster,
   rosterColumnCount,
   rosterGridPlacement,
+  rosterRoutineCount,
   rosterRowsArePacked,
+  runsBadgeAriaLabel,
+  runsBadgeText,
   sortRoster,
   timerBadgeText,
 } from "./roster-grid.ts";
@@ -64,72 +67,46 @@ describe("rosterGridPlacement", () => {
     assert.equal(rosterRowsArePacked(placed, 3), true);
   });
 
-  it("expands the first card of a 3-column row into a full-width band beneath a packed row", () => {
-    const placed = rosterGridPlacement(6, 0, 3);
-    const byIndex = Object.fromEntries(placed.map((cell) => [cell.index, cell]));
+  it("keeps an expanded card in its original cell without spanning or reordering neighbors", () => {
+    const collapsed = rosterGridPlacement(6, null, 3);
+    const expandedFirst = rosterGridPlacement(6, 0, 3);
+    const expandedLast = rosterGridPlacement(6, 2, 3);
+
     assert.deepEqual(
-      [byIndex[1], byIndex[2], byIndex[3]].map((cell) => [cell.row, cell.column]),
-      [
-        [1, 1],
-        [1, 2],
-        [1, 3],
-      ],
+      expandedFirst.map((cell) => [cell.index, cell.row, cell.column, cell.columnSpan]),
+      collapsed.map((cell) => [cell.index, cell.row, cell.column, cell.columnSpan]),
     );
-    assert.equal(byIndex[0]?.row, 2);
-    assert.equal(byIndex[0]?.column, 1);
-    assert.equal(byIndex[0]?.columnSpan, 3);
-    assert.equal(byIndex[0]?.expanded, true);
     assert.deepEqual(
-      [byIndex[4], byIndex[5]].map((cell) => [cell.row, cell.column]),
-      [
-        [3, 1],
-        [3, 2],
-      ],
+      expandedLast.map((cell) => [cell.index, cell.row, cell.column, cell.columnSpan]),
+      collapsed.map((cell) => [cell.index, cell.row, cell.column, cell.columnSpan]),
     );
-    assert.equal(rosterRowsArePacked(placed, 3), true);
+    assert.equal(expandedFirst[0]?.expanded, true);
+    assert.equal(expandedFirst[0]?.columnSpan, 1);
+    assert.equal(expandedLast[2]?.expanded, true);
+    assert.equal(expandedLast[2]?.columnSpan, 1);
+    assert.equal(
+      expandedFirst.every((cell) => cell.columnSpan === 1),
+      true,
+    );
+    assert.equal(rosterRowsArePacked(expandedFirst, 3), true);
+    assert.equal(rosterRowsArePacked(expandedLast, 3), true);
   });
 
-  it("expands the last card of a 3-column row without leaving a hole or staircase", () => {
-    const placed = rosterGridPlacement(6, 2, 3);
-    const byIndex = Object.fromEntries(placed.map((cell) => [cell.index, cell]));
-    assert.deepEqual(
-      [byIndex[0], byIndex[1], byIndex[3]].map((cell) => [cell.row, cell.column]),
-      [
-        [1, 1],
-        [1, 2],
-        [1, 3],
-      ],
-    );
-    assert.equal(byIndex[2]?.row, 2);
-    assert.equal(byIndex[2]?.columnSpan, 3);
-    assert.equal(rosterRowsArePacked(placed, 3), true);
-  });
-
-  it("expands the first and last cards of a 2-column row into a packed band", () => {
+  it("keeps a 2-column expansion in place for the first and last cards of a row", () => {
+    const collapsed = rosterGridPlacement(6, null, 2);
     const first = rosterGridPlacement(6, 0, 2);
-    const firstBy = Object.fromEntries(first.map((cell) => [cell.index, cell]));
-    assert.deepEqual(
-      [firstBy[1], firstBy[2]].map((cell) => [cell.row, cell.column]),
-      [
-        [1, 1],
-        [1, 2],
-      ],
-    );
-    assert.equal(firstBy[0]?.row, 2);
-    assert.equal(firstBy[0]?.columnSpan, 2);
-    assert.equal(rosterRowsArePacked(first, 2), true);
-
     const last = rosterGridPlacement(6, 1, 2);
-    const lastBy = Object.fromEntries(last.map((cell) => [cell.index, cell]));
     assert.deepEqual(
-      [lastBy[0], lastBy[2]].map((cell) => [cell.row, cell.column]),
-      [
-        [1, 1],
-        [1, 2],
-      ],
+      first.map((cell) => [cell.row, cell.column, cell.columnSpan]),
+      collapsed.map((cell) => [cell.row, cell.column, cell.columnSpan]),
     );
-    assert.equal(lastBy[1]?.row, 2);
-    assert.equal(lastBy[1]?.columnSpan, 2);
+    assert.deepEqual(
+      last.map((cell) => [cell.row, cell.column, cell.columnSpan]),
+      collapsed.map((cell) => [cell.row, cell.column, cell.columnSpan]),
+    );
+    assert.equal(first[0]?.expanded, true);
+    assert.equal(last[1]?.expanded, true);
+    assert.equal(rosterRowsArePacked(first, 2), true);
     assert.equal(rosterRowsArePacked(last, 2), true);
   });
 
@@ -182,11 +159,37 @@ describe("sortRoster and filterRoster", () => {
   });
 });
 
-describe("roster badges", () => {
-  it("labels the timer with next in and keeps Bond off the Stage and Age row", () => {
-    assert.deepEqual([...ROSTER_DETAIL_STATS], ["Stage", "Age"]);
+describe("roster badges and stats", () => {
+  it("labels the heart badge with N Runs / 1 Run and a runs-completed aria label", () => {
+    assert.equal(runsBadgeText(4), "4 Runs");
+    assert.equal(runsBadgeText(1), "1 Run");
+    assert.equal(runsBadgeText(0), "0 Runs");
+    assert.equal(runsBadgeAriaLabel(4), "4 runs completed");
+    assert.equal(runsBadgeAriaLabel(1), "1 run completed");
+    assert.equal(runsBadgeAriaLabel(0), "0 runs completed");
+  });
+
+  it("keeps Stage, Age, and Routines on the stat row and Bond off it", () => {
+    assert.deepEqual([...ROSTER_DETAIL_STATS], ["Stage", "Age", "Routines"]);
     assert.equal(ROSTER_DETAIL_STATS.includes("Bond" as never), false);
     assert.equal(timerBadgeText("45m"), "next in 45m");
     assert.equal(timerBadgeText("Now"), "next in now");
+  });
+
+  it("counts configured routines separately from completed runs", () => {
+    const pip = bot("pip", "Pip", "2026-12-10T08:00:00.000Z", "16:30");
+    pip.routinesCompleted = 12;
+    pip.routines.push({
+      id: "pip-sweep",
+      title: "Source sweep",
+      days: [1, 3, 5],
+      time: "16:30",
+      enabled: true,
+      paused: false,
+      promptPreview: "Collect sources.",
+    });
+    assert.equal(rosterRoutineCount(pip), 2);
+    assert.equal(pip.routinesCompleted, 12);
+    assert.notEqual(rosterRoutineCount(pip), pip.routinesCompleted);
   });
 });

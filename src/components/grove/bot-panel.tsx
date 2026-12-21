@@ -190,13 +190,12 @@ export function RoutineEditor({
       data-schedule-panel={routine.id}
       data-enabled={on ? "true" : "false"}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3" data-routine-header={routine.id}>
         <div className="min-w-0">
           <p className="font-medium">{routine.title}</p>
           <p className="mt-1 text-xs text-mute">{routine.promptPreview}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <p className="text-sm tabular-nums text-ink">{formatClock(draft.time)}</p>
           <button
             type="button"
             role="switch"
@@ -227,7 +226,7 @@ export function RoutineEditor({
       </div>
       <div className="mt-3">
         <p className="text-xs font-medium text-mute">Days</p>
-        <div className="mt-1 flex flex-wrap gap-1">
+        <div className="mt-1 flex flex-wrap gap-1" data-days-row="">
           {DAY_PICKER_ORDER.map((day) => {
             const selected = draft.days.includes(day);
             const code = DAY_CODES[day];
@@ -251,7 +250,7 @@ export function RoutineEditor({
             );
           })}
         </div>
-        <div className="mt-2 flex flex-wrap gap-1">
+        <div className="mt-1.5 flex flex-wrap items-center gap-3" data-day-presets="">
           {(
             [
               ["daily", "Daily"],
@@ -263,10 +262,11 @@ export function RoutineEditor({
               key={preset}
               type="button"
               aria-pressed={daysMatchPreset(draft.days, preset)}
+              data-day-preset={preset}
               onClick={() => markDraft({ ...draft, days: [...DAY_PRESETS[preset]] })}
               className={cn(
-                "h-8 rounded-full px-3 text-xs",
-                daysMatchPreset(draft.days, preset) ? "bg-mist text-teal-deep" : "bg-paper text-mute",
+                "bg-transparent p-0 text-xs underline-offset-2 hover:underline",
+                daysMatchPreset(draft.days, preset) ? "text-teal-deep" : "text-mute hover:text-teal-deep",
               )}
             >
               {label}
@@ -274,18 +274,22 @@ export function RoutineEditor({
           ))}
         </div>
       </div>
-      <label className="relative mt-3 block">
-        <span className="mb-1 block text-xs font-medium text-mute">Time</span>
-        <Clock className="pointer-events-none absolute bottom-3 left-3 size-4 text-mute" aria-hidden="true" data-clock-glyph="time" />
+      <div
+        className="mt-3 flex h-11 items-center gap-2"
+        data-time-row={routine.id}
+        style={{ height: 44 }}
+      >
+        <Clock className="size-4 shrink-0 text-mute" aria-hidden="true" data-clock-glyph="time" />
+        <span className="shrink-0 text-xs font-medium text-mute">Time</span>
         <input
           type="time"
           value={draft.time}
           onChange={(event) => markDraft({ ...draft, time: event.target.value })}
-          className="h-11 w-full rounded-xl border border-line bg-paper py-2 pr-3 pl-9 text-sm text-ink outline-none focus-visible:border-teal focus-visible:ring-2 focus-visible:ring-teal/30"
+          className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-paper px-2 text-sm text-ink outline-none focus-visible:border-teal focus-visible:ring-2 focus-visible:ring-teal/30"
           aria-label={`${routine.title} time`}
           data-time-input={routine.id}
         />
-      </label>
+      </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button
           variant="primary"

@@ -15,6 +15,7 @@ import {
   figurePose,
   nextRunLabel,
   rosterNextStatus,
+  sampleRunCount,
   sampleTimerLabel,
   stageFor,
   statusFor,
@@ -24,6 +25,10 @@ import {
   filterRoster,
   rosterColumnCount,
   rosterGridPlacement,
+  rosterRoutineCount,
+  runsBadgeAriaLabel,
+  runsBadgeCount,
+  runsBadgeUnit,
   sortRoster,
   timerBadgeText,
   type RosterSortKey,
@@ -139,6 +144,8 @@ function RosterCard({
   const base = figurePose(bot, now);
   const { pose, present } = usePresentedPose(base);
   const cardRef = useRef<HTMLLIElement>(null);
+  const [pinnedHeight, setPinnedHeight] = useState<number | null>(null);
+  const showSampleCounts = useGrove((state) => state.showSampleCounts);
   const showSampleTimers = useGrove((state) => state.showSampleTimers);
   const countdown =
     bot.sample && statusFor(bot, now) === "working"
@@ -147,11 +154,35 @@ function RosterCard({
         ? sampleTimerLabel(bot, now)
         : nextRunLabel(bot, now);
   const nextIn = timerBadgeText(countdown);
+  const runs = runsBadgeCount(showSampleCounts ? sampleRunCount(bot) : (bot.routinesCompleted ?? 0));
+  const routineCount = rosterRoutineCount(bot);
 
   useEffect(() => {
-    if (!expanded) return;
-    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!expanded) {
+      setPinnedHeight(null);
+      return;
+    }
+    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [expanded]);
+
+  const toggleSchedule = () => {
+    if (!expanded && cardRef.current) {
+      setPinnedHeight(cardRef.current.getBoundingClientRect().height);
+    } else {
+      setPinnedHeight(null);
+    }
+    onToggleSchedule();
+  };
+
+  const expandedStyle =
+    expanded && pinnedHeight != null
+      ? {
+          height: `${pinnedHeight}px`,
+          overflow: "hidden" as const,
+          display: "flex",
+          flexDirection: "column" as const,
+        }
+      : undefined;
 
   return (
     <li
@@ -162,145 +193,164 @@ function RosterCard({
       data-row={placement.row}
       data-column={placement.column}
       style={{
-        gridColumn: `${placement.column} / span ${placement.columnSpan}`,
+        gridColumn: `${placement.column} / span 1`,
         gridRow: placement.row,
+        scrollMarginTop: 12,
+        ...expandedStyle,
       }}
     >
-      {expanded ? null : (
+      <p
+        className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 rounded-full bg-cream px-2.5 py-1 text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/40"
+        aria-label={
+          showSampleTimers
+            ? `Sample next run ${countdown}`
+            : countdown === "—"
+              ? "No routine scheduled"
+              : `Next run ${countdown}`
+        }
+        data-timer-badge=""
+      >
+        <Clock className="size-3" aria-hidden="true" data-clock-glyph="badge" />
+        <span>{nextIn}</span>
+      </p>
+      <p
+        className="absolute top-3 right-3 z-10 inline-flex min-w-6 items-center justify-center gap-1 rounded-full bg-cream px-2.5 py-1 text-center text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/40"
+        aria-label={runsBadgeAriaLabel(runs)}
+        data-runs-badge=""
+      >
+        <Heart className="size-3" aria-hidden="true" data-bond-glyph="" />
+        <span data-runs-count="">{runs}</span>
+        <span className="font-normal text-mute" data-runs-unit="">
+          {runsBadgeUnit(runs)}
+        </span>
+      </p>
+      {expanded ? (
         <>
-          <p
-            className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 rounded-full bg-cream px-2.5 py-1 text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/40"
-            aria-label={
-              showSampleTimers
-                ? `Sample next run ${countdown}`
-                : countdown === "—"
-                  ? "No routine scheduled"
-                  : `Next run ${countdown}`
-            }
-            data-timer-badge=""
+          <div className="shrink-0 px-3 pt-10 pb-2" data-pinned-header="">
+            <div className="flex items-center gap-3">
+              <div className="size-14 shrink-0 overflow-hidden rounded-2xl bg-mist/60" data-portrait="56">
+                <Robot bot={bot} now={now} status={pose} className="h-14 w-14" />
+              </div>
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="font-display text-2xl leading-none">{bot.name}</span>
+                  {bot.placeholder ? (
+                    <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Placeholder</span>
+                  ) : null}
+                  {bot.sample ? (
+                    <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Sample</span>
+                  ) : null}
+                </p>
+                <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
+              </div>
+            </div>
+            <RosterStats stage={STAGE_LABEL[stage]} age={ageLabel(bot.createdAt, now)} routines={routineCount} />
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-mist">
+              <div className="h-full rounded-full bg-teal transition-[width] duration-500" style={{ width: `${bond}%` }} />
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-2" data-next-row="">
+              <p className="min-w-0 truncate text-xs text-teal-deep" data-roster-status="">
+                {rosterNextStatus(bot, now)}
+              </p>
+              <button
+                type="button"
+                onClick={toggleSchedule}
+                aria-expanded={expanded}
+                className="h-9 shrink-0 rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
+                data-schedule-toggle=""
+              >
+                Hide schedule
+              </button>
+            </div>
+          </div>
+          <div
+            className="roster-schedule-scroll px-3 pb-3"
+            data-schedule-surface=""
+            data-schedule-scroll=""
+            style={{ flex: 1, minHeight: 0, overflowY: "auto" }}
           >
-            <Clock className="size-3" aria-hidden="true" data-clock-glyph="badge" />
-            <span>{nextIn}</span>
-          </p>
-          <p
-            className="absolute top-3 right-3 z-10 inline-flex min-w-6 items-center justify-center gap-1 rounded-full bg-cream px-2.5 py-1 text-center text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/40"
-            aria-label={`Bond ${bond}`}
-            data-bond-badge=""
-          >
-            <Heart className="size-3" aria-hidden="true" data-bond-glyph="" />
-            <span>{bond}</span>
-          </p>
+            <div className="space-y-3 border-t border-line/70 pt-3">
+              {bot.placeholder ? (
+                <p className="text-xs text-mute">Placeholder schedule. Confirming a change stays on this device.</p>
+              ) : null}
+              {bot.sample ? (
+                <p className="text-xs text-mute">Sample only. Sol is not a connected bot. The routine is running so the working pose is visible.</p>
+              ) : (
+                bot.routines.map((routine) => (
+                  <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} />
+                ))
+              )}
+              {bot.sample ? null : <Retire botId={bot.id} name={bot.name} baby={stage === "baby"} />}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-col items-center px-3 pt-10 pb-4">
+            <button
+              type="button"
+              onClick={present}
+              className="relative h-44 w-full overflow-hidden rounded-3xl transition-colors duration-300 hover:bg-mist/70"
+              aria-label={`${bot.name}, ${pose}`}
+            >
+              <Robot bot={bot} now={now} status={pose} room className="absolute inset-0 h-full w-full" />
+            </button>
+            <div className="mt-3 w-full">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="font-display text-2xl leading-none">{bot.name}</span>
+                {bot.placeholder ? (
+                  <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Placeholder</span>
+                ) : null}
+                {bot.sample ? (
+                  <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Sample</span>
+                ) : null}
+              </p>
+              <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
+            </div>
+          </div>
+          <div className="px-3 pb-4">
+            <RosterStats stage={STAGE_LABEL[stage]} age={ageLabel(bot.createdAt, now)} routines={routineCount} />
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-mist">
+              <div className="h-full rounded-full bg-teal transition-[width] duration-500" style={{ width: `${bond}%` }} />
+            </div>
+            <p className="mt-2 w-full text-xs text-teal-deep" data-roster-status="">
+              {rosterNextStatus(bot, now)}
+            </p>
+            <button
+              type="button"
+              onClick={toggleSchedule}
+              aria-expanded={expanded}
+              className="mt-3 h-9 self-start rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
+              data-schedule-toggle=""
+            >
+              Schedule
+            </button>
+          </div>
         </>
       )}
-      {expanded ? (
-        <div
-          className="sticky top-0 z-20 rounded-t-3xl border-b border-line/70 bg-paper px-4 py-3"
-          data-pinned-header=""
-        >
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <p
-              className="inline-flex items-center gap-1 rounded-full bg-cream px-2.5 py-1 text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/40"
-              data-timer-badge=""
-            >
-              <Clock className="size-3" aria-hidden="true" data-clock-glyph="badge" />
-              <span>{nextIn}</span>
-            </p>
-            <p
-              className="inline-flex min-w-6 items-center justify-center gap-1 rounded-full bg-cream px-2.5 py-1 text-center text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/40"
-              aria-label={`Bond ${bond}`}
-              data-bond-badge=""
-            >
-              <Heart className="size-3" aria-hidden="true" data-bond-glyph="" />
-              <span>{bond}</span>
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-          <div className="size-14 shrink-0 overflow-hidden rounded-2xl bg-mist/60" data-portrait="56">
-            <Robot bot={bot} now={now} status={pose} className="h-14 w-14" />
-          </div>
-          <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="font-display text-2xl leading-none">{bot.name}</span>
-              {bot.placeholder ? (
-                <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Placeholder</span>
-              ) : null}
-              {bot.sample ? (
-                <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Sample</span>
-              ) : null}
-            </p>
-            <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
-          </div>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-col items-center px-3 pt-10 pb-4">
-          <button
-            type="button"
-            onClick={present}
-            className="relative h-44 w-full overflow-hidden rounded-3xl transition-colors duration-300 hover:bg-mist/70"
-            aria-label={`${bot.name}, ${pose}`}
-          >
-            <Robot bot={bot} now={now} status={pose} room className="absolute inset-0 h-full w-full" />
-          </button>
-          <div className="mt-3 w-full">
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="font-display text-2xl leading-none">{bot.name}</span>
-              {bot.placeholder ? (
-                <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Placeholder</span>
-              ) : null}
-              {bot.sample ? (
-                <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Sample</span>
-              ) : null}
-            </p>
-            <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
-          </div>
-        </div>
-      )}
-      <div className={expanded ? "px-4 pt-3 pb-4" : "px-3 pb-4"}>
-        <dl className="grid w-full grid-cols-2 gap-2 text-center">
-          <Mini label="Stage" value={STAGE_LABEL[stage]} />
-          <Mini label="Age" value={ageLabel(bot.createdAt, now)} />
-        </dl>
-        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-mist">
-          <div className="h-full rounded-full bg-teal transition-[width] duration-500" style={{ width: `${bond}%` }} />
-        </div>
-        <p className="mt-2 w-full text-xs text-teal-deep" data-roster-status="">
-          {rosterNextStatus(bot, now)}
-        </p>
-        <button
-          type="button"
-          onClick={onToggleSchedule}
-          aria-expanded={expanded}
-          className="mt-3 h-9 self-start rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
-          data-schedule-toggle=""
-        >
-          {expanded ? "Hide schedule" : "Schedule"}
-        </button>
-        {expanded ? (
-          <div className="mt-3 space-y-3 border-t border-line/70 pt-3" data-schedule-surface="">
-            {bot.placeholder ? (
-              <p className="text-xs text-mute">Placeholder schedule. Confirming a change stays on this device.</p>
-            ) : null}
-            {bot.sample ? (
-              <p className="text-xs text-mute">Sample only. Sol is not a connected bot. The routine is running so the working pose is visible.</p>
-            ) : (
-              bot.routines.map((routine) => (
-                <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} />
-              ))
-            )}
-            {bot.sample ? null : <Retire botId={bot.id} name={bot.name} baby={stage === "baby"} />}
-          </div>
-        ) : null}
-      </div>
     </li>
+  );
+}
+
+function RosterStats({ stage, age, routines }: { stage: string; age: string; routines: number }) {
+  return (
+    <dl
+      className="mt-3 grid w-full gap-2 text-center"
+      style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}
+      data-stat-row=""
+    >
+      <Mini label="Stage" value={stage} />
+      <Mini label="Age" value={age} />
+      <Mini label="Routines" value={`${routines}`} />
+    </dl>
   );
 }
 
 function Mini({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl bg-cream px-1 py-2">
+    <div className="min-w-0 rounded-2xl bg-cream px-1 py-2" data-stat={label}>
       <dt className="text-[10px] text-mute">{label}</dt>
-      <dd className="mt-1 font-display text-sm leading-none tabular-nums">{value}</dd>
+      <dd className="mt-1 truncate font-display text-xs leading-none tabular-nums">{value}</dd>
     </div>
   );
 }

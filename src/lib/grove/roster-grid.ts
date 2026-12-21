@@ -6,10 +6,34 @@ export const ROSTER_TWO_COL_MIN = 1000;
 
 export type RosterSortKey = "stage" | "next-run" | "name";
 
-export const ROSTER_DETAIL_STATS = ["Stage", "Age"] as const;
+export const ROSTER_DETAIL_STATS = ["Stage", "Age", "Routines"] as const;
+
+export const ROUTINE_TIME_ROW_PX = 44;
 
 export function timerBadgeText(countdown: string): string {
   return countdown === "Now" ? "next in now" : `next in ${countdown}`;
+}
+
+export function runsBadgeCount(count: number): number {
+  return Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+}
+
+export function runsBadgeUnit(count: number): "Run" | "Runs" {
+  return runsBadgeCount(count) === 1 ? "Run" : "Runs";
+}
+
+export function runsBadgeText(count: number): string {
+  const n = runsBadgeCount(count);
+  return `${n} ${runsBadgeUnit(n)}`;
+}
+
+export function runsBadgeAriaLabel(count: number): string {
+  const n = runsBadgeCount(count);
+  return n === 1 ? "1 run completed" : `${n} runs completed`;
+}
+
+export function rosterRoutineCount(bot: Pick<Bot, "routines">): number {
+  return bot.routines.length;
 }
 
 export type RosterPlacement = {
@@ -36,47 +60,13 @@ export function rosterGridPlacement(
   const expanded =
     expandedIndex == null || expandedIndex < 0 || expandedIndex >= total ? null : expandedIndex;
 
-  if (expanded == null || cols === 1) {
-    return Array.from({ length: total }, (_, index) => ({
-      index,
-      row: Math.floor(index / cols) + 1,
-      column: (index % cols) + 1,
-      columnSpan: expanded === index ? cols : 1,
-      expanded: expanded === index,
-    }));
-  }
-
-  const rowStart = Math.floor(expanded / cols) * cols;
-  const rowEnd = Math.min(rowStart + cols, total);
-  const before = range(0, rowStart);
-  const row = range(rowStart, rowEnd).filter((index) => index !== expanded);
-  const after = range(rowEnd, total);
-  const packed = [...row, ...after];
-  const fill = packed.slice(0, cols);
-  const rest = packed.slice(cols);
-
-  const placements: RosterPlacement[] = Array.from({ length: total }, (_, index) => ({
+  return Array.from({ length: total }, (_, index) => ({
     index,
-    row: 1,
-    column: 1,
+    row: Math.floor(index / cols) + 1,
+    column: (index % cols) + 1,
     columnSpan: 1,
-    expanded: false,
+    expanded: expanded === index,
   }));
-
-  let nextRow = 1;
-  nextRow = placePacked(placements, before, cols, nextRow);
-  nextRow = placePacked(placements, fill, cols, nextRow);
-
-  placements[expanded] = {
-    index: expanded,
-    row: nextRow,
-    column: 1,
-    columnSpan: cols,
-    expanded: true,
-  };
-  nextRow += 1;
-  placePacked(placements, rest, cols, nextRow);
-  return placements;
 }
 
 export function rosterRowsArePacked(placements: RosterPlacement[], columns: number): boolean {
@@ -93,11 +83,6 @@ export function rosterRowsArePacked(placements: RosterPlacement[], columns: numb
   for (let i = 0; i < rows.length; i += 1) {
     if (rows[i] !== i + 1) return false;
     const cells = (byRow.get(rows[i]!) ?? []).sort((a, b) => a.column - b.column);
-    const expanded = cells.filter((cell) => cell.expanded);
-    if (expanded.length) {
-      if (cells.length !== 1 || expanded[0]!.column !== 1 || expanded[0]!.columnSpan !== cols) return false;
-      continue;
-    }
     if (cells.some((cell, index) => cell.column !== index + 1 || cell.columnSpan !== 1)) return false;
     const last = i === rows.length - 1;
     if (!last && cells.length !== cols) return false;
@@ -134,29 +119,4 @@ function rosterSearchText(bot: Bot): string {
   return [bot.name, bot.role, ROLE_BLURB[bot.role], ...bot.routines.map((routine) => routine.title)]
     .join(" ")
     .toLowerCase();
-}
-
-function range(start: number, end: number): number[] {
-  const items: number[] = [];
-  for (let index = start; index < end; index += 1) items.push(index);
-  return items;
-}
-
-function placePacked(
-  placements: RosterPlacement[],
-  indexes: number[],
-  columns: number,
-  startRow: number,
-): number {
-  if (indexes.length === 0) return startRow;
-  indexes.forEach((index, offset) => {
-    placements[index] = {
-      index,
-      row: startRow + Math.floor(offset / columns),
-      column: (offset % columns) + 1,
-      columnSpan: 1,
-      expanded: false,
-    };
-  });
-  return startRow + Math.ceil(indexes.length / columns);
 }

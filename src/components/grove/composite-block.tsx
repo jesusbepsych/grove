@@ -1,7 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  BOT_SPINE_COLOR,
   flattenClusterLines,
   type ClusterLines,
   type CompositeBlock,
@@ -10,12 +9,18 @@ import {
 } from "@/lib/grove/composite";
 import type { Bot } from "@/lib/grove/types";
 import { BLOCK_PAD_Y_PX, LINE_PX } from "@/lib/grove/hours";
+import {
+  BLOCK_EDGE_GUTTER_PX,
+  BOT_AVATAR_GAP_PX,
+  BOT_AVATAR_PX,
+  TWO_AVATAR_MIN_PX,
+  botAvatarLayout,
+  botLineLabel,
+} from "@/lib/grove/week-grid";
 import { EventOverflowChip } from "./event-overflow";
 import { Robot } from "./robot";
 import { statusFor } from "@/lib/grove/model";
 import { useEscape } from "./ui";
-
-const BOT_GLYPH = BOT_SPINE_COLOR;
 
 function inkOn(hex: string) {
   const value = Number.parseInt(hex.slice(1), 16);
@@ -37,6 +42,8 @@ export function CompositeStack({
   block,
   top,
   height,
+  left = BLOCK_EDGE_GUTTER_PX,
+  width,
   now,
   bots,
   onSelect,
@@ -45,6 +52,8 @@ export function CompositeStack({
   block: CompositeBlock;
   top: number;
   height: number;
+  left?: number;
+  width?: number;
   now: Date;
   bots: Bot[];
   onSelect: () => void;
@@ -53,6 +62,12 @@ export function CompositeStack({
   const inner = Math.max(LINE_PX, height - BLOCK_PAD_Y_PX * 2);
   const maxLines = Math.max(1, Math.floor((inner + 0.01) / LINE_PX));
   const fitted = fitClusterLines(block.lines, maxLines);
+  const boxStyle = {
+    top,
+    height,
+    left: left ?? BLOCK_EDGE_GUTTER_PX,
+    right: BLOCK_EDGE_GUTTER_PX,
+  };
   return (
     <div
       className="week-event absolute z-20 overflow-hidden rounded-md bg-paper text-left shadow-sm"
@@ -60,7 +75,8 @@ export function CompositeStack({
       data-cluster-block="true"
       data-sources={block.sources.join(",")}
       data-cluster-start={String(block.start)}
-      style={{ top, height, left: 1, right: 1 }}
+      data-block-width={width && width > 0 ? String(width) : undefined}
+      style={boxStyle}
     >
       <span
         className="absolute inset-y-0 left-0 w-[3px]"
@@ -130,15 +146,14 @@ function EventLine({ line, onSelect }: { line: CompositeLine; onSelect: () => vo
       type="button"
       data-composite-line="google"
       data-line-group="events"
-      className="flex w-full min-w-0 items-start text-left text-[11px] text-ink"
-      style={{ minHeight: LINE_PX, lineHeight: `${LINE_PX}px` }}
+      className="flex h-[18px] w-full min-w-0 items-center text-left text-[11px] leading-[18px] text-ink"
       title={`${line.title} · ${minutesLabel(line.start)}–${minutesLabel(line.end)}`}
       onClick={(event) => {
         event.stopPropagation();
         onSelect();
       }}
     >
-      <span className="week-title-wrap min-w-0 flex-1 font-medium">{line.title}</span>
+      <span className="week-title-line min-w-0 flex-1 font-medium">{line.title}</span>
     </button>
   );
 }
@@ -161,6 +176,15 @@ function JotLine({ line, onSelect }: { line: CompositeLine; onSelect: () => void
   );
 }
 
+function runBots(line: CompositeLine, items: CompositeBlock["items"], bots: Bot[]) {
+  return line.itemIds
+    .map((id) => {
+      const item = items.find((entry) => entry.id === id);
+      return bots.find((bot) => bot.id === item?.botId);
+    })
+    .filter((bot): bot is Bot => Boolean(bot));
+}
+
 function BotLine({
   line,
   now,
@@ -176,12 +200,17 @@ function BotLine({
   onSelect: () => void;
   onOpenBot: (botId: string) => void;
 }) {
-  const lineBots = line.botIds
-    .map((id) => bots.find((bot) => bot.id === id))
-    .filter((bot): bot is Bot => Boolean(bot));
   const runs = items.filter((item) => line.itemIds.includes(item.id));
+  const runAvatars = runBots(line, items, bots);
+  const lineBots = runAvatars.length
+    ? runAvatars
+    : line.botIds.map((id) => bots.find((bot) => bot.id === id)).filter((bot): bot is Bot => Boolean(bot));
   const aggregated = line.itemIds.length > 1;
   const loneBot = lineBots[0];
+  const label = botLineLabel(
+    lineBots.map((bot) => bot.name),
+    Math.max(line.itemIds.length, lineBots.length, 1),
+  );
 
   if (aggregated) {
     return (
@@ -191,6 +220,7 @@ function BotLine({
         now={now}
         bots={bots}
         lineBots={lineBots}
+        label={label}
         onSelect={onSelect}
         onOpenBot={onOpenBot}
       />
@@ -202,16 +232,17 @@ function BotLine({
       type="button"
       data-composite-line="bot"
       data-line-group="bots"
-      className="flex h-[18px] w-full min-w-0 items-center gap-1 text-left text-[11px] leading-[18px] text-ink"
-      title={`${line.title} · ${minutesLabel(line.start)}–${minutesLabel(line.end)}`}
+      data-bot-line="true"
+      className="flex h-[18px] w-full min-w-0 items-center text-left text-[11px] leading-[18px] text-ink"
+      title={label}
+      aria-label={label}
       onClick={(event) => {
         event.stopPropagation();
         onSelect();
         if (loneBot) onOpenBot(loneBot.id);
       }}
     >
-      <BotGlyph now={now} bots={lineBots} />
-      <span className="week-title-line min-w-0 flex-1 font-medium">{line.title}</span>
+      <BotGlyph now={now} bots={lineBots} runCount={Math.max(line.itemIds.length, 1)} />
     </button>
   );
 }
@@ -222,6 +253,7 @@ function BotRunsButton({
   now,
   bots,
   lineBots,
+  label,
   onSelect,
   onOpenBot,
 }: {
@@ -230,6 +262,7 @@ function BotRunsButton({
   now: Date;
   bots: Bot[];
   lineBots: Bot[];
+  label: string;
   onSelect: () => void;
   onOpenBot: (botId: string) => void;
 }) {
@@ -283,8 +316,10 @@ function BotRunsButton({
         data-composite-line="bot"
         data-line-group="bots"
         data-bot-aggregate="true"
-        className="flex h-[18px] w-full min-w-0 items-center gap-1 text-left text-[11px] leading-[18px] text-ink"
-        title={`${line.title} · ${minutesLabel(line.start)}–${minutesLabel(line.end)}`}
+        data-bot-line="true"
+        className="flex h-[18px] w-full min-w-0 items-center text-left text-[11px] leading-[18px] text-ink"
+        title={label}
+        aria-label={label}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={panelId}
@@ -297,8 +332,7 @@ function BotRunsButton({
           });
         }}
       >
-        <BotGlyph now={now} bots={lineBots} />
-        <span className="week-title-line min-w-0 flex-1 font-medium">{line.title}</span>
+        <BotGlyph now={now} bots={lineBots} runCount={Math.max(line.itemIds.length, lineBots.length, 1)} />
       </button>
       {open
         ? createPortal(
@@ -347,19 +381,36 @@ function BotRunsButton({
   );
 }
 
-function BotGlyph({ now, bots }: { now: Date; bots: Bot[] }) {
+function BotGlyph({ now, bots, runCount }: { now: Date; bots: Bot[]; runCount: number }) {
+  const layout = botAvatarLayout(runCount);
+  const shown = bots.slice(0, layout.avatarCount);
+  const avatarSpan =
+    shown.length <= 0 ? 0 : shown.length * BOT_AVATAR_PX + Math.max(0, shown.length - 1) * BOT_AVATAR_GAP_PX;
   return (
-    <span className="flex h-[18px] shrink-0 items-center gap-1" aria-hidden="true">
-      <span
-        className="size-1.5 shrink-0 rounded-full"
-        style={{ backgroundColor: BOT_GLYPH }}
-        data-source-glyph="bot"
-      />
-      {bots.length > 0 ? (
-        <span className="flex items-center -space-x-1" data-avatar-cluster="true">
-          {bots.slice(0, 3).map((bot) => (
-            <Robot key={bot.id} bot={bot} now={now} status={statusFor(bot, now)} className="size-4 rounded-full bg-paper" />
-          ))}
+    <span
+      className="flex h-[18px] min-w-0 items-center"
+      style={{
+        gap: BOT_AVATAR_GAP_PX,
+        minWidth: shown.length >= 2 ? Math.max(TWO_AVATAR_MIN_PX, avatarSpan) : avatarSpan,
+      }}
+      data-avatar-cluster="true"
+      data-avatar-count={String(shown.length)}
+      data-run-count={String(runCount)}
+      aria-hidden="true"
+    >
+      {shown.map((bot, index) => (
+        <span
+          key={`${bot.id}-${index}`}
+          className="inline-flex shrink-0"
+          data-bot-avatar="true"
+          style={{ width: BOT_AVATAR_PX, height: BOT_AVATAR_PX }}
+        >
+          <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-4 rounded-full bg-paper" />
+        </span>
+      ))}
+      {layout.overflowCount > 0 ? (
+        <span className="shrink-0 text-[11px] font-medium leading-none text-mute" data-bot-overflow="true">
+          +{layout.overflowCount}
         </span>
       ) : null}
     </span>

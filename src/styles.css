@@ -95,10 +95,16 @@
 
 .hour-row,
 [data-hour-row] {
-  height: 40px;
   min-height: 40px;
-  max-height: 40px;
+  max-height: 56px;
   box-sizing: border-box;
+}
+
+.jot-row-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .week-event {

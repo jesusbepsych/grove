@@ -136,6 +136,167 @@ function draftColorId(draft: EventDraft, existing?: EventRow): string | null {
   return parseGoogleEventColorId(draft.colorId) ?? null;
 }
 
+function trimmedTitle(title: string): string {
+  return title.trim();
+}
+
+function eventTimes(row: EventRow): { start: string; end: string; allDay: boolean } {
+  const allDay = row.all_day === true;
+  const start = allDay ? (row.start_date ?? "") : (iso(row.start_at) ?? "");
+  const end = allDay ? (row.end_date ?? start) : (iso(row.end_at) ?? start);
+  return { start, end, allDay };
+}
+
+function colorWasAssigned(colorId: string | null): boolean {
+  return Boolean(colorId && GOOGLE_EVENT_COLORS[colorId]);
+}
+
+function shouldPropagateTitleColor(
+  action: "create" | "update" | "delete",
+  draft: EventDraft,
+  existing: EventRow | undefined,
+  nextColorId: string | null,
+): boolean {
+  if (!trimmedTitle(draft.title)) return false;
+  if (action === "create") return colorWasAssigned(nextColorId);
+  if (action !== "update" || draft.colorId === undefined) return false;
+  return (existing?.color_id ?? null) !== nextColorId;
+}
+
+async function lookupTitleColorId(userId: string, title: string, excludeEventId?: string): Promise<string | null> {
+  const normalized = trimmedTitle(title);
+  if (!normalized) return null;
+  const sql = await db();
+  const rows = await sql.query<{ color_id: string }>(
+    `select color_id from calendar_events
+     where user_id = $1
+       and status <> 'cancelled'
+       and color_id is not null
+       and lower(trim(title)) = lower(trim($2))
+       and ($3::text is null or id <> $3)
+     order by updated_at desc
+     limit 1`,
+    [userId, normalized, excludeEventId ?? null],
+  );
+  return storedColorId(rows[0]?.color_id) ?? null;
+}
+
+async function resolveSyncedColorId(userId: string, id: string, event: SyncEventInput): Promise<string | null> {
+  if (event.colorId) return event.colorId;
+  const sql = await db();
+  const existing = await sql.query<{ color_id: string | null }>(
+    "select color_id from calendar_events where id = $1 and user_id = $2",
+    [id, userId],
+  );
+  if (existing[0]?.color_id) return existing[0].color_id;
+  return lookupTitleColorId(userId, event.title, id);
+}
+
+async function inheritMissingTitleColors(userId: string): Promise<void> {
+  const sql = await db();
+  const rows = await sql.query<{ id: string; title: string }>(
+    `select id, title from calendar_events
+     where user_id = $1 and status <> 'cancelled' and color_id is null and trim(title) <> ''`,
+    [userId],
+  );
+  for (const row of rows) {
+    const inherited = await lookupTitleColorId(userId, row.title, row.id);
+    if (!inherited) continue;
+    await sql.query(
+      "update calendar_events set color_id = $3, updated_at = now() where id = $1 and user_id = $2 and color_id is null",
+      [row.id, userId, inherited],
+    );
+  }
+}
+
+function mutationPayloadFromRow(row: EventRow, colorId: string | null): PendingMutation["payload"] {
+  const times = eventTimes(row);
+  return {
+    title: row.title,
+    calendarId: row.calendar_id,
+    allDay: times.allDay,
+    start: times.start,
+    end: times.end,
+    location: row.location ?? "",
+    description: row.description ?? "",
+    colorId,
+  };
+}
+
+async function queueColorWriteBack(userId: string, row: EventRow, colorId: string | null): Promise<void> {
+  if (!row.google_event_id) return;
+  const sql = await db();
+  const pending = await sql.query<{
+    id: string;
+    action: PendingMutation["action"];
+    payload_json: string;
+  }>(
+    "select id, action, payload_json from calendar_outbox where user_id = $1 and local_event_id = $2 and status = 'pending' order by created_at asc",
+    [userId, row.id],
+  );
+  if (pending.some((item) => item.action === "delete")) return;
+  if (pending.length > 0) {
+    for (const item of pending) {
+      if (item.action === "delete") continue;
+      const payload = parsePayload(item.payload_json);
+      payload.colorId = colorId;
+      await sql.query("update calendar_outbox set payload_json = $3, updated_at = now() where id = $1 and user_id = $2", [
+        item.id,
+        userId,
+        JSON.stringify(payload),
+      ]);
+    }
+    const pendingId = pending.find((item) => item.action !== "delete")?.id ?? pending[0]?.id;
+    if (pendingId) {
+      await sql.query(
+        "update calendar_events set pending_mutation_id = coalesce(pending_mutation_id, $3), updated_at = now() where id = $1 and user_id = $2",
+        [row.id, userId, pendingId],
+      );
+    }
+    return;
+  }
+
+  const mutationId = crypto.randomUUID();
+  await sql.query(
+    `insert into calendar_outbox (id, user_id, action, calendar_id, google_event_id, local_event_id, payload_json, status, created_at, updated_at)
+     values ($1,$2,'update',$3,$4,$5,$6,'pending',now(),now())`,
+    [mutationId, userId, row.calendar_id, row.google_event_id, row.id, JSON.stringify(mutationPayloadFromRow(row, colorId))],
+  );
+  await sql.query("update calendar_events set pending_mutation_id = $3, updated_at = now() where id = $1 and user_id = $2", [
+    row.id,
+    userId,
+    mutationId,
+  ]);
+}
+
+async function propagateTitleColor(
+  userId: string,
+  title: string,
+  colorId: string | null,
+  sourceEventId: string,
+): Promise<void> {
+  const normalized = trimmedTitle(title);
+  if (!normalized) return;
+  const sql = await db();
+  const matches = await sql.query<EventRow>(
+    `select ${EVENT_COLUMNS} from calendar_events
+     where user_id = $1
+       and status <> 'cancelled'
+       and id <> $2
+       and lower(trim(title)) = lower(trim($3))
+       and color_id is distinct from $4`,
+    [userId, sourceEventId, normalized, colorId],
+  );
+  for (const row of matches) {
+    await sql.query("update calendar_events set color_id = $3, updated_at = now() where id = $1 and user_id = $2", [
+      row.id,
+      userId,
+      colorId,
+    ]);
+    await queueColorWriteBack(userId, { ...row, color_id: colorId }, colorId);
+  }
+}
+
 export async function readCalendarSnapshot(
   userId: string,
   range?: { timeMin: string; timeMax: string },
@@ -287,6 +448,7 @@ export async function applyRoutinePush(push: SyncPush): Promise<{ syncedCount: n
     await upsertSyncedEvent(userId, existing[0]?.id ?? `${userId}:gcal:${event.calendarId}:${googleId}`, event, push.syncedAt);
     syncedCount += 1;
   }
+  await inheritMissingTitleColors(userId);
 
   const current = await sql.query<EventRow>(
     `select ${EVENT_COLUMNS} from calendar_events where user_id = $1 and google_event_id is not null and status <> 'cancelled'`,
@@ -372,6 +534,7 @@ async function upsertSyncedEvent(userId: string, id: string, event: SyncEventInp
   const sql = await db();
   const allDay = event.allDay;
   const range = allDay ? normalizeAllDayRange(event.start, event.end) : null;
+  const colorId = await resolveSyncedColorId(userId, id, event);
   await sql.query(
     `insert into calendar_events (
        id, user_id, google_event_id, calendar_id, title, description, location,
@@ -408,7 +571,7 @@ async function upsertSyncedEvent(userId: string, id: string, event: SyncEventInp
       range?.endDate ?? null,
       event.status || "confirmed",
       syncedAt,
-      event.colorId ?? null,
+      colorId,
     ],
   );
 }
@@ -490,6 +653,9 @@ export async function queueLocalMutation(
         colorId,
       ],
     );
+    if (shouldPropagateTitleColor(action, draft, existing[0], colorId)) {
+      await propagateTitleColor(userId, draft.title, colorId, eventId);
+    }
   }
 
   await sql.query(

@@ -85,9 +85,11 @@ export const saveCalendarEvent = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { requireCalendarViewer } = await import("./calendar-viewer.server");
     const userId = await requireCalendarViewer();
-    const { claimCalendarOwner, queueLocalMutation } = await import("./calendar-store.server");
+    const { claimCalendarOwner, queueLocalMutation, readCalendarSnapshot } = await import("./calendar-store.server");
     await claimCalendarOwner(userId);
-    return queueLocalMutation(userId, data.id ? "update" : "create", data.draft, data.id);
+    const saved = await queueLocalMutation(userId, data.id ? "update" : "create", data.draft, data.id);
+    const snapshot = await readCalendarSnapshot(userId);
+    return { ...saved, events: snapshot.events, pendingCount: snapshot.pendingCount };
   });
 
 export const deleteCalendarEvent = createServerFn({ method: "POST" })

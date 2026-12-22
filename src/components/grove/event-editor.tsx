@@ -137,6 +137,7 @@ export function EventEditor({ state, onClose }: { state: EditorState; onClose: (
                 />
               ))}
             </div>
+            <p className="mt-1.5 text-xs text-mute">Applies to all events with this title</p>
           </fieldset>
           <label className="flex items-center gap-2 text-sm text-ink">
             <input type="checkbox" checked={allDay} onChange={(change) => setAllDay(change.target.checked)} />

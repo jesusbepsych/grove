@@ -16,7 +16,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { loadSyncedCalendar } from "@/lib/grove/calendar.functions";
 import { isStaticPagesRuntime, resolveDisplayedEvents } from "@/lib/grove/google-calendar";
-import { densityLevel, densityScore, openCount, sampleEvents } from "@/lib/grove/model";
+import {
+  densityBreakdown,
+  densityLevel,
+  densityScore,
+  sampleEvents,
+  type DensityBreakdown,
+} from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
 import type { CalendarSyncMode, GEvent, RemoteKind, ViewMode, WeekStart } from "@/lib/grove/types";
 import { useGrokBots } from "@/lib/grove/use-grok-bots";
@@ -67,7 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
         {onCalendar && density ? (
           <div className="mt-4 shrink-0">
-            <DensityScene level={density.level} count={density.count} className="w-full" />
+            <DensityScene level={density.level} breakdown={density.breakdown} className="w-full" />
           </div>
         ) : null}
       </aside>
@@ -80,7 +86,7 @@ export function Shell({ children }: { children: ReactNode }) {
         )}
         <CalendarSync />
         <main className={cn("min-h-0 min-w-0 flex-1 px-3 md:px-6", onCalendar ? "flex flex-col overflow-hidden py-3" : "overflow-y-auto py-4")}>{children}</main>
-        {onCalendar && density ? <MobileDensity level={density.level} count={density.count} /> : null}
+        {onCalendar && density ? <MobileDensity level={density.level} breakdown={density.breakdown} /> : null}
         <div className="h-16 shrink-0 md:hidden" />
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper md:hidden">
@@ -122,7 +128,13 @@ function SearchButton() {
   );
 }
 
-function MobileDensity({ level, count }: { level: ReturnType<typeof densityLevel>; count: number }) {
+function MobileDensity({
+  level,
+  breakdown,
+}: {
+  level: ReturnType<typeof densityLevel>;
+  breakdown: DensityBreakdown;
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   useEscape(open, () => setOpen(false));
@@ -138,7 +150,7 @@ function MobileDensity({ level, count }: { level: ReturnType<typeof densityLevel
     <div ref={rootRef} className={cn("relative shrink-0 px-3 pt-1 pb-2 md:hidden", open ? "z-40" : "z-10")}>
       {open ? (
         <div className="absolute bottom-full left-3 mb-2 max-h-[calc(100dvh-9rem)] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto">
-          <DensityScene level={level} count={count} compact className="w-full" />
+          <DensityScene level={level} breakdown={breakdown} compact className="w-full" />
         </div>
       ) : null}
       <DensityChip level={level} open={open} onToggle={() => setOpen((value) => !value)} />
@@ -161,7 +173,7 @@ function useDensityReading() {
   const anchor = picked < startOfDay(now) ? startOfDay(now) : startOfDay(picked);
   return {
     level: densityLevel(densityScore(anchor, jots, events, remoteCalendars)),
-    count: openCount(anchor, 7, jots, events, remoteCalendars),
+    breakdown: densityBreakdown(anchor, 7, jots, events, remoteCalendars),
   };
 }
 

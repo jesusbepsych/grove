@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import { DENSITY_COPY, DENSITY_LEGEND } from "@/lib/grove/model";
+import { DENSITY_COPY, formatDensityBreakdown, type DensityBreakdown } from "@/lib/grove/model";
 import type { DensityLevel } from "@/lib/grove/types";
 import { useMotion } from "./motion";
 import { useId } from "react";
@@ -15,21 +15,22 @@ const MOOD: Record<DensityLevel, { cloth: string; shade: string; blob: string; h
 
 export function DensityScene({
   level,
-  count,
+  breakdown,
   compact = false,
   className,
 }: {
   level: DensityLevel;
-  count?: number;
+  breakdown?: DensityBreakdown;
   compact?: boolean;
   className?: string;
 }) {
   const copy = DENSITY_COPY[level];
+  const summary = breakdown ? formatDensityBreakdown(breakdown) : null;
   return (
     <section
       className={cn("density-card rounded-3xl p-3 text-ink shadow-card", className)}
       data-level={level}
-      aria-label={`${copy.title}. ${copy.hint} ${DENSITY_LEGEND}`}
+      aria-label={summary ? `${copy.title}. ${copy.hint} Next 7 days: ${summary}` : `${copy.title}. ${copy.hint}`}
     >
       <div className={cn(compact ? "h-16" : "h-24")}>
         <DensityRig level={level} />
@@ -37,14 +38,12 @@ export function DensityScene({
       <div className="mt-1 px-1">
         <p className={cn("font-display leading-tight text-ink", compact ? "text-lg" : "text-xl")}>{copy.title}</p>
         <p className={cn("mt-1 text-ink/80", compact ? "line-clamp-2 text-xs" : "text-sm")}>{copy.hint}</p>
-        {typeof count === "number" ? (
-          <p className="mt-2 text-xs tabular-nums text-mute">
-            {count} weighed {count === 1 ? "item" : "items"} in the next 7 days
-          </p>
+        {summary ? (
+          <div className="mt-2">
+            <p className="text-[11px] uppercase tracking-wide text-mute">Next 7 days</p>
+            <p className="mt-0.5 text-xs tabular-nums text-mute">{summary}</p>
+          </div>
         ) : null}
-        <p className={cn("mt-1 text-mute", compact ? "line-clamp-3 text-[11px] leading-snug" : "text-xs leading-snug")}>
-          {DENSITY_LEGEND}
-        </p>
       </div>
     </section>
   );

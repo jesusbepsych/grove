@@ -197,6 +197,53 @@ export function manualRoutineId(botId: string): string {
   return `manual:${botId}`;
 }
 
+/** A scheduled routine Grove actually shows: present, not internal, and not hidden. */
+export function isVisibleNonInternalRoutine(routine: {
+  botId?: string | null;
+  bot_id?: string | null;
+  present?: boolean | null;
+  internal?: boolean | null;
+  showInGrove?: boolean | null;
+  show_in_grove?: boolean | null;
+}): boolean {
+  if (routine.present === false) return false;
+  if (routine.internal === true) return false;
+  if (routine.showInGrove === false || routine.show_in_grove === false) return false;
+  return true;
+}
+
+export function botHasVisibleNonInternalRoutine(
+  routines: Array<{
+    botId?: string | null;
+    bot_id?: string | null;
+    present?: boolean | null;
+    internal?: boolean | null;
+    showInGrove?: boolean | null;
+    show_in_grove?: boolean | null;
+  }>,
+  botId: string,
+): boolean {
+  return routines.some((routine) => {
+    const id = (routine.botId || routine.bot_id || "").trim();
+    return id === botId && isVisibleNonInternalRoutine(routine);
+  });
+}
+
+/** Routine bots have at least one visible scheduled routine; everyone else is manual-only. */
+export function isManualOnlyBot(
+  routines: Array<{
+    botId?: string | null;
+    bot_id?: string | null;
+    present?: boolean | null;
+    internal?: boolean | null;
+    showInGrove?: boolean | null;
+    show_in_grove?: boolean | null;
+  }>,
+  botId: string,
+): boolean {
+  return !botHasVisibleNonInternalRoutine(routines, botId);
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;

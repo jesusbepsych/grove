@@ -84,10 +84,17 @@ describe("routine state model", () => {
   it("labels a manually used bot with no visible routines as Manual instead of Paused", () => {
     const manual = bot([]);
     manual.live = true;
+    manual.manualOnly = true;
     manual.manualRunCount = 3;
     manual.lastManualRunAt = mondayMorning.toISOString();
     assert.equal(rosterNextStatus(manual, mondayMorning), "Manual · Last used today");
     assert.equal(nextRunLabel(manual, mondayMorning), "Manual");
+    const unused = bot([]);
+    unused.live = true;
+    unused.manualOnly = true;
+    unused.manualRunCount = 0;
+    assert.equal(nextRunLabel(unused, mondayMorning), "Manual");
+    assert.equal(rosterNextStatus(unused, mondayMorning), "Manual · Active");
     const scheduled = routine({
       cron: "CRON_TZ=America/Los_Angeles 0 15 * * 3",
       timezone: "America/Los_Angeles",

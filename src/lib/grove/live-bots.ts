@@ -5,7 +5,7 @@ import {
   normalizeCronSchedule,
   weeklyCronToSchedule,
 } from "./cron-schedule.ts";
-import { isManualRun } from "./routines-sync.ts";
+import { isManualOnlyBot, isManualRun } from "./routines-sync.ts";
 import type { GrokBotsSnapshot } from "./routines-types.ts";
 import type { Bot, BotRole, Report, Routine } from "./types.ts";
 
@@ -28,7 +28,9 @@ export function mapLiveBots(
         .filter((routine) => routine.botId === bot.id && routine.present)
         .filter((routine) => showInternal || (!routine.internal && routine.showInGrove))
         .map((routine) => mapRoutine(routine));
-      const runs = snapshot.runs.filter((run) => run.botId === bot.id);
+      const manualOnly = isManualOnlyBot(snapshot.routines, bot.id);
+      const allRuns = snapshot.runs.filter((run) => run.botId === bot.id);
+      const runs = allRuns.filter((run) => (manualOnly ? isManualRun(run) : !isManualRun(run)));
       const messages = snapshot.messages.filter((message) => message.botId === bot.id);
       const pending = snapshot.actions.some(
         (action) =>
@@ -37,26 +39,27 @@ export function mapLiveBots(
       );
       const reports = liveReports(bot.name, runs, messages);
       const role = roleFor(bot.id);
-      const visibleIds = new Set(routines.map((routine) => routine.id));
-      const extraManual = (snapshot.manualRuns ?? []).filter(
-        (row) => row.botId === bot.id && !visibleIds.has(row.routineId),
-      );
-      const manualFromRuns = runs.filter((run) => isManualRun(run) && !visibleIds.has(run.routineId));
-      const manualRunCount =
-        extraManual.length > 0
+      const extraManual = (snapshot.manualRuns ?? []).filter((row) => row.botId === bot.id);
+      const manualFromRuns = allRuns.filter((run) => isManualRun(run));
+      const manualRunCount = manualOnly
+        ? extraManual.length > 0
           ? extraManual.reduce((sum, row) => sum + (row.count ?? 0), 0)
-          : manualFromRuns.length;
-      const lastManualRunAt =
-        extraManual
-          .map((row) => row.lastStartedAt)
-          .filter((value): value is string => Boolean(value))
-          .sort()
-          .at(-1) ??
-        manualFromRuns
-          .map((run) => run.finishedAt || run.startedAt)
-          .sort()
-          .at(-1);
-      const visibleRunCount = routines.reduce((sum, routine) => sum + (routine.runCount ?? 0), 0);
+          : manualFromRuns.length
+        : 0;
+      const lastManualRunAt = manualOnly
+        ? extraManual
+            .map((row) => row.lastStartedAt)
+            .filter((value): value is string => Boolean(value))
+            .sort()
+            .at(-1) ??
+          manualFromRuns
+            .map((run) => run.finishedAt || run.startedAt)
+            .sort()
+            .at(-1)
+        : undefined;
+      const visibleRunCount = snapshot.routines
+        .filter((routine) => routine.botId === bot.id && routine.present && !routine.internal && routine.showInGrove)
+        .reduce((sum, routine) => sum + (routine.runCount ?? 0), 0);
       return {
         id: bot.id,
         name: bot.name,
@@ -67,16 +70,17 @@ export function mapLiveBots(
         interactions: Math.max(1, runs.length + messages.length),
         routines,
         reports,
-        routinesCompleted: visibleRunCount + manualRunCount,
+        routinesCompleted: manualOnly ? manualRunCount : visibleRunCount,
         discontinued: false,
         live: true,
         connected: bot.connected,
         internal: bot.internal,
-        lastRunStatus: latestStatus(routines) ?? latestManualStatus(runs),
+        lastRunStatus: manualOnly ? latestManualStatus(runs) : latestStatus(routines),
         pending,
         descriptor: bot.descriptor ?? null,
         manualRunCount,
         lastManualRunAt,
+        manualOnly,
       } satisfies Bot;
     });
 }

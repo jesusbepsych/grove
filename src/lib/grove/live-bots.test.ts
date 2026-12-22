@@ -35,7 +35,27 @@ describe("live snapshot mapping", () => {
           descriptor: "Finds the quiet sources.",
         },
       ],
-      routines: [],
+      routines: [
+        {
+          id: "routine-1",
+          botId: "bot-1",
+          name: "Morning brief",
+          state: "enabled",
+          triggerKind: "cron",
+          cron: "0 8 * * 1-5",
+          timezone: "America/Chicago",
+          scheduleJson: null,
+          nextRunAt: null,
+          lastRunStatus: "success",
+          lastRunAt: "2026-12-21T14:00:00.000Z",
+          runCount: 1,
+          internal: false,
+          showInGrove: true,
+          present: true,
+          desiredJson: null,
+          pendingActionId: null,
+        },
+      ],
       runs: [
         {
           id: "run-1",
@@ -57,7 +77,7 @@ describe("live snapshot mapping", () => {
     assert.equal(bot?.descriptor, "Finds the quiet sources.");
   });
 
-  it("adds manual_chat runs to the bot total without double-counting visible routines", () => {
+  it("ignores manual_chat rows on routine bots and counts only scheduled runs", () => {
     const snapshot: GrokBotsSnapshot = {
       lastSyncedAt: "2026-12-21T12:00:00.000Z",
       lastStatus: "ok",
@@ -118,9 +138,73 @@ describe("live snapshot mapping", () => {
     const [bot] = mapLiveBots(snapshot);
     assert.equal(bot?.routines[0]?.cron, "0 15 * * 3");
     assert.equal(bot?.routines[0]?.timezone, "America/Los_Angeles");
-    assert.equal(bot?.manualRunCount, 2);
-    assert.equal(bot?.routinesCompleted, 6);
-    assert.equal(bot?.reports[0]?.summary, "Pip had a manual session.");
+    assert.equal(bot?.manualOnly, false);
+    assert.equal(bot?.manualRunCount, 0);
+    assert.equal(bot?.routinesCompleted, 4);
+    assert.equal(bot?.reports.some((report) => report.summary.includes("manual session")), false);
+  });
+
+  it("tracks manual-only bots by sessions and labels them Manual", () => {
+    const snapshot: GrokBotsSnapshot = {
+      lastSyncedAt: "2026-12-21T12:00:00.000Z",
+      lastStatus: "ok",
+      lastError: null,
+      bots: [
+        {
+          id: "dash-1",
+          name: "Dashboard PRODUCTION3",
+          connected: true,
+          internal: true,
+          present: true,
+          firstSeenAt: "2026-12-01T00:00:00.000Z",
+          lastSeenAt: "2026-12-21T12:00:00.000Z",
+          descriptor: null,
+        },
+      ],
+      routines: [
+        {
+          id: "grove-routines-sync",
+          botId: "dash-1",
+          name: "Grove routines sync",
+          state: "enabled",
+          triggerKind: "cron",
+          cron: "*/15 * * * *",
+          timezone: null,
+          scheduleJson: null,
+          nextRunAt: null,
+          lastRunStatus: "success",
+          lastRunAt: "2026-12-21T12:00:00.000Z",
+          runCount: 12,
+          internal: true,
+          showInGrove: false,
+          present: true,
+          desiredJson: null,
+          pendingActionId: null,
+        },
+      ],
+      runs: [
+        {
+          id: "manual-1",
+          routineId: "manual:dash-1",
+          botId: "dash-1",
+          status: "success",
+          startedAt: "2026-12-21T18:00:00.000Z",
+          finishedAt: "2026-12-21T18:00:00.000Z",
+          triggerSource: "manual_chat",
+          actionId: null,
+          summary: null,
+        },
+      ],
+      actions: [],
+      messages: [],
+      manualRuns: [{ botId: "dash-1", routineId: "manual:dash-1", count: 4, lastStartedAt: "2026-12-21T18:00:00.000Z" }],
+    };
+    const [bot] = mapLiveBots(snapshot);
+    assert.equal(bot?.manualOnly, true);
+    assert.equal(bot?.routines.length, 0);
+    assert.equal(bot?.manualRunCount, 4);
+    assert.equal(bot?.routinesCompleted, 4);
+    assert.equal(bot?.reports[0]?.summary, "Dashboard PRODUCTION3 had a manual session.");
   });
 });
 

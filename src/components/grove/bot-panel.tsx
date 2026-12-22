@@ -133,12 +133,12 @@ export function BotPanel() {
           {bot.live && bot.routines.length === 0 ? (
             <p className="text-sm text-mute">
               {botIsManualActive(bot)
-                ? "This bot is used manually. Sessions you log here count toward Runs."
+                ? "This bot has no scheduled routines. Manual sessions are tracked separately from routine runs."
                 : "No scheduled routines are visible for this bot."}
             </p>
           ) : null}
         </div>
-        {bot.live ? <ManualRunButton bot={bot} /> : null}
+        {bot.live && botIsManualActive(bot) ? <ManualRunButton bot={bot} /> : null}
         {bot.live ? <MessageBot bot={bot} /> : null}
         <div className="mt-6 px-5">
           <h3 className="font-display text-2xl">Recent</h3>
@@ -478,7 +478,7 @@ function ManualRunButton({ bot }: { bot: Bot }) {
             .finally(() => setBusy(false));
         }}
       >
-        Log manual run
+        Log manual session
       </button>
       {note ? <p className="mt-1 text-xs text-mute">{note}</p> : null}
     </div>

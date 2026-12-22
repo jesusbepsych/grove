@@ -11,8 +11,10 @@ describe("roster card source", () => {
   it("renders the heart badge as N Runs / 1 Run with a runs-completed aria label", () => {
     assert.match(botsPage, /runsBadgeAriaLabel\(runs\)/);
     assert.match(botsPage, /runsBadgeUnit\(runs\)/);
+    assert.match(botsPage, /sessionsBadgeUnit\(runs\)/);
     assert.match(botsPage, /data-runs-badge/);
     assert.match(botsPage, /sampleRunCount/);
+    assert.match(botPanel, /Log manual session/);
   });
 
   it("uses a three-box Stage / Age / Routines stat row", () => {

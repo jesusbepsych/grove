@@ -80,6 +80,8 @@ export type Bot = {
   /** Manual chat/session runs that are not already counted on a visible routine. */
   manualRunCount?: number;
   lastManualRunAt?: string;
+  /** True when this live bot has 0 visible non-internal routines and is tracked by sessions. */
+  manualOnly?: boolean;
 };
 
 export type GEvent = {

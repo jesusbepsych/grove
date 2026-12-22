@@ -7,8 +7,11 @@ import {
   rosterGridPlacement,
   rosterRoutineCount,
   rosterRowsArePacked,
+  activityBadgeCount,
   runsBadgeAriaLabel,
   runsBadgeText,
+  sessionsBadgeAriaLabel,
+  sessionsBadgeText,
   sortRoster,
   timerBadgeText,
 } from "./roster-grid.ts";
@@ -167,6 +170,27 @@ describe("roster badges and stats", () => {
     assert.equal(runsBadgeAriaLabel(4), "4 runs completed");
     assert.equal(runsBadgeAriaLabel(1), "1 run completed");
     assert.equal(runsBadgeAriaLabel(0), "0 runs completed");
+    assert.equal(sessionsBadgeText(4), "4 Sessions");
+    assert.equal(sessionsBadgeText(1), "1 Session");
+    assert.equal(sessionsBadgeText(0), "0 Sessions");
+    assert.equal(sessionsBadgeAriaLabel(4), "4 manual sessions");
+    assert.equal(sessionsBadgeAriaLabel(1), "1 manual session");
+  });
+
+  it("counts routine bots by runs and manual-only bots by sessions", () => {
+    const pip = bot("pip", "Pip", "2026-12-10T08:00:00.000Z", "16:30");
+    pip.live = true;
+    pip.routinesCompleted = 0;
+    pip.manualRunCount = 5;
+    pip.manualOnly = false;
+    assert.equal(activityBadgeCount(pip), 0);
+    const dash = bot("dash", "Dashboard PRODUCTION3", "2026-12-10T08:00:00.000Z", "16:30");
+    dash.live = true;
+    dash.routines = [];
+    dash.manualOnly = true;
+    dash.manualRunCount = 4;
+    dash.routinesCompleted = 4;
+    assert.equal(activityBadgeCount(dash), 4);
   });
 
   it("keeps Stage, Age, and Routines on the stat row and Bond off it", () => {

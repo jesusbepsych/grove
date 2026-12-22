@@ -19,6 +19,7 @@ import { isStaticPagesRuntime, resolveDisplayedEvents } from "@/lib/grove/google
 import { densityLevel, densityScore, openCount, sampleEvents } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
 import type { CalendarSyncMode, GEvent, RemoteKind, ViewMode, WeekStart } from "@/lib/grove/types";
+import { useGrokBots } from "@/lib/grove/use-grok-bots";
 import { useNow } from "./clock";
 import { DensityChip, DensityScene } from "./density";
 import { BotPanel } from "./bot-panel";
@@ -36,6 +37,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const onCalendar = path === "/";
   const density = useDensityReading();
+  useGrokBots();
 
   return (
     <div className="flex h-dvh overflow-hidden bg-cream text-ink">

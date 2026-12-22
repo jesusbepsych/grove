@@ -1,4 +1,4 @@
-import { eventMinutes } from "./model.ts";
+import { eventMinutes, routineOccursOn } from "./model.ts";
 import type { Bot, GEvent, Jot, Routine } from "./types.ts";
 
 export const DAY_INFO_SECTION_ORDER = ["calendar", "jots", "routines"] as const;
@@ -80,11 +80,10 @@ export function routineStartMinutes(time: string): number {
 }
 
 export function dayInfoRoutines(bots: Bot[], date: Date): DayInfoRoutine[] {
-  const dow = date.getDay();
   return bots
     .flatMap((bot) =>
       bot.routines
-        .filter((routine) => routine.enabled && !routine.paused && routine.days.includes(dow))
+        .filter((routine) => routineOccursOn(routine, date))
         .map((routine) => ({ bot, routine })),
     )
     .sort((a, b) => {

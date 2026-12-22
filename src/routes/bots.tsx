@@ -147,14 +147,15 @@ function RosterCard({
   const [pinnedHeight, setPinnedHeight] = useState<number | null>(null);
   const showSampleCounts = useGrove((state) => state.showSampleCounts);
   const showSampleTimers = useGrove((state) => state.showSampleTimers);
+  const live = bot.live === true;
   const countdown =
     bot.sample && statusFor(bot, now) === "working"
       ? "Now"
-      : showSampleTimers
+      : !live && showSampleTimers
         ? sampleTimerLabel(bot, now)
         : nextRunLabel(bot, now);
   const nextIn = timerBadgeText(countdown);
-  const runs = runsBadgeCount(showSampleCounts ? sampleRunCount(bot) : (bot.routinesCompleted ?? 0));
+  const runs = runsBadgeCount(!live && showSampleCounts ? sampleRunCount(bot) : (bot.routinesCompleted ?? 0));
   const routineCount = rosterRoutineCount(bot);
 
   useEffect(() => {
@@ -240,6 +241,12 @@ function RosterCard({
                   {bot.sample ? (
                     <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Sample</span>
                   ) : null}
+                  {bot.pending ? (
+                    <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Pending</span>
+                  ) : null}
+                  {bot.routines.length > 0 && bot.routines.every((routine) => routine.paused) ? (
+                    <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Paused</span>
+                  ) : null}
                 </p>
                 <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
               </div>
@@ -277,10 +284,10 @@ function RosterCard({
                 <p className="text-xs text-mute">Sample only. Sol is not a connected bot. The routine is running so the working pose is visible.</p>
               ) : (
                 bot.routines.map((routine) => (
-                  <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} />
+                  <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} live={bot.live === true} />
                 ))
               )}
-              {bot.sample ? null : <Retire botId={bot.id} name={bot.name} baby={stage === "baby"} />}
+              {bot.sample || bot.live ? null : <Retire botId={bot.id} name={bot.name} baby={stage === "baby"} />}
             </div>
           </div>
         </>
@@ -303,6 +310,12 @@ function RosterCard({
                 ) : null}
                 {bot.sample ? (
                   <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Sample</span>
+                ) : null}
+                {bot.pending ? (
+                  <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Pending</span>
+                ) : null}
+                {bot.live && bot.routines.length > 0 && bot.routines.every((routine) => routine.paused) ? (
+                  <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Paused</span>
                 ) : null}
               </p>
               <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>

@@ -27,6 +27,19 @@ export type Routine = {
   enabled: boolean;
   paused: boolean;
   promptPreview: string;
+  cron?: string;
+  timezone?: string;
+  triggerKind?: string;
+  scheduleLabel?: string;
+  editableSchedule?: boolean;
+  nextRunAt?: string;
+  lastRunAt?: string;
+  lastRunStatus?: string;
+  runCount?: number;
+  internal?: boolean;
+  showInGrove?: boolean;
+  pendingActionId?: string;
+  live?: boolean;
 };
 
 export type Report = {
@@ -56,6 +69,12 @@ export type Bot = {
   placeholder?: boolean;
   /** Illustrative bot, not connected. */
   sample?: boolean;
+  /** Pulled from the Grok Bot routines sync. */
+  live?: boolean;
+  connected?: boolean;
+  internal?: boolean;
+  lastRunStatus?: string;
+  pending?: boolean;
 };
 
 export type GEvent = {

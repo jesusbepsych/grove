@@ -56,6 +56,72 @@ describe("live snapshot mapping", () => {
     assert.equal(bot?.reports[0]?.summary, "Pip completed a routine.");
     assert.equal(bot?.descriptor, "Finds the quiet sources.");
   });
+
+  it("adds manual_chat runs to the bot total without double-counting visible routines", () => {
+    const snapshot: GrokBotsSnapshot = {
+      lastSyncedAt: "2026-12-21T12:00:00.000Z",
+      lastStatus: "ok",
+      lastError: null,
+      bots: [
+        {
+          id: "bot-1",
+          name: "Pip",
+          connected: true,
+          internal: false,
+          present: true,
+          firstSeenAt: "2026-12-01T00:00:00.000Z",
+          lastSeenAt: "2026-12-21T12:00:00.000Z",
+          descriptor: null,
+        },
+      ],
+      routines: [
+        {
+          id: "routine-1",
+          botId: "bot-1",
+          name: "Morning brief",
+          state: "enabled",
+          triggerKind: "cron",
+          cron: "CRON_TZ=America/Los_Angeles 0 15 * * 3",
+          timezone: null,
+          scheduleJson: null,
+          nextRunAt: null,
+          lastRunStatus: "success",
+          lastRunAt: "2026-12-17T23:00:00.000Z",
+          runCount: 4,
+          internal: false,
+          showInGrove: true,
+          present: true,
+          desiredJson: null,
+          pendingActionId: null,
+        },
+      ],
+      runs: [
+        {
+          id: "manual-1",
+          routineId: "manual:bot-1",
+          botId: "bot-1",
+          status: "success",
+          startedAt: "2026-12-21T18:00:00.000Z",
+          finishedAt: "2026-12-21T18:00:00.000Z",
+          triggerSource: "manual_chat",
+          actionId: null,
+          summary: null,
+        },
+      ],
+      actions: [],
+      messages: [],
+      manualRuns: [
+        { botId: "bot-1", routineId: "manual:bot-1", count: 2, lastStartedAt: "2026-12-21T18:00:00.000Z" },
+        { botId: "bot-1", routineId: "routine-1", count: 1, lastStartedAt: "2026-12-17T23:00:00.000Z" },
+      ],
+    };
+    const [bot] = mapLiveBots(snapshot);
+    assert.equal(bot?.routines[0]?.cron, "0 15 * * 3");
+    assert.equal(bot?.routines[0]?.timezone, "America/Los_Angeles");
+    assert.equal(bot?.manualRunCount, 2);
+    assert.equal(bot?.routinesCompleted, 6);
+    assert.equal(bot?.reports[0]?.summary, "Pip had a manual session.");
+  });
 });
 
 describe("sample Sol visibility", () => {

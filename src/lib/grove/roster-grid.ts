@@ -12,6 +12,7 @@ export const ROSTER_DETAIL_STATS = ["Stage", "Age", "Routines"] as const;
 export const ROUTINE_TIME_ROW_PX = 44;
 
 export function timerBadgeText(countdown: string): string {
+  if (countdown === "Manual") return "Manual";
   return countdown === "Now" ? "next in now" : `next in ${countdown}`;
 }
 

@@ -174,6 +174,7 @@ describe("roster badges and stats", () => {
     assert.equal(ROSTER_DETAIL_STATS.includes("Bond" as never), false);
     assert.equal(timerBadgeText("45m"), "next in 45m");
     assert.equal(timerBadgeText("Now"), "next in now");
+    assert.equal(timerBadgeText("Manual"), "Manual");
   });
 
   it("counts configured routines separately from completed runs", () => {

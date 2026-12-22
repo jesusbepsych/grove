@@ -16,9 +16,31 @@ export type CronFields = {
 };
 
 const STANDARD_WEEKLY = /^(\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+([\d*,\-/]+)$/;
+const CRON_TZ_PREFIX = /^CRON_TZ=(\S+)\s+(.+)$/i;
+
+export type NormalizedCron = {
+  cron: string;
+  timezone?: string;
+};
+
+/** Strip a `CRON_TZ=<zone>` prefix so callers always see a 5-field expression. */
+export function normalizeCronSchedule(
+  cron: string | null | undefined,
+  timezone?: string | null,
+): NormalizedCron {
+  const raw = cron?.trim() ?? "";
+  const explicit = timezone?.trim() || undefined;
+  if (!raw) return { cron: "", timezone: explicit };
+  const match = CRON_TZ_PREFIX.exec(raw);
+  if (!match) return { cron: raw, timezone: explicit };
+  return {
+    cron: match[2]!.trim(),
+    timezone: explicit || match[1],
+  };
+}
 
 export function parseCron(cron: string): CronFields | null {
-  const parts = cron.trim().split(/\s+/);
+  const parts = normalizeCronSchedule(cron).cron.split(/\s+/).filter(Boolean);
   if (parts.length !== 5) return null;
   const minutes = parseField(parts[0]!, 0, 59);
   const hours = parseField(parts[1]!, 0, 23);
@@ -31,7 +53,7 @@ export function parseCron(cron: string): CronFields | null {
 
 export function parseStandardWeeklyCron(cron: string | null | undefined): WeeklyCron | null {
   if (!cron) return null;
-  const match = STANDARD_WEEKLY.exec(cron.trim());
+  const match = STANDARD_WEEKLY.exec(normalizeCronSchedule(cron).cron);
   if (!match) return null;
   const minute = Number(match[1]);
   const hour = Number(match[2]);
@@ -77,18 +99,19 @@ export function describeCron(
 ): string {
   if (triggerKind === "webhook") return "Runs when Grove or another webhook asks.";
   if (triggerKind === "event") return "Runs when a matching event arrives.";
-  if (!cron?.trim()) {
+  const normalized = normalizeCronSchedule(cron, timezone);
+  if (!normalized.cron) {
     if (triggerKind === "other") return "Custom trigger.";
     return "No schedule.";
   }
-  const weekly = parseStandardWeeklyCron(cron);
-  const zone = timezone?.trim() ? ` (${timezone.trim()})` : "";
+  const weekly = parseStandardWeeklyCron(normalized.cron);
+  const zone = normalized.timezone ? ` (${normalized.timezone})` : "";
   if (weekly) {
     const clock = formatHourMinute(weekly.hour, weekly.minute);
     return `${describeDays(weekly.days)} at ${clock}${zone}`;
   }
-  const parsed = parseCron(cron);
-  if (!parsed) return `${cron.trim()}${zone}`;
+  const parsed = parseCron(normalized.cron);
+  if (!parsed) return `${normalized.cron}${zone}`;
   const times = parsed.hours.flatMap((hour) => parsed.minutes.map((minute) => formatHourMinute(hour, minute)));
   const timeLabel = times.length <= 3 ? times.join(", ") : `${times[0]} and ${times.length - 1} more times`;
   const dayLabel = describeComplexDays(parsed);
@@ -96,9 +119,10 @@ export function describeCron(
 }
 
 export function cronOccursOnDate(cron: string, date: Date, timezone?: string | null): boolean {
-  const parsed = parseCron(cron);
+  const normalized = normalizeCronSchedule(cron, timezone);
+  const parsed = parseCron(normalized.cron);
   if (!parsed) return false;
-  const wall = wallClock(date, timezone);
+  const wall = wallClock(date, normalized.timezone);
   if (parsed.months !== "*" && !parsed.months.includes(wall.month)) return false;
   const domStar = parsed.daysOfMonth === "*";
   const dowStar = parsed.daysOfWeek === "*";
@@ -111,17 +135,19 @@ export function cronOccursOnDate(cron: string, date: Date, timezone?: string | n
 }
 
 export function nextCronRun(cron: string, from: Date, timezone?: string | null): Date | null {
-  const parsed = parseCron(cron);
+  const normalized = normalizeCronSchedule(cron, timezone);
+  const parsed = parseCron(normalized.cron);
   if (!parsed) return null;
+  const zone = normalized.timezone;
   const start = new Date(from.getTime() + 1000);
   for (let offset = 0; offset < 400; offset += 1) {
     const probe = new Date(start.getTime() + offset * 86_400_000);
-    const wall = wallClock(probe, timezone);
-    const dayDate = zonedDate(wall.year, wall.month, wall.day, 12, 0, timezone);
-    if (!cronOccursOnDate(cron, dayDate, timezone)) continue;
+    const wall = wallClock(probe, zone);
+    const dayDate = zonedDate(wall.year, wall.month, wall.day, 12, 0, zone);
+    if (!cronOccursOnDate(normalized.cron, dayDate, zone)) continue;
     for (const hour of parsed.hours) {
       for (const minute of parsed.minutes) {
-        const at = zonedDate(wall.year, wall.month, wall.day, hour, minute, timezone);
+        const at = zonedDate(wall.year, wall.month, wall.day, hour, minute, zone);
         if (at.getTime() > from.getTime()) return at;
       }
     }
@@ -130,18 +156,20 @@ export function nextCronRun(cron: string, from: Date, timezone?: string | null):
 }
 
 export function lastCronRun(cron: string, from: Date, timezone?: string | null): Date | null {
-  const parsed = parseCron(cron);
+  const normalized = normalizeCronSchedule(cron, timezone);
+  const parsed = parseCron(normalized.cron);
   if (!parsed) return null;
+  const zone = normalized.timezone;
   for (let offset = 0; offset < 400; offset += 1) {
     const probe = new Date(from.getTime() - offset * 86_400_000);
-    const wall = wallClock(probe, timezone);
-    const dayDate = zonedDate(wall.year, wall.month, wall.day, 12, 0, timezone);
-    if (!cronOccursOnDate(cron, dayDate, timezone)) continue;
+    const wall = wallClock(probe, zone);
+    const dayDate = zonedDate(wall.year, wall.month, wall.day, 12, 0, zone);
+    if (!cronOccursOnDate(normalized.cron, dayDate, zone)) continue;
     for (let h = parsed.hours.length - 1; h >= 0; h -= 1) {
       const hour = parsed.hours[h]!;
       for (let m = parsed.minutes.length - 1; m >= 0; m -= 1) {
         const minute = parsed.minutes[m]!;
-        const at = zonedDate(wall.year, wall.month, wall.day, hour, minute, timezone);
+        const at = zonedDate(wall.year, wall.month, wall.day, hour, minute, zone);
         if (at.getTime() <= from.getTime()) return at;
       }
     }

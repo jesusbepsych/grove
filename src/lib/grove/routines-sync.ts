@@ -1,3 +1,5 @@
+import { normalizeCronSchedule } from "./cron-schedule.ts";
+
 export const DASHBOARD_BOT_ID = "0e771a4b-cbd5-4c2a-be76-d8ab8e7936bc";
 export const DASHBOARD_BOT_NAME = "Dashboard PRODUCTION3";
 export const INTERNAL_ROUTINE_IDS = [
@@ -134,24 +136,76 @@ function readRoutine(value: unknown): SyncRoutineInput {
   if (!id || !botId) throw new Error("Routine id and bot id are required.");
   const stateRaw = text(row.state) || (row.paused === true ? "paused" : "enabled");
   const state: RoutineState = stateRaw === "paused" ? "paused" : "enabled";
-  const triggerRaw = text(row.triggerKind) || text(row.trigger_kind) || (text(row.cron) ? "cron" : "other");
+  const nestedLastRun = asRecord(row.lastRun) ?? asRecord(row.last_run);
+  const rawCron = text(row.cron);
+  const explicitTimezone = text(row.timezone) || text(row.timeZone) || undefined;
+  const schedule = normalizeCronSchedule(rawCron, explicitTimezone);
+  const triggerRaw = text(row.triggerKind) || text(row.trigger_kind) || (schedule.cron ? "cron" : "other");
   const triggerKind: TriggerKind = (TRIGGER_KINDS as readonly string[]).includes(triggerRaw)
     ? (triggerRaw as TriggerKind)
     : "other";
-  const schedule = row.scheduleJson ?? row.schedule_json ?? row.schedule;
+  const scheduleJson = row.scheduleJson ?? row.schedule_json ?? row.schedule;
+  const lastRunStatus = normalizeRunStatus(
+    text(row.lastRunStatus) ||
+      text(row.last_run_status) ||
+      text(nestedLastRun?.status) ||
+      text(nestedLastRun?.lastRunStatus),
+  );
+  const lastRunAt = isoStamp(
+    text(row.lastRunAt) ||
+      text(row.last_run_at) ||
+      text(nestedLastRun?.at) ||
+      text(nestedLastRun?.startedAt) ||
+      text(nestedLastRun?.started_at) ||
+      text(nestedLastRun?.finishedAt) ||
+      text(nestedLastRun?.finished_at),
+  );
   return {
     id,
     botId,
     name,
     state,
     triggerKind,
-    cron: text(row.cron) || undefined,
-    timezone: text(row.timezone) || text(row.timeZone) || undefined,
-    scheduleJson: typeof schedule === "string" ? schedule : schedule ? JSON.stringify(schedule) : undefined,
+    cron: schedule.cron || undefined,
+    timezone: schedule.timezone,
+    scheduleJson: typeof scheduleJson === "string" ? scheduleJson : scheduleJson ? JSON.stringify(scheduleJson) : undefined,
     nextRunAt: text(row.nextRunAt) || text(row.next_run_at) || undefined,
-    lastRunStatus: text(row.lastRunStatus) || text(row.last_run_status) || undefined,
-    lastRunAt: text(row.lastRunAt) || text(row.last_run_at) || undefined,
+    lastRunStatus: lastRunStatus || undefined,
+    lastRunAt,
   };
+}
+
+export function normalizeRunStatus(status: string): string {
+  const value = status.trim();
+  if (!value) return "";
+  if (value.toLowerCase() === "succeeded") return "success";
+  return value;
+}
+
+export function isManualRun(run: {
+  routineId?: string | null;
+  routine_id?: string | null;
+  triggerSource?: string | null;
+  trigger_source?: string | null;
+}): boolean {
+  const routineId = (run.routineId || run.routine_id || "").trim();
+  const trigger = (run.triggerSource || run.trigger_source || "").trim();
+  return trigger === "manual_chat" || routineId.startsWith("manual:");
+}
+
+export function manualRoutineId(botId: string): string {
+  return `manual:${botId}`;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+function isoStamp(value: string): string | undefined {
+  if (!value) return undefined;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : value;
 }
 
 function readRun(value: unknown): SyncRunInput {
@@ -160,7 +214,7 @@ function readRun(value: unknown): SyncRunInput {
   const routineId = text(row.routineId) || text(row.routine_id);
   const botId = text(row.botId) || text(row.bot_id);
   const startedAt = text(row.startedAt) || text(row.started_at);
-  const status = text(row.status) || "unknown";
+  const status = normalizeRunStatus(text(row.status) || "unknown") || "unknown";
   if (!routineId || !botId || !startedAt) throw new Error("Run needs routine id, bot id, and startedAt.");
   const id = text(row.id) || `${routineId}:${startedAt}`;
   return {

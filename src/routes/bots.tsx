@@ -13,6 +13,7 @@ import {
   ageLabel,
   bondFor,
   figurePose,
+  botIsManualActive,
   nextRunLabel,
   rosterNextStatus,
   sampleRunCount,
@@ -206,9 +207,11 @@ function RosterCard({
         aria-label={
           showSampleTimers
             ? `Sample next run ${countdown}`
-            : countdown === "—"
-              ? "No routine scheduled"
-              : `Next run ${countdown}`
+            : countdown === "Manual"
+              ? "Manual bot"
+              : countdown === "—"
+                ? "No routine scheduled"
+                : `Next run ${countdown}`
         }
         data-timer-badge=""
       >
@@ -247,6 +250,9 @@ function RosterCard({
                   ) : null}
                   {bot.routines.length > 0 && bot.routines.every((routine) => routine.paused) ? (
                     <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Paused</span>
+                  ) : null}
+                  {botIsManualActive(bot) ? (
+                    <span className="rounded-full bg-mist px-2 py-0.5 text-[10px] font-medium text-teal-deep">Manual</span>
                   ) : null}
                 </p>
                 <BotDescriptor bot={bot} />
@@ -317,6 +323,9 @@ function RosterCard({
                 ) : null}
                 {bot.live && bot.routines.length > 0 && bot.routines.every((routine) => routine.paused) ? (
                   <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Paused</span>
+                ) : null}
+                {botIsManualActive(bot) ? (
+                  <span className="rounded-full bg-mist px-2 py-0.5 text-[10px] font-medium text-teal-deep">Manual</span>
                 ) : null}
               </p>
               <BotDescriptor bot={bot} />

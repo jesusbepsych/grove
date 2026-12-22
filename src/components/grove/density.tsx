@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import { DENSITY_COPY } from "@/lib/grove/model";
+import { DENSITY_COPY, DENSITY_LEGEND } from "@/lib/grove/model";
 import type { DensityLevel } from "@/lib/grove/types";
 import { useMotion } from "./motion";
 import { useId } from "react";
@@ -29,7 +29,7 @@ export function DensityScene({
     <section
       className={cn("density-card rounded-3xl p-3 text-ink shadow-card", className)}
       data-level={level}
-      aria-label={`${copy.title}. ${copy.hint}`}
+      aria-label={`${copy.title}. ${copy.hint} ${DENSITY_LEGEND}`}
     >
       <div className={cn(compact ? "h-16" : "h-24")}>
         <DensityRig level={level} />
@@ -39,9 +39,12 @@ export function DensityScene({
         <p className={cn("mt-1 text-ink/80", compact ? "line-clamp-2 text-xs" : "text-sm")}>{copy.hint}</p>
         {typeof count === "number" ? (
           <p className="mt-2 text-xs tabular-nums text-mute">
-            {count} open {count === 1 ? "thing" : "things"} in the next 7 days
+            {count} weighed {count === 1 ? "item" : "items"} in the next 7 days
           </p>
         ) : null}
+        <p className={cn("mt-1 text-mute", compact ? "line-clamp-3 text-[11px] leading-snug" : "text-xs leading-snug")}>
+          {DENSITY_LEGEND}
+        </p>
       </div>
     </section>
   );

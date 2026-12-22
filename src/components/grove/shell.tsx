@@ -152,6 +152,7 @@ function useDensityReading() {
   const showSample = useGrove((state) => state.showSample);
   const remote = useGrove((state) => state.remote);
   const remoteEvents = useGrove((state) => state.remoteEvents);
+  const remoteCalendars = useGrove((state) => state.remoteCalendars);
   const calendarMode = useGrove((state) => state.calendarMode);
   const selected = useGrove((state) => state.selected);
   if (!now) return null;
@@ -159,8 +160,8 @@ function useDensityReading() {
   const picked = selected ? parseISO(selected) : now;
   const anchor = picked < startOfDay(now) ? startOfDay(now) : startOfDay(picked);
   return {
-    level: densityLevel(densityScore(anchor, jots, events)),
-    count: openCount(anchor, 7, jots, events),
+    level: densityLevel(densityScore(anchor, jots, events, remoteCalendars)),
+    count: openCount(anchor, 7, jots, events, remoteCalendars),
   };
 }
 

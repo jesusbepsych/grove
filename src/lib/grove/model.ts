@@ -38,6 +38,25 @@ const REPEAT_FACTOR: Record<Repeat, number> = {
   daily: 0.12,
 };
 
+/** Relative busyness points for one item on a day. */
+export const BUSYNESS_WEIGHT = {
+  jot: 3,
+  deadline: 2.5,
+  appointment: 1.25,
+  work: 1,
+} as const;
+
+export type BusynessCalendar = {
+  id: string;
+  summary: string;
+};
+
+const DEADLINE_LABEL = /\bdeadlines?\b/i;
+const APPOINTMENT_LABEL = /\bappointments?\b/i;
+const WORK_LABEL = /\bwork\b/i;
+const HOLIDAY_LABEL = /\bholidays?\b/i;
+const HOLIDAY_CALENDAR_ID = /#holiday@|holiday@group\.v\.calendar\.google\.com/i;
+
 export const ROLE_BLURB: Record<BotRole, string> = {
   research: "Finds and files what you asked.",
   writing: "Keeps drafts moving.",
@@ -58,21 +77,24 @@ export const STAGE_LABEL: Record<Stage, string> = {
 export const DENSITY_COPY: Record<DensityLevel, { title: string; hint: string }> = {
   calm: {
     title: "Open space",
-    hint: "The days ahead are quiet. Plenty of room around you.",
+    hint: "The days ahead are quiet. Jots, deadlines, appointments, and work are clear.",
   },
   light: {
     title: "A light step",
-    hint: "A few things sit nearby. Easy to move through.",
+    hint: "A work block or appointment sits nearby. Easy to move through.",
   },
   busy: {
     title: "Filling up",
-    hint: "The next stretch has real weight. One checkoff loosens it.",
+    hint: "A jot or deadline has real weight. One checkoff loosens it.",
   },
   emergency: {
     title: "A lot is waiting",
-    hint: "Crowded, not a verdict. Clearing one thing makes room.",
+    hint: "Jots, deadlines, and work are stacked. Clearing one thing makes room.",
   },
 };
+
+export const DENSITY_LEGEND =
+  "Weighs open jots, plus Deadline, Appointment, and Work events. Holidays, other events, and bot routines stay out.";
 
 export function dayKey(date: Date): string {
   return format(date, "yyyy-MM-dd");
@@ -388,13 +410,70 @@ export function bandWeight(offset: number): number {
 }
 
 export function densityLevel(score: number): DensityLevel {
-  if (score >= 40) return "emergency";
-  if (score >= 20) return "busy";
-  if (score >= 8) return "light";
+  if (score >= 36) return "emergency";
+  if (score >= 10) return "busy";
+  if (score > 0) return "light";
   return "calm";
 }
 
-export function densityScore(anchor: Date, jots: Jot[], events: GEvent[]): number {
+export function isHolidayCalendar(calendar: BusynessCalendar): boolean {
+  return HOLIDAY_CALENDAR_ID.test(calendar.id) || HOLIDAY_LABEL.test(calendar.summary);
+}
+
+export function isHolidayEvent(event: GEvent, calendars: BusynessCalendar[] = []): boolean {
+  if (HOLIDAY_LABEL.test(event.title)) return true;
+  if (event.calendarId && HOLIDAY_CALENDAR_ID.test(event.calendarId)) return true;
+  if (!event.calendarId) return false;
+  const calendar = calendars.find((item) => item.id === event.calendarId);
+  return calendar ? isHolidayCalendar(calendar) : false;
+}
+
+export function eventBusynessKind(
+  event: GEvent,
+  calendars: BusynessCalendar[] = [],
+): "deadline" | "appointment" | "work" | null {
+  if (isHolidayEvent(event, calendars)) return null;
+  if (DEADLINE_LABEL.test(event.title)) return "deadline";
+  if (APPOINTMENT_LABEL.test(event.title)) return "appointment";
+  if (WORK_LABEL.test(event.title)) return "work";
+  return null;
+}
+
+export function eventBusynessWeight(event: GEvent, calendars: BusynessCalendar[] = []): number {
+  const kind = eventBusynessKind(event, calendars);
+  return kind ? BUSYNESS_WEIGHT[kind] : 0;
+}
+
+export function jotBusynessWeight(jot: Jot, date: Date): number {
+  if (!jotOccursOn(jot, date) || jotDoneOn(jot, date)) return 0;
+  return BUSYNESS_WEIGHT.jot;
+}
+
+export function routineBusynessWeight(): number {
+  return 0;
+}
+
+export function dayBusynessScore(
+  date: Date,
+  jots: Jot[],
+  events: GEvent[],
+  calendars: BusynessCalendar[] = [],
+): number {
+  const key = dayKey(date);
+  let score = 0;
+  for (const jot of jots) score += jotBusynessWeight(jot, date);
+  for (const event of events) {
+    if (eventOnDay(event, key)) score += eventBusynessWeight(event, calendars);
+  }
+  return Math.round(score * 100) / 100;
+}
+
+export function densityScore(
+  anchor: Date,
+  jots: Jot[],
+  events: GEvent[],
+  calendars: BusynessCalendar[] = [],
+): number {
   const start = startOfDay(anchor);
   let score = 0;
   for (let offset = 0; offset <= 27; offset += 1) {
@@ -402,27 +481,34 @@ export function densityScore(anchor: Date, jots: Jot[], events: GEvent[]): numbe
     const day = addDays(start, offset);
     const key = dayKey(day);
     for (const jot of jots) {
-      if (!jotOccursOn(jot, day) || jotDoneOn(jot, day)) continue;
-      score += weight * REPEAT_FACTOR[jot.repeat];
+      const jotWeight = jotBusynessWeight(jot, day);
+      if (!jotWeight) continue;
+      score += weight * jotWeight * REPEAT_FACTOR[jot.repeat];
     }
     for (const event of events) {
-      if (eventOnDay(event, key)) score += weight;
+      if (eventOnDay(event, key)) score += weight * eventBusynessWeight(event, calendars);
     }
   }
   return Math.round(score * 10) / 10;
 }
 
-export function openCount(anchor: Date, days: number, jots: Jot[], events: GEvent[]): number {
+export function openCount(
+  anchor: Date,
+  days: number,
+  jots: Jot[],
+  events: GEvent[],
+  calendars: BusynessCalendar[] = [],
+): number {
   const start = startOfDay(anchor);
   let count = 0;
   for (let offset = 0; offset < days; offset += 1) {
     const day = addDays(start, offset);
     const key = dayKey(day);
     for (const jot of jots) {
-      if (jotOccursOn(jot, day) && !jotDoneOn(jot, day)) count += 1;
+      if (jotBusynessWeight(jot, day) > 0) count += 1;
     }
     for (const event of events) {
-      if (eventOnDay(event, key)) count += 1;
+      if (eventOnDay(event, key) && eventBusynessWeight(event, calendars) > 0) count += 1;
     }
   }
   return count;
@@ -475,23 +561,69 @@ export function sampleEvents(now: Date): GEvent[] {
     at(3, 11, 0, "Studio visit", 90, "#ffb878"),
     at(4, 16, 0, "School pickup", 40, "#51b749"),
     at(4, 16, 15, "Coffee nearby", 25, "#fbd75b"),
-    at(7, 10, 0, "Planning", 60, "#5484ed"),
+    at(7, 10, 0, "Clinic Work", 60, "#5484ed"),
     allDay(8, "Library hold", "#dbadff"),
+    allDay(8, "Public Holiday", "#0b8043"),
     at(9, 13, 0, "Lunch with Nia", 50, "#46d6db"),
     at(10, 15, 0, "Focus block", 80, "#7ae7bf"),
     at(11, 18, 30, "Dinner", 90, "#dc2127"),
-    at(14, 9, 0, "Dentist", 60, "#ff887c"),
+    at(14, 9, 0, "Dentist Appointment", 60, "#ff887c"),
     at(15, 11, 30, "Team sync", 45, "#5484ed"),
     at(16, 14, 0, "Apartment walkthrough", 90, "#51b749"),
     at(17, 10, 15, "Standup", 20, "#fbd75b"),
     at(18, 16, 0, "Errands", 60, "#ffb878"),
     allDay(20, "Farmers market", "#e1e1e1"),
-    at(21, 10, 0, "Budget review", 60, "#a4bdfc"),
+    at(21, 10, 0, "Tax Deadline", 60, "#a4bdfc"),
     at(22, 13, 30, "Lunch", 45, "#46d6db"),
     allDay(23, "Out of office", "#e1e1e1"),
     at(28, 11, 0, "Year-end notes", 60, "#7ae7bf"),
     at(30, 15, 0, "Handoff", 45, "#dbadff"),
     ...weekOverlapSamples(now),
+    ...busynessSamples(now),
+  ];
+}
+
+function busynessSamples(now: Date): GEvent[] {
+  const at = (
+    offset: number,
+    hour: number,
+    minute: number,
+    title: string,
+    minutes: number,
+    color: string,
+  ): GEvent => {
+    const day = addDays(startOfDay(now), offset);
+    const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute, 0, 0);
+    const end = new Date(start.getTime() + minutes * 60_000);
+    return {
+      id: `sample-busy-${offset}-${hour}-${title}`,
+      title,
+      start: start.toISOString(),
+      end: end.toISOString(),
+      allDay: false,
+      sample: true,
+      color,
+    };
+  };
+  const holiday = addDays(startOfDay(now), 2);
+  const holidayKey = `${holiday.getFullYear()}-${String(holiday.getMonth() + 1).padStart(2, "0")}-${String(holiday.getDate()).padStart(2, "0")}`;
+  const holidayEnd = addDays(holiday, 1);
+  const holidayEndKey = `${holidayEnd.getFullYear()}-${String(holidayEnd.getMonth() + 1).padStart(2, "0")}-${String(holidayEnd.getDate()).padStart(2, "0")}`;
+  return [
+    at(0, 9, 0, "Clinic Work", 60, "#5484ed"),
+    at(1, 11, 0, "Dentist Appointment", 50, "#ff887c"),
+    at(3, 16, 0, "Tax Deadline", 30, "#a4bdfc"),
+    at(0, 18, 0, "Workout", 45, "#51b749"),
+    {
+      id: "sample-busy-holiday",
+      title: "Public Holiday",
+      start: holidayKey,
+      end: holidayEndKey,
+      allDay: true,
+      sample: true,
+      color: "#0b8043",
+      calendarId: "en.usa#holiday@group.v.calendar.google.com",
+    },
   ];
 }
 
@@ -538,7 +670,7 @@ function weekOverlapSamples(now: Date): GEvent[] {
     at(4, 9, 0, "Quick ping", 10, "#dc2127"),
     at(6, 9, 30, "Studio morning", 240, "#7ae7bf"),
     at(4, 9, 20, "Stand-up notes", 25, "#fbd75b"),
-    at(4, 10, 0, "Focus block", 60, "#7ae7bf"),
+    at(4, 10, 0, "Behavioral Work: R.B", 60, "#7ae7bf"),
     at(4, 11, 0, "Review notes", 60, "#a4bdfc"),
     at(4, 16, 0, "School pickup", 40, "#51b749"),
     at(4, 16, 15, "Coffee nearby", 25, "#fbd75b"),

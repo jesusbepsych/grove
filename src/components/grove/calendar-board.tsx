@@ -12,6 +12,7 @@ import {
   subMonths,
   subWeeks,
 } from "date-fns";
+import { calendarHeaderTitle, dayInfoTitle } from "@/lib/grove/calendar-header";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -97,6 +98,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   const showSample = useGrove((state) => state.showSample);
   const calendarMode = useGrove((state) => state.calendarMode);
   const showSampleRunning = useGrove((state) => state.showSampleRunning);
+  const botsSource = useGrove((state) => state.botsSource);
   const railOpen = useGrove((state) => state.railOpen);
   const setRailOpen = useGrove((state) => state.setRailOpen);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -127,7 +129,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   const focus = cursor ? parseISO(cursor) : now;
   const selectedDate = selected ? parseISO(selected) : now;
   const events = eventsFor(now, remote, remoteEvents, showSample, calendarMode);
-  const activeBots = withSampleBots(bots, showSampleRunning, now).filter((bot) => !bot.discontinued);
+  const activeBots = withSampleBots(bots, showSampleRunning && botsSource !== "live", now).filter((bot) => !bot.discontinued);
 
   useEffect(() => {
     if (!filtersOpen) return;
@@ -150,7 +152,7 @@ export function CalendarBoard({ now }: { now: Date }) {
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-paper p-3 shadow-card sm:p-4">
           <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-2xl sm:text-3xl">
-              {view === "week" ? `Week of ${format(startOfWeek(focus, { weekStartsOn }), "MMM d")}` : format(focus, "MMMM yyyy")}
+              {calendarHeaderTitle(focus)}
             </h2>
             <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
               <CalendarSyncPill />
@@ -973,8 +975,10 @@ function DayDetail({
       data-day-info-card="true"
       style={{ minHeight: 0, overflow: "hidden", position: "relative" }}
     >
-      <div className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-2 rounded-t-3xl bg-paper px-4 pt-4 pb-2">
-        <h2 className="font-display text-2xl">{format(date, "EEEE, MMM d")}</h2>
+      <div className="day-info-title-bar rounded-t-3xl" data-day-info-title-bar="true">
+        <h2 className="day-info-title" data-day-info-title="true">
+          {dayInfoTitle(date)}
+        </h2>
         <button
           type="button"
           className="h-9 shrink-0 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"

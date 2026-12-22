@@ -75,6 +75,8 @@ export type Bot = {
   internal?: boolean;
   lastRunStatus?: string;
   pending?: boolean;
+  /** Custom descriptor shown under the bot name. Null/undefined uses the role default. */
+  descriptor?: string | null;
 };
 
 export type GEvent = {

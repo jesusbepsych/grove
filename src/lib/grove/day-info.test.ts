@@ -168,6 +168,14 @@ describe("day info panel markup contract", () => {
     assert.match(board, /\{section\.label\}/);
   });
 
+  it("keeps a visible sticky Day and Month title on the Day information panel", () => {
+    assert.match(board, /data-day-info-title="true"/);
+    assert.match(board, /dayInfoTitle\(date\)/);
+    assert.match(css, /\.day-info-title-bar \{[\s\S]*position:\s*sticky/);
+    assert.match(css, /\.day-info-title \{[\s\S]*color:\s*var\(--color-ink\)/);
+    assert.match(css, /\.day-info-title \{[\s\S]*font-family:\s*var\(--font-display\)/);
+  });
+
   it("shows timed Day Detail events with the start–end range", () => {
     assert.match(board, /\{formatEventTime\(event\)\} · \{event\.title\}/);
     const model = readFileSync(new URL("./model.ts", import.meta.url), "utf8");

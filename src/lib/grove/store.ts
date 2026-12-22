@@ -2,7 +2,8 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { parseISO } from "date-fns";
 import { personalityFor, scheduledCompletions, stageRank, stageFor } from "./model";
-import { findKnownBot, routinesFor, seedBots, seedJots } from "./seed";
+import { normalizeBotDescriptor } from "./bot-descriptor";
+import { findKnownBot, routinesFor, seedBots, seedJots, stripSeedJots } from "./seed";
 import { removeJotAt, restoreJotAt } from "./jot-remove";
 import type {
   Bot,
@@ -85,6 +86,7 @@ type GroveState = {
   connectBot: (query: string) => { ok: true; id: string; placeholder: boolean } | { ok: false; reason: "empty" | "duplicate" };
   noteInteraction: (id: string) => void;
   applyRoutine: (botId: string, routine: Routine) => boolean;
+  setBotDescriptor: (botId: string, descriptor: string | null) => void;
   runRoutine: (botId: string, routineId: string) => boolean;
   settleRuns: (now: Date) => void;
   retireBot: (id: string, now: Date) => "memoire" | "released" | "missing";
@@ -157,7 +159,15 @@ export const useGrove = create<GroveState>()(
           set({ liveSnapshot: snapshot });
           return;
         }
-        set({ bots, botsSource: "live", liveSnapshot: snapshot });
+        const previous = new Map(get().bots.map((bot) => [bot.id, bot.descriptor]));
+        set({
+          bots: bots.map((bot) => ({
+            ...bot,
+            descriptor: bot.descriptor !== undefined ? bot.descriptor : (previous.get(bot.id) ?? null),
+          })),
+          botsSource: "live",
+          liveSnapshot: snapshot,
+        });
       },
       setFeedOpen: (feedOpen) => set({ feedOpen }),
       setRailOpen: (railOpen) => set({ railOpen }),
@@ -289,6 +299,12 @@ export const useGrove = create<GroveState>()(
         });
         return true;
       },
+      setBotDescriptor: (botId, descriptor) =>
+        set({
+          bots: get().bots.map((bot) =>
+            bot.id === botId ? { ...bot, descriptor: normalizeBotDescriptor(descriptor) } : bot,
+          ),
+        }),
       runRoutine: (botId, routineId) => {
         const current = get().bots.find((bot) => bot.id === botId);
         const routine = current?.routines.find((item) => item.id === routineId);
@@ -389,6 +405,7 @@ export const useGrove = create<GroveState>()(
         const incoming = persisted && typeof persisted === "object" ? { ...(persisted as Record<string, unknown>) } : {};
         delete incoming.railOpen;
         const persistedBots = Array.isArray(incoming.bots) ? (incoming.bots as Bot[]) : current.bots;
+        const persistedJots = Array.isArray(incoming.jots) ? (incoming.jots as Jot[]) : current.jots;
         const live = incoming.botsSource === "live" || persistedBots.some((bot) => bot.live);
         const seen = new Set(persistedBots.map((bot) => bot.id));
         const bots = live
@@ -397,6 +414,7 @@ export const useGrove = create<GroveState>()(
         return {
           ...current,
           ...incoming,
+          jots: stripSeedJots(persistedJots),
           bots,
           botsSource: live ? "live" : "sample",
           liveSnapshot: current.liveSnapshot,

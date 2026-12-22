@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Clock, Heart } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BotDescriptor } from "@/components/grove/bot-descriptor";
 import { Retire, RoutineEditor } from "@/components/grove/bot-panel";
 import { ConnectDialog } from "@/components/grove/connect-dialog";
 import { useNow } from "@/components/grove/clock";
@@ -8,7 +9,6 @@ import { Robot } from "@/components/grove/robot";
 import { Shell } from "@/components/grove/shell";
 import { Button } from "@/components/grove/ui";
 import {
-  ROLE_BLURB,
   STAGE_LABEL,
   ageLabel,
   bondFor,
@@ -42,9 +42,10 @@ function BotsPage() {
   const now = useNow();
   const roster = useGrove((state) => state.bots);
   const showSampleRunning = useGrove((state) => state.showSampleRunning);
+  const botsSource = useGrove((state) => state.botsSource);
   const bots = useMemo(
-    () => withSampleBots(roster, showSampleRunning, now).filter((bot) => !bot.discontinued),
-    [roster, showSampleRunning, now],
+    () => withSampleBots(roster, showSampleRunning && botsSource !== "live", now).filter((bot) => !bot.discontinued),
+    [roster, showSampleRunning, botsSource, now],
   );
   const [connect, setConnect] = useState(false);
   const [query, setQuery] = useState("");
@@ -248,7 +249,7 @@ function RosterCard({
                     <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Paused</span>
                   ) : null}
                 </p>
-                <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
+                <BotDescriptor bot={bot} />
               </div>
             </div>
             <RosterStats stage={STAGE_LABEL[stage]} age={ageLabel(bot.createdAt, now)} routines={routineCount} />
@@ -318,7 +319,7 @@ function RosterCard({
                   <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Paused</span>
                 ) : null}
               </p>
-              <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
+              <BotDescriptor bot={bot} />
             </div>
           </div>
           <div className="px-3 pb-4">

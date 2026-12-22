@@ -241,6 +241,7 @@ export function sampleRunningBot(now: Date): Bot {
 export function withSampleBots(bots: Bot[], show: boolean, now: Date | null): Bot[] {
   const real = bots.filter((bot) => !bot.sample);
   if (!show || !now) return real;
+  if (real.some((bot) => bot.live)) return real;
   return [...real, sampleRunningBot(now)];
 }
 const SAMPLE_COUNTS: Record<string, number> = { pip: 12, mara: 47, otto: 86 };

@@ -26,6 +26,7 @@ import {
   jotDoneOn,
   jotOccursOn,
   jotSwatch,
+  routineOccursOn,
   statusFor,
   weekdayNames,
   withSampleBots,
@@ -373,10 +374,7 @@ function allDayRowHeight(days: Date[], events: GEvent[], jots: Jot[]) {
 
 function markersFor(date: Date, bots: Bot[], events: GEvent[], jots: Jot[]) {
   const key = dayKey(date);
-  const dow = date.getDay();
-  const botHits = bots.filter((bot) =>
-    bot.routines.some((routine) => routine.enabled && !routine.paused && routine.days.includes(dow)),
-  );
+  const botHits = bots.filter((bot) => bot.routines.some((routine) => routineOccursOn(routine, date)));
   const dayEvents = events.filter((event) => eventOnDay(event, key)).sort((a, b) => eventMinutes(a) - eventMinutes(b));
   const dayJots = jots.filter((jot) => jotOccursOn(jot, date));
   return { key, botHits, dayEvents, dayJots };
@@ -745,7 +743,7 @@ function routineBlocks(date: Date, props: GridProps): TimedBlock[] {
   const blocks: TimedBlock[] = [];
   for (const bot of props.bots) {
     for (const routine of bot.routines) {
-      if (!routine.enabled || routine.paused || !routine.days.includes(date.getDay())) continue;
+      if (!routineOccursOn(routine, date)) continue;
       const [h, m] = routine.time.split(":").map((part) => Number(part));
       const start = (h || 0) * 60 + (m || 0);
       const end = start + ROUTINE_MINUTES;

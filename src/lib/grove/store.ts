@@ -36,6 +36,9 @@ type GroveState = {
   showSampleCounts: boolean;
   showSampleTimers: boolean;
   showSampleRunning: boolean;
+  showInternalRoutines: boolean;
+  botsSource: "sample" | "live";
+  liveSnapshot: import("./routines-types").GrokBotsSnapshot | null;
   feedOpen: boolean;
   railOpen: boolean;
   activityOpen: boolean;
@@ -62,6 +65,11 @@ type GroveState = {
   setShowSampleCounts: (showSampleCounts: boolean) => void;
   setShowSampleTimers: (showSampleTimers: boolean) => void;
   setShowSampleRunning: (showSampleRunning: boolean) => void;
+  setShowInternalRoutines: (showInternalRoutines: boolean) => void;
+  applyLiveBots: (
+    bots: Bot[] | null,
+    snapshot?: import("./routines-types").GrokBotsSnapshot | null,
+  ) => void;
   setFeedOpen: (feedOpen: boolean) => void;
   setRailOpen: (railOpen: boolean) => void;
   setActivityOpen: (activityOpen: boolean) => void;
@@ -105,6 +113,9 @@ export const useGrove = create<GroveState>()(
       showSampleCounts: true,
       showSampleTimers: true,
       showSampleRunning: true,
+      showInternalRoutines: false,
+      botsSource: "sample",
+      liveSnapshot: null,
       feedOpen: true,
       railOpen: false,
       activityOpen: false,
@@ -139,6 +150,15 @@ export const useGrove = create<GroveState>()(
       setShowSampleCounts: (showSampleCounts) => set({ showSampleCounts }),
       setShowSampleTimers: (showSampleTimers) => set({ showSampleTimers }),
       setShowSampleRunning: (showSampleRunning) => set({ showSampleRunning }),
+      setShowInternalRoutines: (showInternalRoutines) => set({ showInternalRoutines }),
+      applyLiveBots: (bots, snapshot = null) => {
+        if (!bots) {
+          if (get().botsSource === "live") return;
+          set({ liveSnapshot: snapshot });
+          return;
+        }
+        set({ bots, botsSource: "live", liveSnapshot: snapshot });
+      },
       setFeedOpen: (feedOpen) => set({ feedOpen }),
       setRailOpen: (railOpen) => set({ railOpen }),
       setActivityOpen: (activityOpen) => set({ activityOpen }),
@@ -297,6 +317,7 @@ export const useGrove = create<GroveState>()(
       settleRuns: (now) => {
         let changed = false;
         const bots = get().bots.map((bot) => {
+          if (bot.live) return bot;
           if (!bot.runsSettledThrough) {
             changed = true;
             return {
@@ -368,9 +389,19 @@ export const useGrove = create<GroveState>()(
         const incoming = persisted && typeof persisted === "object" ? { ...(persisted as Record<string, unknown>) } : {};
         delete incoming.railOpen;
         const persistedBots = Array.isArray(incoming.bots) ? (incoming.bots as Bot[]) : current.bots;
+        const live = incoming.botsSource === "live" || persistedBots.some((bot) => bot.live);
         const seen = new Set(persistedBots.map((bot) => bot.id));
-        const bots = [...persistedBots, ...seedBots().filter((bot) => !seen.has(bot.id))];
-        return { ...current, ...incoming, bots, railOpen: current.railOpen } as typeof current;
+        const bots = live
+          ? persistedBots.filter((bot) => bot.live)
+          : [...persistedBots, ...seedBots().filter((bot) => !seen.has(bot.id))];
+        return {
+          ...current,
+          ...incoming,
+          bots,
+          botsSource: live ? "live" : "sample",
+          liveSnapshot: current.liveSnapshot,
+          railOpen: current.railOpen,
+        } as typeof current;
       },
       partialize: (state) => ({
         jots: state.jots,
@@ -384,6 +415,8 @@ export const useGrove = create<GroveState>()(
         showSampleCounts: state.showSampleCounts,
         showSampleTimers: state.showSampleTimers,
         showSampleRunning: state.showSampleRunning,
+        showInternalRoutines: state.showInternalRoutines,
+        botsSource: state.botsSource,
         feedOpen: state.feedOpen,
         activityOpen: state.activityOpen,
       }),

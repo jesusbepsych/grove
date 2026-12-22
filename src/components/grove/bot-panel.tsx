@@ -20,11 +20,19 @@ import {
   statusFor,
   withSampleBots,
 } from "@/lib/grove/model";
+import { weeklyScheduleToCron } from "@/lib/grove/cron-schedule";
+import { actionStatusLabel } from "@/lib/grove/live-bots";
+import {
+  dismissBotAction,
+  queueBotAction,
+  retryBotAction,
+} from "@/lib/grove/routines.functions";
 import { useGrove } from "@/lib/grove/store";
-import type { Routine } from "@/lib/grove/types";
+import { useInvalidateGrokBots } from "@/lib/grove/use-grok-bots";
+import type { Bot, Routine } from "@/lib/grove/types";
 import { useNow } from "./clock";
 import { Robot } from "./robot";
-import { Button, useEscape } from "./ui";
+import { Button, fieldClass, useEscape } from "./ui";
 
 export function BotPanel() {
   const now = useNow();
@@ -87,7 +95,11 @@ export function BotPanel() {
                   ? "Role gear is unlocked from time spent working."
                   : "Still growing into the work."}
           </p>
-          <p className="mt-1 text-xs text-mute">Status: {status}</p>
+          <p className="mt-1 text-xs text-mute">
+            Status: {status}
+            {bot.lastRunStatus ? ` · Last run ${bot.lastRunStatus}` : ""}
+            {bot.pending ? " · Pending" : ""}
+          </p>
         </div>
         <div className="mt-6 space-y-4 px-5">
           <h3 className="font-display text-2xl">Schedule</h3>
@@ -99,6 +111,10 @@ export function BotPanel() {
             <p className="text-sm text-mute">
               Placeholder schedule. Grove could not reach a live Grok Bot, so nothing here is sent when you confirm.
             </p>
+          ) : bot.live ? (
+            <p className="text-sm text-mute">
+              Run now, pause, and schedule changes go to this Grok Bot. Grove shows Queued, Sent, Applied, or Failed until the routine answers.
+            </p>
           ) : (
             <p className="text-sm text-mute">
               Confirming a change saves it on this device. It is not sent to a Grok Bot until a live bridge is connected.
@@ -107,9 +123,10 @@ export function BotPanel() {
           {bot.sample
             ? null
             : bot.routines.map((routine) => (
-                <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} />
+                <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} live={bot.live === true} />
               ))}
         </div>
+        {bot.live ? <MessageBot bot={bot} /> : null}
         <div className="mt-6 px-5">
           <h3 className="font-display text-2xl">Recent</h3>
           <ul className="mt-2 space-y-3">
@@ -121,7 +138,7 @@ export function BotPanel() {
             ))}
           </ul>
         </div>
-        {bot.sample ? null : <Retire botId={bot.id} name={bot.name} baby={stage === "baby"} />}
+        {bot.sample || bot.live ? null : <Retire botId={bot.id} name={bot.name} baby={stage === "baby"} />}
       </aside>
     </div>
   );
@@ -140,20 +157,28 @@ export function RoutineEditor({
   botId,
   botName,
   routine,
+  live = false,
 }: {
   botId: string;
   botName: string;
   routine: Routine;
+  live?: boolean;
 }) {
   const now = useNow();
   const applyRoutine = useGrove((state) => state.applyRoutine);
   const runRoutine = useGrove((state) => state.runRoutine);
+  const snapshot = useGrove((state) => state.liveSnapshot);
+  const refresh = useInvalidateGrokBots();
   const [draft, setDraft] = useState(routine);
   const [preview, setPreview] = useState(false);
   const [note, setNote] = useState("");
   const [running, setRunning] = useState(false);
   const on = routineIsOn(draft);
   const savedOn = routineIsOn(routine);
+  const editable = !live || routine.editableSchedule !== false;
+  const pending = snapshot?.actions.find(
+    (action) => action.routineId === routine.id && (action.status === "pending" || action.status === "delivered" || action.status === "failed" || action.status === "expired"),
+  );
 
   useEffect(() => {
     setDraft(routine);
@@ -178,7 +203,29 @@ export function RoutineEditor({
     setNote("");
   };
 
+  const sendLive = async (action: "run_now" | "pause" | "resume" | "update_schedule", payload?: Record<string, unknown>) => {
+    setNote("");
+    try {
+      await queueBotAction({ data: { action, botId, routineId: routine.id, payload: payload ?? {} } });
+      await refresh();
+      setNote(action === "run_now" ? "Queued a run." : "Queued for this Grok Bot.");
+    } catch {
+      setNote("Couldn't queue that change.");
+    }
+  };
+
   const confirm = () => {
+    if (live) {
+      const action = !routineIsOn(draft) ? "pause" : routine.paused && routineIsOn(draft) ? "resume" : "update_schedule";
+      void sendLive(action, {
+        days: draft.days,
+        time: draft.time,
+        cron: weeklyScheduleToCron(draft.days, draft.time),
+        timezone: routine.timezone,
+        state: routineIsOn(draft) ? "enabled" : "paused",
+      }).then(() => setPreview(false));
+      return;
+    }
     const saved = applyRoutine(botId, draft);
     setPreview(false);
     setNote(saved ? "Saved on this device. Not sent to a Grok Bot." : "Couldn't save that change.");
@@ -193,7 +240,7 @@ export function RoutineEditor({
       <div className="flex items-start justify-between gap-3" data-routine-header={routine.id}>
         <div className="min-w-0">
           <p className="font-medium">{routine.title}</p>
-          <p className="mt-1 text-xs text-mute">{routine.promptPreview}</p>
+          <p className="mt-1 text-xs text-mute">{routine.scheduleLabel || routine.promptPreview}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button
@@ -202,13 +249,17 @@ export function RoutineEditor({
             aria-checked={on}
             aria-label={`${routine.title} ${on ? "On" : "Off"}`}
             data-enabled-toggle={routine.id}
-            onClick={() =>
+            onClick={() => {
+              if (live) {
+                void sendLive(on ? "pause" : "resume");
+                return;
+              }
               markDraft({
                 ...draft,
                 enabled: !on,
                 paused: false,
-              })
-            }
+              });
+            }}
             className={cn(
               "relative h-7 w-12 rounded-full transition-colors",
               on ? "bg-teal" : "bg-line",
@@ -224,104 +275,151 @@ export function RoutineEditor({
           <span className="w-6 text-xs text-mute">{on ? "On" : "Off"}</span>
         </div>
       </div>
-      <div className="mt-3">
-        <p className="text-xs font-medium text-mute">Days</p>
-        <div className="mt-1 flex flex-wrap gap-1" data-days-row="">
-          {DAY_PICKER_ORDER.map((day) => {
-            const selected = draft.days.includes(day);
-            const code = DAY_CODES[day];
-            return (
-              <button
-                key={`${routine.id}-${code}`}
-                type="button"
-                aria-pressed={selected}
-                aria-label={`Toggle ${code}`}
-                onClick={() => {
-                  const days = selected ? draft.days.filter((item) => item !== day) : [...draft.days, day].sort();
-                  markDraft({ ...draft, days });
-                }}
-                className={cn(
-                  "h-9 min-w-9 rounded-full px-2 text-xs",
-                  selected ? "bg-teal text-paper" : "bg-paper text-mute",
-                )}
-              >
-                {code}
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-3" data-day-presets="">
-          {(
-            [
-              ["daily", "Daily"],
-              ["weekdays", "Weekdays"],
-              ["weekends", "Weekends"],
-            ] as const
-          ).map(([preset, label]) => (
-            <button
-              key={preset}
-              type="button"
-              aria-pressed={daysMatchPreset(draft.days, preset)}
-              data-day-preset={preset}
-              onClick={() => markDraft({ ...draft, days: [...DAY_PRESETS[preset]] })}
-              className={cn(
-                "bg-transparent p-0 text-xs underline-offset-2 hover:underline",
-                daysMatchPreset(draft.days, preset) ? "text-teal-deep" : "text-mute hover:text-teal-deep",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div
-        className="mt-3 flex h-11 items-center gap-2"
-        data-time-row={routine.id}
-        style={{ height: 44 }}
-      >
-        <Clock className="size-4 shrink-0 text-mute" aria-hidden="true" data-clock-glyph="time" />
-        <span className="shrink-0 text-xs font-medium text-mute">Time</span>
-        <input
-          type="time"
-          value={draft.time}
-          onChange={(event) => markDraft({ ...draft, time: event.target.value })}
-          className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-paper px-2 text-sm text-ink outline-none focus-visible:border-teal focus-visible:ring-2 focus-visible:ring-teal/30"
-          aria-label={`${routine.title} time`}
-          data-time-input={routine.id}
-        />
-      </div>
+      {editable ? (
+        <>
+          <div className="mt-3">
+            <p className="text-xs font-medium text-mute">Days</p>
+            <div className="mt-1 flex flex-wrap gap-1" data-days-row="">
+              {DAY_PICKER_ORDER.map((day) => {
+                const selected = draft.days.includes(day);
+                const code = DAY_CODES[day];
+                return (
+                  <button
+                    key={`${routine.id}-${code}`}
+                    type="button"
+                    aria-pressed={selected}
+                    aria-label={`Toggle ${code}`}
+                    onClick={() => {
+                      const days = selected ? draft.days.filter((item) => item !== day) : [...draft.days, day].sort();
+                      markDraft({ ...draft, days });
+                    }}
+                    className={cn(
+                      "h-9 min-w-9 rounded-full px-2 text-xs",
+                      selected ? "bg-teal text-paper" : "bg-paper text-mute",
+                    )}
+                  >
+                    {code}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-3" data-day-presets="">
+              {(
+                [
+                  ["daily", "Daily"],
+                  ["weekdays", "Weekdays"],
+                  ["weekends", "Weekends"],
+                ] as const
+              ).map(([preset, label]) => (
+                <button
+                  key={preset}
+                  type="button"
+                  aria-pressed={daysMatchPreset(draft.days, preset)}
+                  data-day-preset={preset}
+                  onClick={() => markDraft({ ...draft, days: [...DAY_PRESETS[preset]] })}
+                  className={cn(
+                    "bg-transparent p-0 text-xs underline-offset-2 hover:underline",
+                    daysMatchPreset(draft.days, preset) ? "text-teal-deep" : "text-mute hover:text-teal-deep",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div
+            className="mt-3 flex h-11 items-center gap-2"
+            data-time-row={routine.id}
+            style={{ height: 44 }}
+          >
+            <Clock className="size-4 shrink-0 text-mute" aria-hidden="true" data-clock-glyph="time" />
+            <span className="shrink-0 text-xs font-medium text-mute">Time</span>
+            <input
+              type="time"
+              value={draft.time}
+              onChange={(event) => markDraft({ ...draft, time: event.target.value })}
+              className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-paper px-2 text-sm text-ink outline-none focus-visible:border-teal focus-visible:ring-2 focus-visible:ring-teal/30"
+              aria-label={`${routine.title} time`}
+              data-time-input={routine.id}
+            />
+          </div>
+        </>
+      ) : (
+        <p className="mt-3 text-sm text-mute" data-readonly-schedule={routine.id}>
+          {routine.scheduleLabel || routine.promptPreview}
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button
           variant="primary"
           className="h-9"
-          disabled={running || !on || !savedOn}
+          disabled={running || !savedOn}
           aria-busy={running}
           data-run-now={routine.id}
           onClick={() => {
-            if (running || !savedOn || !runRoutine(botId, routine.id)) return;
+            if (running || !savedOn) return;
+            if (live) {
+              setRunning(true);
+              void sendLive("run_now");
+              return;
+            }
+            if (!runRoutine(botId, routine.id)) return;
             setRunning(true);
           }}
         >
           {running ? "Running…" : "Run now"}
         </Button>
-        <button
-          type="button"
-          className="text-sm text-teal-deep underline-offset-2 hover:underline disabled:text-mute disabled:no-underline"
-          disabled={!dirty}
-          data-preview={routine.id}
-          onClick={() => setPreview(true)}
-        >
-          Preview
-        </button>
+        {editable ? (
+          <button
+            type="button"
+            className="text-sm text-teal-deep underline-offset-2 hover:underline disabled:text-mute disabled:no-underline"
+            disabled={!dirty}
+            data-preview={routine.id}
+            onClick={() => setPreview(true)}
+          >
+            Preview
+          </button>
+        ) : null}
       </div>
       {now ? (
         <p className="mt-2 text-xs text-mute" data-run-times={routine.id}>
-          {routineLastRunLabel(routine, now)} · {routineNextRunLabel(routine, now)}
+          {routineLastRunLabel(routine, now)}
+          {routine.lastRunStatus ? ` · ${routine.lastRunStatus}` : ""} · {routineNextRunLabel(routine, now)}
         </p>
+      ) : null}
+      {pending ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <span className={pending.status === "failed" || pending.status === "expired" ? "text-clay" : "text-teal-deep"}>
+            {actionStatusLabel(pending.status)}
+            {pending.errorMessage ? ` · ${pending.errorMessage}` : ""}
+          </span>
+          {pending.status === "failed" || pending.status === "expired" ? (
+            <>
+              <button
+                type="button"
+                className="text-teal-deep underline-offset-2 hover:underline"
+                onClick={() => {
+                  void retryBotAction({ data: { actionId: pending.id } }).then(() => refresh());
+                }}
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                className="text-mute underline-offset-2 hover:underline"
+                onClick={() => {
+                  void dismissBotAction({ data: { actionId: pending.id } }).then(() => refresh());
+                }}
+              >
+                Dismiss
+              </button>
+            </>
+          ) : null}
+        </div>
       ) : null}
       {preview && dirty ? (
         <div className="mt-3 rounded-2xl bg-paper p-3">
-          <p className="text-sm">{routineChangeCopy(botName, draft)}</p>
+          <p className="text-sm">{routineChangeCopy(botName, draft, live)}</p>
           <div className="mt-3 flex gap-2">
             <Button variant="primary" className="h-9" onClick={confirm}>
               Confirm
@@ -344,8 +442,94 @@ export function RoutineEditor({
   );
 }
 
-function routineChangeCopy(name: string, draft: Routine): string {
-  const local = " This stays on this device until a Grok Bot can take it. The prompt stays the same.";
+function MessageBot({ bot }: { bot: Bot }) {
+  const snapshot = useGrove((state) => state.liveSnapshot);
+  const refresh = useInvalidateGrokBots();
+  const [body, setBody] = useState("");
+  const [note, setNote] = useState("");
+  const messages = (snapshot?.messages ?? []).filter((message) => message.botId === bot.id).slice(0, 8);
+  const actions = (snapshot?.actions ?? []).filter((action) => action.botId === bot.id).slice(0, 6);
+
+  return (
+    <div className="mt-6 px-5">
+      <h3 className="font-display text-2xl">Message bot</h3>
+      <p className="mt-1 text-sm text-mute">Send a direct instruction to {bot.name}. Replies land here after the next sync.</p>
+      <form
+        className="mt-3 space-y-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const text = body.trim();
+          if (!text) return;
+          setNote("");
+          void queueBotAction({ data: { action: "send_message", botId: bot.id, payload: { body: text } } })
+            .then(() => {
+              setBody("");
+              setNote("Queued for this Grok Bot.");
+              return refresh();
+            })
+            .catch(() => setNote("Couldn't send that message."));
+        }}
+      >
+        <textarea
+          className={cn(fieldClass, "h-24 py-2")}
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+          placeholder={`Write to ${bot.name}`}
+          aria-label={`Message ${bot.name}`}
+        />
+        <Button type="submit" disabled={!body.trim()}>
+          Send
+        </Button>
+      </form>
+      {note ? <p className="mt-2 text-sm text-teal-deep">{note}</p> : null}
+      <ul className="mt-3 space-y-2">
+        {messages.map((message) => (
+          <li key={message.id} className="rounded-2xl bg-cream px-3 py-2 text-sm">
+            <p className="text-xs text-mute">
+              {message.direction === "to_bot" ? "You" : bot.name} · {format(parseISO(message.createdAt), "MMM d · h:mm a")}
+            </p>
+            <p className="mt-1">{message.body}</p>
+          </li>
+        ))}
+        {actions.map((action) => (
+          <li key={action.id} className="rounded-2xl bg-cream px-3 py-2 text-sm">
+            <p className="text-xs text-mute">
+              {action.action.replaceAll("_", " ")} · {actionStatusLabel(action.status)}
+            </p>
+            {action.errorMessage ? <p className="mt-1 text-clay">{action.errorMessage}</p> : null}
+            {action.status === "failed" || action.status === "expired" ? (
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  className="text-xs text-teal-deep underline-offset-2 hover:underline"
+                  onClick={() => {
+                    void retryBotAction({ data: { actionId: action.id } }).then(() => refresh());
+                  }}
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  className="text-xs text-mute underline-offset-2 hover:underline"
+                  onClick={() => {
+                    void dismissBotAction({ data: { actionId: action.id } }).then(() => refresh());
+                  }}
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function routineChangeCopy(name: string, draft: Routine, live: boolean): string {
+  const local = live
+    ? " This goes to the Grok Bot after you confirm. The prompt stays the same."
+    : " This stays on this device until a Grok Bot can take it. The prompt stays the same.";
   if (!routineIsOn(draft)) return `${name} will turn off ${draft.title}.${local}`;
   if (draft.days.length === 0) return `${name} will not run ${draft.title} on any day.${local}`;
   const days = draft.days.map((day) => DAY_CODES[day]).join(" ");

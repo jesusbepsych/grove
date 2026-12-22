@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { format, parseISO } from "date-fns";
 import { RefreshCw } from "lucide-react";
 import { Shell } from "@/components/grove/shell";
@@ -13,6 +14,8 @@ import {
 import { isStaticPagesRuntime } from "@/lib/grove/google-calendar";
 import { useGrove } from "@/lib/grove/store";
 import { useManualCalendarSync } from "@/lib/grove/use-manual-calendar-sync";
+import { queueBotAction, setGrokBotConnected } from "@/lib/grove/routines.functions";
+import { useInvalidateGrokBots } from "@/lib/grove/use-grok-bots";
 import { cn } from "@/lib/cn";
 
 export const Route = createFileRoute("/settings")({ component: SettingsPage });
@@ -35,9 +38,10 @@ function SettingsPage() {
     <Shell>
       <h1 className="font-display text-4xl">Settings</h1>
       <p className="mt-1 max-w-lg text-sm text-mute">
-        Grove keeps jots and bots on this device. Calendar days arrive when the sync routine writes them.
+        Jots stay on this device. Calendar days and Grok Bot routines arrive when their sync routines write them.
       </p>
       <GoogleCalendarSettings />
+      <GrokBotSettings />
       <div className="mt-6 max-w-xl space-y-3">
         <Toggle
           on={weekStartsOn === 1}
@@ -54,7 +58,7 @@ function SettingsPage() {
         <Toggle
           on={showSampleCounts}
           label="Sample run counts"
-          hint="Example totals on the roster. Off shows only runs recorded on this device."
+          hint="Example totals on the roster. Off shows real run counts from connected Grok Bots, or runs recorded on this device."
           onClick={() => setShowSampleCounts(!showSampleCounts)}
         />
         <Toggle
@@ -238,6 +242,79 @@ function GoogleCalendarSettings() {
                   </li>
                 );
               })}
+            </ul>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function GrokBotSettings() {
+  const staticSite = isStaticPagesRuntime();
+  const snapshot = useGrove((state) => state.liveSnapshot);
+  const showInternalRoutines = useGrove((state) => state.showInternalRoutines);
+  const setShowInternalRoutines = useGrove((state) => state.setShowInternalRoutines);
+  const refresh = useInvalidateGrokBots();
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState("");
+  const bots = (snapshot?.bots ?? []).filter((bot) => bot.present);
+
+  return (
+    <section className="mt-6 max-w-xl rounded-3xl bg-paper p-5 shadow-card" data-grok-bot-settings="true">
+      <h2 className="font-display text-2xl">Grok Bot routines</h2>
+      <p className="mt-2 text-sm text-mute">
+        Connected Grok Bots and their routines sync into Grove. Internal Grove sync routines stay hidden unless you turn them on.
+      </p>
+      {staticSite ? (
+        <p className="mt-4 text-sm text-mute">This published copy uses sample bots. Live routines write to the Grove app.</p>
+      ) : (
+        <div className="mt-4 space-y-3">
+          <p className="text-sm">
+            {snapshot?.lastSyncedAt ? `Last synced ${formatSynced(snapshot.lastSyncedAt)}` : "Waiting for the first routines sync."}
+          </p>
+          <Button
+            variant="quiet"
+            disabled={syncing}
+            onClick={() => {
+              setSyncing(true);
+              setError("");
+              void queueBotAction({ data: { action: "sync_now", payload: {} } })
+                .then(() => refresh())
+                .catch(() => setError("Couldn't start a routines sync."))
+                .finally(() => setSyncing(false));
+            }}
+          >
+            <RefreshCw className={cn("size-3.5", syncing && "animate-spin")} aria-hidden="true" />
+            {syncing ? "Syncing…" : "Sync routines now"}
+          </Button>
+          {error ? <p className="text-sm text-clay">{error}</p> : null}
+          <Toggle
+            on={showInternalRoutines}
+            label="Show internal Grove sync routines"
+            hint="Calendar sync, bot actions, and routines sync stay off the roster unless this is on."
+            onClick={() => setShowInternalRoutines(!showInternalRoutines)}
+          />
+          {bots.length > 0 ? (
+            <ul className="space-y-2">
+              {bots.map((bot) => (
+                <li key={bot.id}>
+                  <label className="flex items-center gap-3 rounded-2xl bg-cream px-3 py-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={bot.connected}
+                      onChange={() => {
+                        void setGrokBotConnected({ data: { botId: bot.id, connected: !bot.connected } }).then(() => refresh());
+                      }}
+                      aria-label={`Connect ${bot.name}`}
+                    />
+                    <span className="min-w-0 flex-1 truncate">
+                      {bot.name}
+                      {bot.internal ? " · Internal" : ""}
+                    </span>
+                  </label>
+                </li>
+              ))}
             </ul>
           ) : null}
         </div>

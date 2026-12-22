@@ -1,0 +1,124 @@
+import { personalityFor } from "./model.ts";
+import {
+  describeCron,
+  isStandardWeeklyCron,
+  weeklyCronToSchedule,
+} from "./cron-schedule.ts";
+import type { GrokBotsSnapshot } from "./routines-types.ts";
+import type { Bot, BotRole, Report, Routine } from "./types.ts";
+
+const ROLES: BotRole[] = ["research", "writing", "ops", "wellness", "creative"];
+
+export function liveSnapshotReady(snapshot: Pick<GrokBotsSnapshot, "bots" | "lastSyncedAt"> | null | undefined): boolean {
+  if (!snapshot) return false;
+  return snapshot.bots.length > 0 || Boolean(snapshot.lastSyncedAt);
+}
+
+export function mapLiveBots(
+  snapshot: GrokBotsSnapshot,
+  options?: { showInternal?: boolean },
+): Bot[] {
+  const showInternal = options?.showInternal === true;
+  return snapshot.bots
+    .filter((bot) => bot.present && bot.connected)
+    .map((bot) => {
+      const routines = snapshot.routines
+        .filter((routine) => routine.botId === bot.id && routine.present)
+        .filter((routine) => showInternal || (!routine.internal && routine.showInGrove))
+        .map((routine) => mapRoutine(routine));
+      const runs = snapshot.runs.filter((run) => run.botId === bot.id);
+      const messages = snapshot.messages.filter((message) => message.botId === bot.id);
+      const pending = snapshot.actions.some(
+        (action) =>
+          (action.botId === bot.id || routines.some((routine) => routine.id === action.routineId)) &&
+          (action.status === "pending" || action.status === "delivered"),
+      );
+      const reports = liveReports(bot.name, runs, messages);
+      const role = roleFor(bot.id);
+      return {
+        id: bot.id,
+        name: bot.name,
+        grokId: bot.id,
+        role,
+        personality: personalityFor(role),
+        createdAt: bot.firstSeenAt,
+        interactions: Math.max(1, runs.length + messages.length),
+        routines,
+        reports,
+        routinesCompleted: routines.reduce((sum, routine) => sum + (routine.runCount ?? 0), 0),
+        discontinued: false,
+        live: true,
+        connected: bot.connected,
+        internal: bot.internal,
+        lastRunStatus: latestStatus(routines),
+        pending,
+      } satisfies Bot;
+    });
+}
+
+export function mapRoutine(routine: GrokBotsSnapshot["routines"][number]): Routine {
+  const weekly = weeklyCronToSchedule(routine.cron ?? "");
+  const paused = routine.state === "paused";
+  return {
+    id: routine.id,
+    title: routine.name,
+    days: weekly?.days ?? [],
+    time: weekly?.time ?? "00:00",
+    enabled: true,
+    paused,
+    promptPreview: routine.triggerKind === "cron" ? "" : describeCron(routine.cron, routine.timezone, routine.triggerKind),
+    cron: routine.cron ?? undefined,
+    timezone: routine.timezone ?? undefined,
+    triggerKind: routine.triggerKind,
+    scheduleLabel: describeCron(routine.cron, routine.timezone, routine.triggerKind),
+    editableSchedule: routine.triggerKind === "cron" && isStandardWeeklyCron(routine.cron),
+    nextRunAt: routine.nextRunAt ?? undefined,
+    lastRunAt: routine.lastRunAt ?? undefined,
+    lastRunStatus: routine.lastRunStatus ?? undefined,
+    runCount: routine.runCount,
+    internal: routine.internal,
+    showInGrove: routine.showInGrove,
+    pendingActionId: routine.pendingActionId ?? undefined,
+    live: true,
+  };
+}
+
+function liveReports(
+  botName: string,
+  runs: GrokBotsSnapshot["runs"],
+  messages: GrokBotsSnapshot["messages"],
+): Report[] {
+  const fromRuns = runs.map((run) => ({
+    id: run.id,
+    at: run.finishedAt || run.startedAt,
+    summary: run.summary || `${botName} ${run.status} a routine.`,
+    detail: [run.triggerSource, run.status].filter(Boolean).join(" · "),
+  }));
+  const fromMessages = messages.map((message) => ({
+    id: message.id,
+    at: message.createdAt,
+    summary: message.direction === "to_bot" ? `You wrote to ${botName}.` : `${botName} replied.`,
+    detail: message.body,
+  }));
+  return [...fromRuns, ...fromMessages].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 12);
+}
+
+function latestStatus(routines: Routine[]): string | undefined {
+  const dated = routines
+    .filter((routine) => routine.lastRunAt)
+    .sort((a, b) => ((a.lastRunAt ?? "") < (b.lastRunAt ?? "") ? 1 : -1));
+  return dated[0]?.lastRunStatus;
+}
+
+function roleFor(id: string): BotRole {
+  const mix = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return ROLES[mix % ROLES.length]!;
+}
+
+export function actionStatusLabel(status: string): string {
+  if (status === "pending") return "Queued";
+  if (status === "delivered") return "Sent";
+  if (status === "applied") return "Applied";
+  if (status === "failed" || status === "expired") return "Failed";
+  return status;
+}

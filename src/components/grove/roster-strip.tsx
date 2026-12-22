@@ -149,6 +149,10 @@ export function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
               <span className="mt-1 max-w-full truncate text-sm">{bot.name}</span>
               {bot.placeholder ? <span className="text-[11px] leading-tight text-clay">Placeholder</span> : null}
               {bot.sample ? <span className="text-[11px] leading-tight text-clay">Sample</span> : null}
+              {bot.pending ? <span className="text-[11px] leading-tight text-clay">Pending</span> : null}
+              {bot.live && bot.routines.length > 0 && bot.routines.every((routine) => routine.paused) ? (
+                <span className="text-[11px] leading-tight text-clay">Paused</span>
+              ) : null}
             </button>
           ))}
         </div>

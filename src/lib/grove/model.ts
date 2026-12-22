@@ -16,9 +16,11 @@ import type {
   Jot,
   Personality,
   Repeat,
+  Routine,
   Stage,
 } from "./types";
 import { eventOccursOnDay } from "./google-calendar.ts";
+import { cronOccursOnDate, lastCronRun, nextCronRun } from "./cron-schedule.ts";
 
 const STAGE_DAYS: { stage: Stage; min: number }[] = [
   { stage: "legend", min: 730 },
@@ -171,53 +173,32 @@ export function bondFor(bot: Bot, now: Date): number {
   return Math.round(Math.max(0, Math.min(100, score)));
 }
 
+export function routineOccursOn(routine: Routine, date: Date): boolean {
+  if (!routine.enabled || routine.paused) return false;
+  if (routine.cron) return cronOccursOnDate(routine.cron, date, routine.timezone);
+  return routine.days.includes(date.getDay());
+}
+
 export function nextRoutineMinutes(bot: Bot, now: Date): number | null {
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const dow = now.getDay();
-  let best: number | null = null;
-  for (const routine of bot.routines) {
-    if (!routine.enabled || routine.paused || routine.days.length === 0) continue;
-    const start = minutesOf(routine.time);
-    for (let ahead = 0; ahead < 8; ahead += 1) {
-      const day = (dow + ahead) % 7;
-      if (!routine.days.includes(day)) continue;
-      let delta = ahead * 24 * 60 + start - minutes;
-      if (delta < -50) continue;
-      if (delta < 0) delta = 0;
-      if (best === null || delta < best) best = delta;
-      break;
-    }
-  }
-  return best;
+  const next = nextRoutineAt(bot, now);
+  if (!next) return null;
+  return Math.max(0, Math.round((next.getTime() - now.getTime()) / 60_000));
 }
 
 export function nextRunLabel(bot: Bot, now: Date): string {
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const dow = now.getDay();
-  let best: { delta: number; ahead: number } | null = null;
-  for (const routine of bot.routines) {
-    if (!routine.enabled || routine.paused || routine.days.length === 0) continue;
-    const start = minutesOf(routine.time);
-    for (let ahead = 0; ahead < 8; ahead += 1) {
-      const day = (dow + ahead) % 7;
-      if (!routine.days.includes(day)) continue;
-      let delta = ahead * 24 * 60 + start - minutes;
-      if (delta < -50) continue;
-      if (delta < 0) delta = 0;
-      if (!best || delta < best.delta) best = { delta, ahead };
-      break;
-    }
-  }
-  if (!best) return "—";
-  if (best.delta <= 0) return "Now";
-  if (best.ahead === 0) {
-    if (best.delta < 60) return `${best.delta}m`;
-    const hours = Math.floor(best.delta / 60);
-    const rest = best.delta % 60;
+  const next = nextRoutineAt(bot, now);
+  if (!next) return "—";
+  const delta = Math.max(0, Math.round((next.getTime() - now.getTime()) / 60_000));
+  if (delta <= 0) return "Now";
+  const ahead = Math.round((startOfDay(next).getTime() - startOfDay(now).getTime()) / 86_400_000);
+  if (ahead === 0) {
+    if (delta < 60) return `${delta}m`;
+    const hours = Math.floor(delta / 60);
+    const rest = delta % 60;
     return rest ? `${hours}h ${rest}m` : `${hours}h`;
   }
-  if (best.ahead === 1) return "Tomorrow";
-  return `${best.ahead}d`;
+  if (ahead === 1) return "Tomorrow";
+  return `${ahead}d`;
 }
 
 export function sampleRunningBot(now: Date): Bot {
@@ -299,13 +280,18 @@ export function statusFor(bot: Bot, now: Date): BotStatus {
   const live = bot.routines.filter((routine) => routine.enabled && !routine.paused);
   if (live.length === 0) return "sleeping";
   const minutes = now.getHours() * 60 + now.getMinutes();
-  const dow = now.getDay();
-  const prevDow = (dow + 6) % 7;
   const working = live.some((routine) => {
-    const start = minutesOf(routine.time);
-    if (routine.days.includes(dow) && minutes >= start && minutes < start + 50) return true;
-    const overflow = start + 50 - 24 * 60;
-    return overflow > 0 && routine.days.includes(prevDow) && minutes < overflow;
+    if (routineOccursOn(routine, now)) {
+      const start = minutesOf(routine.time);
+      if (minutes >= start && minutes < start + 50) return true;
+    }
+    const yesterday = addDays(now, -1);
+    if (routineOccursOn(routine, yesterday)) {
+      const start = minutesOf(routine.time);
+      const overflow = start + 50 - 24 * 60;
+      if (overflow > 0 && minutes < overflow) return true;
+    }
+    return false;
   });
   if (working) return "working";
   const hour = now.getHours();
@@ -614,10 +600,24 @@ export function lastRoutineAt(bot: Bot, now: Date): Date | null {
 }
 
 export function nextRoutineOccurrence(
-  routine: { days: number[]; time: string; enabled: boolean; paused: boolean },
+  routine: {
+    days: number[];
+    time: string;
+    enabled: boolean;
+    paused: boolean;
+    cron?: string;
+    timezone?: string;
+    nextRunAt?: string;
+  },
   now: Date,
 ): Date | null {
-  if (!routineIsOn(routine) || routine.days.length === 0) return null;
+  if (!routineIsOn(routine)) return null;
+  if (routine.nextRunAt) {
+    const stamped = parseISO(routine.nextRunAt);
+    if (!Number.isNaN(stamped.getTime()) && stamped.getTime() >= now.getTime() - 60_000) return stamped;
+  }
+  if (routine.cron) return nextCronRun(routine.cron, now, routine.timezone);
+  if (routine.days.length === 0) return null;
   const minutes = now.getHours() * 60 + now.getMinutes();
   const start = minutesOf(routine.time);
   for (let ahead = 0; ahead < 8; ahead += 1) {
@@ -632,9 +632,22 @@ export function nextRoutineOccurrence(
 }
 
 export function lastRoutineOccurrence(
-  routine: { days: number[]; time: string; enabled: boolean; paused: boolean },
+  routine: {
+    days: number[];
+    time: string;
+    enabled: boolean;
+    paused: boolean;
+    cron?: string;
+    timezone?: string;
+    lastRunAt?: string;
+  },
   now: Date,
 ): Date | null {
+  if (routine.lastRunAt) {
+    const stamped = parseISO(routine.lastRunAt);
+    if (!Number.isNaN(stamped.getTime())) return stamped;
+  }
+  if (routine.cron) return lastCronRun(routine.cron, now, routine.timezone);
   if (routine.days.length === 0) return null;
   const minutes = now.getHours() * 60 + now.getMinutes();
   const start = minutesOf(routine.time);

@@ -258,6 +258,41 @@ describe("routines store", () => {
     store.setRoutinesSqlForTests(null);
     await pg.close();
   });
+
+  it("persists a custom bot descriptor and keeps it across routine sync upserts", async () => {
+    const { store, pg } = await openRoutinesStore();
+    await store.applyRoutinesPush({
+      syncedAt: "2026-12-21T12:00:00.000Z",
+      bots: [{ id: "bot-1", name: "Pip" }],
+      routines: [],
+      runs: [],
+      ackActions: [],
+      messages: [],
+    });
+    await store.setGrokBotDescriptor("bot-1", "Finds the quiet sources.");
+    let snapshot = await store.readGrokBotsSnapshot();
+    assert.equal(snapshot.bots.find((bot) => bot.id === "bot-1")?.descriptor, "Finds the quiet sources.");
+
+    await store.applyRoutinesPush({
+      syncedAt: "2026-12-21T13:00:00.000Z",
+      bots: [{ id: "bot-1", name: "Pip renamed" }],
+      routines: [],
+      runs: [],
+      ackActions: [],
+      messages: [],
+    });
+    snapshot = await store.readGrokBotsSnapshot();
+    const pip = snapshot.bots.find((bot) => bot.id === "bot-1");
+    assert.equal(pip?.name, "Pip renamed");
+    assert.equal(pip?.descriptor, "Finds the quiet sources.");
+
+    await store.setGrokBotDescriptor("bot-1", null);
+    snapshot = await store.readGrokBotsSnapshot();
+    assert.equal(snapshot.bots.find((bot) => bot.id === "bot-1")?.descriptor, null);
+
+    store.setRoutinesSqlForTests(null);
+    await pg.close();
+  });
 });
 
 async function openRoutinesStore() {
@@ -268,6 +303,7 @@ async function openRoutinesStore() {
   await pg.exec(await readFile(new URL("../../../migrations/0002_calendar_owner.sql", import.meta.url), "utf8"));
   await pg.exec(await readFile(new URL("../../../migrations/0003_calendar_event_color.sql", import.meta.url), "utf8"));
   await pg.exec(await readFile(new URL("../../../migrations/0004_grok_bot_routines.sql", import.meta.url), "utf8"));
+  await pg.exec(await readFile(new URL("../../../migrations/0005_grok_bot_descriptor.sql", import.meta.url), "utf8"));
   const sql = Object.assign(
     async () => {
       throw new Error("tagged SQL is unused in this test");

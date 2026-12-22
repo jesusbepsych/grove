@@ -112,6 +112,31 @@
   overflow: hidden;
 }
 
+.day-info-title-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  background-color: var(--color-paper);
+  padding: 16px 16px 8px;
+}
+
+.day-info-title {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 560;
+  line-height: 1.2;
+  color: var(--color-ink);
+  text-wrap: pretty;
+}
+
 .jot-row {
   overflow: hidden;
   height: 44px;

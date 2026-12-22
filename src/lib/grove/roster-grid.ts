@@ -1,4 +1,5 @@
-import { ROLE_BLURB, nextRoutineMinutes, stageFor, stageRank } from "./model.ts";
+import { botDescriptorText } from "./bot-descriptor.ts";
+import { nextRoutineMinutes, stageFor, stageRank } from "./model.ts";
 import type { Bot } from "./types.ts";
 
 export const ROSTER_THREE_COL_MIN = 1400;
@@ -116,7 +117,7 @@ export function sortRoster(bots: Bot[], key: RosterSortKey, now: Date): Bot[] {
 }
 
 function rosterSearchText(bot: Bot): string {
-  return [bot.name, bot.role, ROLE_BLURB[bot.role], ...bot.routines.map((routine) => routine.title)]
+  return [bot.name, bot.role, botDescriptorText(bot), ...bot.routines.map((routine) => routine.title)]
     .join(" ")
     .toLowerCase();
 }

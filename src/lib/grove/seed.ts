@@ -1,19 +1,11 @@
 import type { Bot, BotRole, Jot, Routine } from "./types";
-import { personalityFor } from "./model";
+import { personalityFor } from "./model.ts";
 
 function daysAgo(days: number, hour = 9): string {
   const date = new Date();
   date.setDate(date.getDate() - days);
   date.setHours(hour, 0, 0, 0);
   return date.toISOString();
-}
-
-function onDay(offset: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 function routine(
@@ -244,39 +236,19 @@ export function findKnownBot(query: string): Bot | null {
   );
 }
 
+/** Known IDs from the retired sample jot seed. Used to strip leftover localStorage rows. */
+export const SEED_JOT_IDS = ["jot-fern", "jot-books", "jot-landlord", "jot-bag"] as const;
+
+const SEED_JOT_ID_SET = new Set<string>(SEED_JOT_IDS);
+
+export function isSeedJotId(id: string): boolean {
+  return SEED_JOT_ID_SET.has(id);
+}
+
+export function stripSeedJots<T extends { id: string }>(jots: T[]): T[] {
+  return jots.filter((jot) => !isSeedJotId(jot.id));
+}
+
 export function seedJots(): Jot[] {
-  return [
-    {
-      id: "jot-fern",
-      title: "Water the fern",
-      date: onDay(0),
-      repeat: "daily",
-      done: false,
-      completedOn: [],
-    },
-    {
-      id: "jot-books",
-      title: "Return library books",
-      date: onDay(1),
-      repeat: "none",
-      done: false,
-      completedOn: [],
-    },
-    {
-      id: "jot-landlord",
-      title: "Call the landlord",
-      date: onDay(4),
-      repeat: "none",
-      done: false,
-      completedOn: [],
-    },
-    {
-      id: "jot-bag",
-      title: "Pack the overnight bag",
-      date: onDay(11),
-      repeat: "none",
-      done: false,
-      completedOn: [],
-    },
-  ];
+  return [];
 }

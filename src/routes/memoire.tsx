@@ -3,7 +3,8 @@ import { useMemo } from "react";
 import { useNow } from "@/components/grove/clock";
 import { Robot } from "@/components/grove/robot";
 import { Shell } from "@/components/grove/shell";
-import { ROLE_BLURB, STAGE_LABEL, ageLabel, routineRuns, stageFor } from "@/lib/grove/model";
+import { botDescriptorText } from "@/lib/grove/bot-descriptor";
+import { STAGE_LABEL, ageLabel, routineRuns, stageFor } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
 
 export const Route = createFileRoute("/memoire")({ component: MemoirePage });
@@ -39,7 +40,7 @@ function MemoirePage() {
                   <Robot bot={bot} now={when} status="sleeping" className="size-20" />
                   <div>
                     <h2 className="font-display text-3xl leading-none">{bot.name}</h2>
-                    <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
+                    <p className="mt-1 text-sm text-mute">{botDescriptorText(bot)}</p>
                     <p className="mt-2 text-sm tabular-nums">
                       {STAGE_LABEL[stage]} · {ageLabel(bot.createdAt, when)} · {routineRuns(bot, when)} routines, estimated
                     </p>

@@ -6,6 +6,7 @@ export type GrokBotRow = {
   present: boolean;
   firstSeenAt: string;
   lastSeenAt: string;
+  descriptor: string | null;
 };
 
 export type GrokRoutineRow = {

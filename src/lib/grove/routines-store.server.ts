@@ -69,7 +69,8 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
     present: boolean;
     first_seen_at: string | Date;
     last_seen_at: string | Date;
-  }>("select id, name, connected, internal, present, first_seen_at, last_seen_at from grok_bots order by name asc");
+    descriptor: string | null;
+  }>("select id, name, connected, internal, present, first_seen_at, last_seen_at, descriptor from grok_bots order by name asc");
   const routines = await sql.query<{
     id: string;
     bot_id: string;
@@ -145,6 +146,7 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
       present: bool(row.present),
       firstSeenAt: iso(row.first_seen_at) ?? new Date().toISOString(),
       lastSeenAt: iso(row.last_seen_at) ?? new Date().toISOString(),
+      descriptor: row.descriptor ?? null,
     })),
     routines: routines.map((row) => ({
       id: row.id,
@@ -286,6 +288,7 @@ export async function applyRoutinesPush(push: RoutinesPush): Promise<{ pendingAc
          present = true,
          last_seen_at = now(),
          updated_at = now()`,
+      // descriptor is intentionally omitted so sync upserts never overwrite a custom value.
       [bot.id, bot.name, internal],
     );
   }
@@ -487,6 +490,11 @@ export async function queueBotAction(input: {
 export async function setGrokBotConnected(botId: string, connected: boolean): Promise<void> {
   const sql = await db();
   await sql.query("update grok_bots set connected = $2, updated_at = now() where id = $1", [botId, connected]);
+}
+
+export async function setGrokBotDescriptor(botId: string, descriptor: string | null): Promise<void> {
+  const sql = await db();
+  await sql.query("update grok_bots set descriptor = $2, updated_at = now() where id = $1", [botId, descriptor]);
 }
 
 export async function setGrokRoutineVisible(routineId: string, showInGrove: boolean): Promise<void> {

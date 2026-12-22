@@ -7,8 +7,9 @@ import { useNow } from "./clock";
 export function ActivityFeed() {
   const stored = useGrove((state) => state.bots);
   const showSampleRunning = useGrove((state) => state.showSampleRunning);
+  const botsSource = useGrove((state) => state.botsSource);
   const now = useNow();
-  const bots = withSampleBots(stored, showSampleRunning, now);
+  const bots = withSampleBots(stored, showSampleRunning && botsSource !== "live", now);
   const [openId, setOpenId] = useState<string | null>(null);
   const items = bots
     .filter((bot) => !bot.discontinued)

@@ -52,6 +52,7 @@ export function mapLiveBots(
         internal: bot.internal,
         lastRunStatus: latestStatus(routines),
         pending,
+        descriptor: bot.descriptor ?? null,
       } satisfies Bot;
     });
 }
@@ -91,7 +92,7 @@ function liveReports(
   const fromRuns = runs.map((run) => ({
     id: run.id,
     at: run.finishedAt || run.startedAt,
-    summary: run.summary || `${botName} ${run.status} a routine.`,
+    summary: run.summary || routineRunSummary(botName, run.status),
     detail: [run.triggerSource, run.status].filter(Boolean).join(" · "),
   }));
   const fromMessages = messages.map((message) => ({
@@ -101,6 +102,20 @@ function liveReports(
     detail: message.body,
   }));
   return [...fromRuns, ...fromMessages].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 12);
+}
+
+export function routineRunSummary(botName: string, status: string): string {
+  const normalized = status.trim().toLowerCase();
+  if (normalized === "success" || normalized === "ok" || normalized === "completed" || normalized === "succeeded") {
+    return `${botName} completed a routine.`;
+  }
+  if (normalized === "failed" || normalized === "error" || normalized === "failure") {
+    return `${botName} failed a routine.`;
+  }
+  if (normalized === "running" || normalized === "in_progress" || normalized === "started") {
+    return `${botName} is running a routine.`;
+  }
+  return `${botName} ran a routine.`;
 }
 
 function latestStatus(routines: Routine[]): string | undefined {

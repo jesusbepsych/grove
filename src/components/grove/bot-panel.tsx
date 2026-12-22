@@ -7,7 +7,6 @@ import {
   DAY_PICKER_ORDER,
   DAY_PRESETS,
   STAGE_LABEL,
-  ROLE_BLURB,
   ageLabel,
   bondFor,
   daysMatchPreset,
@@ -30,6 +29,7 @@ import {
 import { useGrove } from "@/lib/grove/store";
 import { useInvalidateGrokBots } from "@/lib/grove/use-grok-bots";
 import type { Bot, Routine } from "@/lib/grove/types";
+import { BotDescriptor } from "./bot-descriptor";
 import { useNow } from "./clock";
 import { Robot } from "./robot";
 import { Button, fieldClass, useEscape } from "./ui";
@@ -39,9 +39,10 @@ export function BotPanel() {
   const openBotId = useGrove((state) => state.openBotId);
   const bots = useGrove((state) => state.bots);
   const showSampleRunning = useGrove((state) => state.showSampleRunning);
+  const botsSource = useGrove((state) => state.botsSource);
   const setOpenBot = useGrove((state) => state.setOpenBot);
   const noteInteraction = useGrove((state) => state.noteInteraction);
-  const bot = withSampleBots(bots, showSampleRunning, now).find((item) => item.id === openBotId && !item.discontinued);
+  const bot = withSampleBots(bots, showSampleRunning && botsSource !== "live", now).find((item) => item.id === openBotId && !item.discontinued);
   useEscape(Boolean(bot), () => setOpenBot(null));
 
   useEffect(() => {
@@ -70,7 +71,7 @@ export function BotPanel() {
             <Robot bot={bot} now={now} status={status} className="size-16" />
             <div>
               <h2 className="font-display text-3xl leading-none">{bot.name}</h2>
-              <p className="mt-1 text-sm text-mute">{ROLE_BLURB[bot.role]}</p>
+              <BotDescriptor bot={bot} />
             </div>
           </div>
           <button type="button" className="size-11 text-sm text-mute" onClick={() => setOpenBot(null)} aria-label="Close profile">

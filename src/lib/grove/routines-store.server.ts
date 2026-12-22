@@ -4,6 +4,7 @@ import {
   isInternalBot,
   isInternalRoutine,
   isManualRun,
+  isVisibleNonInternalRoutine,
   manualRoutineId,
   normalizeRunStatus,
   parseActionPayload,
@@ -62,6 +63,7 @@ function bool(value: unknown): boolean {
 }
 
 export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
+  await pruneRoutineBotManualRuns();
   const sql = await db();
   const state = await sql.query<{
     last_synced_at: string | Date | null;
@@ -423,7 +425,9 @@ export async function applyRoutinesPush(push: RoutinesPush): Promise<{ pendingAc
     }
   }
 
+  const routineBotIds = await readRoutineBotIds();
   for (const run of push.runs) {
+    if (isManualRun(run) && routineBotIds.has(run.botId)) continue;
     await insertRoutineRun(run);
   }
 
@@ -442,6 +446,7 @@ export async function applyRoutinesPush(push: RoutinesPush): Promise<{ pendingAc
     });
   }
 
+  await pruneRoutineBotManualRuns();
   await recountRoutineRuns();
 
   for (const ack of push.ackActions) {
@@ -521,11 +526,13 @@ export async function queueBotAction(input: {
          values ($1,$2,$3,'to_bot',$4,now())`,
         [crypto.randomUUID(), input.botId, actionId, body.trim()],
       );
-      await logManualBotRun({
-        botId: input.botId,
-        actionId,
-        summary: undefined,
-      });
+      if (await botIsManualOnlyInStore(input.botId)) {
+        await logManualBotRun({
+          botId: input.botId,
+          actionId,
+          summary: undefined,
+        });
+      }
     }
   }
   if (input.routineId && (input.action === "pause" || input.action === "resume" || input.action === "update_schedule" || input.action === "run_now")) {
@@ -553,6 +560,9 @@ export async function logManualBotRun(input: {
 }): Promise<{ id: string }> {
   const botId = input.botId.trim();
   if (!botId) throw new Error("Bot id is required.");
+  if (!(await botIsManualOnlyInStore(botId))) {
+    throw new Error("Routine bots are tracked by scheduled runs, not manual sessions.");
+  }
   const startedAt = input.startedAt?.trim() || new Date().toISOString();
   const routineId = manualRoutineId(botId);
   const id = `${routineId}:${startedAt}`;
@@ -568,6 +578,47 @@ export async function logManualBotRun(input: {
     summary: input.summary,
   });
   return { id };
+}
+
+async function readRoutineBotIds(): Promise<Set<string>> {
+  const sql = await db();
+  const rows = await sql.query<{
+    bot_id: string;
+    present: boolean;
+    internal: boolean;
+    show_in_grove: boolean;
+  }>("select bot_id, present, internal, show_in_grove from grok_routines");
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (
+      isVisibleNonInternalRoutine({
+        botId: row.bot_id,
+        present: bool(row.present),
+        internal: bool(row.internal),
+        showInGrove: bool(row.show_in_grove),
+      })
+    ) {
+      ids.add(row.bot_id);
+    }
+  }
+  return ids;
+}
+
+async function botIsManualOnlyInStore(botId: string): Promise<boolean> {
+  const routineBotIds = await readRoutineBotIds();
+  return !routineBotIds.has(botId);
+}
+
+async function pruneRoutineBotManualRuns(): Promise<void> {
+  const sql = await db();
+  await sql.query(
+    `delete from grok_routine_runs
+     where (trigger_source = 'manual_chat' or routine_id like 'manual:%')
+       and bot_id in (
+         select bot_id from grok_routines
+         where present = true and internal = false and show_in_grove = true
+       )`,
+  );
 }
 
 async function insertRoutineRun(run: SyncRunInput): Promise<void> {

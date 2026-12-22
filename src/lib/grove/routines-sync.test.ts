@@ -73,6 +73,17 @@ describe("routines sync payload", () => {
     assert.equal(isInternalRoutine("grove-routines-sync", "bot-1"), true);
     assert.equal(isInternalRoutine("morning-brief", "bot-1"), false);
   });
+
+  it("treats bots with a visible non-internal routine as routine bots", async () => {
+    const { botHasVisibleNonInternalRoutine, isManualOnlyBot } = await import("./routines-sync.ts");
+    const routines = [
+      { botId: "invoices", present: true, internal: false, showInGrove: true },
+      { botId: DASHBOARD_BOT_ID, present: true, internal: true, showInGrove: false },
+    ];
+    assert.equal(botHasVisibleNonInternalRoutine(routines, "invoices"), true);
+    assert.equal(isManualOnlyBot(routines, "invoices"), false);
+    assert.equal(isManualOnlyBot(routines, DASHBOARD_BOT_ID), true);
+  });
 });
 
 describe("bot actions trigger", () => {
@@ -404,10 +415,122 @@ describe("routines store", () => {
     const [bot] = mapLiveBots(snapshot);
     assert.equal(bot?.name, "Dashboard PRODUCTION3");
     assert.equal(bot?.routines.length, 0);
+    assert.equal(bot?.manualOnly, true);
     assert.equal(bot?.manualRunCount, 2);
     assert.equal(bot?.routinesCompleted, 2);
     assert.equal(bot?.reports.some((report) => report.summary.includes("manual session")), true);
     assert.equal(rosterNextStatus(bot!, new Date("2026-12-21T20:00:00.000Z")), "Manual · Last used today");
+
+    store.setRoutinesSqlForTests(null);
+    await pg.close();
+  });
+
+  it("ignores and prunes manual_chat rows for routine bots, including after a Grove message", async () => {
+    const { store, pg } = await openRoutinesStore();
+    const { mapLiveBots } = await import("./live-bots.ts");
+    await store.applyRoutinesPush({
+      syncedAt: "2026-12-21T12:00:00.000Z",
+      bots: [
+        { id: "invoices", name: "Invoices PRODUCTION" },
+        { id: "shorts", name: "SHORTS REVIEWER" },
+        { id: DASHBOARD_BOT_ID, name: "Dashboard PRODUCTION3" },
+      ],
+      routines: [
+        {
+          id: "invoice-routine",
+          botId: "invoices",
+          name: "Invoice sweep",
+          state: "enabled",
+          triggerKind: "cron",
+          cron: "0 9 * * 1-5",
+        },
+        {
+          id: "shorts-routine",
+          botId: "shorts",
+          name: "Review shorts",
+          state: "enabled",
+          triggerKind: "cron",
+          cron: "0 10 * * 1-5",
+        },
+        {
+          id: "grove-routines-sync",
+          botId: DASHBOARD_BOT_ID,
+          name: "Grove routines sync",
+          state: "enabled",
+          triggerKind: "cron",
+          cron: "*/15 * * * *",
+        },
+      ],
+      runs: [
+        {
+          id: "manual-invoices",
+          routineId: "manual:invoices",
+          botId: "invoices",
+          status: "success",
+          startedAt: "2026-12-21T18:00:00.000Z",
+          triggerSource: "manual_chat",
+        },
+        {
+          id: "manual-shorts",
+          routineId: "manual:shorts",
+          botId: "shorts",
+          status: "success",
+          startedAt: "2026-12-21T18:05:00.000Z",
+          triggerSource: "manual_chat",
+        },
+        {
+          id: "manual-dash",
+          routineId: `manual:${DASHBOARD_BOT_ID}`,
+          botId: DASHBOARD_BOT_ID,
+          status: "success",
+          startedAt: "2026-12-21T18:10:00.000Z",
+          triggerSource: "manual_chat",
+        },
+      ],
+      ackActions: [],
+      messages: [],
+    });
+
+    let snapshot = await store.readGrokBotsSnapshot();
+    assert.equal(snapshot.runs.some((run) => run.botId === "invoices" && run.triggerSource === "manual_chat"), false);
+    assert.equal(snapshot.runs.some((run) => run.botId === "shorts" && run.triggerSource === "manual_chat"), false);
+    assert.equal(snapshot.runs.some((run) => run.botId === DASHBOARD_BOT_ID && run.triggerSource === "manual_chat"), true);
+
+    let mapped = mapLiveBots(snapshot);
+    const invoices = mapped.find((bot) => bot.id === "invoices");
+    const shorts = mapped.find((bot) => bot.id === "shorts");
+    const dashboard = mapped.find((bot) => bot.id === DASHBOARD_BOT_ID);
+    assert.equal(invoices?.manualOnly, false);
+    assert.equal(invoices?.routinesCompleted, 0);
+    assert.equal(shorts?.routinesCompleted, 0);
+    assert.equal(dashboard?.manualOnly, true);
+    assert.equal(dashboard?.manualRunCount, 1);
+    assert.equal(dashboard?.routinesCompleted, 1);
+
+    await store.queueBotAction({
+      action: "send_message",
+      botId: "invoices",
+      payload: { body: "Please file the invoices." },
+      createdBy: "user:test",
+    });
+    snapshot = await store.readGrokBotsSnapshot();
+    mapped = mapLiveBots(snapshot);
+    assert.equal(mapped.find((bot) => bot.id === "invoices")?.routinesCompleted, 0);
+    assert.equal(snapshot.runs.some((run) => run.botId === "invoices"), false);
+    assert.equal(snapshot.messages.some((message) => message.botId === "invoices" && message.body === "Please file the invoices."), true);
+
+    await store.queueBotAction({
+      action: "send_message",
+      botId: DASHBOARD_BOT_ID,
+      payload: { body: "Log a dashboard check." },
+      createdBy: "user:test",
+    });
+    snapshot = await store.readGrokBotsSnapshot();
+    mapped = mapLiveBots(snapshot);
+    assert.equal(mapped.find((bot) => bot.id === DASHBOARD_BOT_ID)?.manualRunCount, 2);
+    assert.equal(mapped.find((bot) => bot.id === DASHBOARD_BOT_ID)?.routinesCompleted, 2);
+
+    await assert.rejects(() => store.logManualBotRun({ botId: "invoices" }), /scheduled runs/);
 
     store.setRoutinesSqlForTests(null);
     await pg.close();

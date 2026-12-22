@@ -26,10 +26,13 @@ import {
   filterRoster,
   rosterColumnCount,
   rosterGridPlacement,
+  activityBadgeCount,
   rosterRoutineCount,
   runsBadgeAriaLabel,
   runsBadgeCount,
   runsBadgeUnit,
+  sessionsBadgeAriaLabel,
+  sessionsBadgeUnit,
   sortRoster,
   timerBadgeText,
   type RosterSortKey,
@@ -157,7 +160,8 @@ function RosterCard({
         ? sampleTimerLabel(bot, now)
         : nextRunLabel(bot, now);
   const nextIn = timerBadgeText(countdown);
-  const runs = runsBadgeCount(!live && showSampleCounts ? sampleRunCount(bot) : (bot.routinesCompleted ?? 0));
+  const manualOnly = live && botIsManualActive(bot);
+  const runs = runsBadgeCount(!live && showSampleCounts ? sampleRunCount(bot) : activityBadgeCount(bot));
   const routineCount = rosterRoutineCount(bot);
 
   useEffect(() => {
@@ -220,13 +224,14 @@ function RosterCard({
       </p>
       <p
         className="absolute top-3 right-3 z-10 inline-flex min-w-6 items-center justify-center gap-1 rounded-full bg-cream px-2.5 py-1 text-center text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/40"
-        aria-label={runsBadgeAriaLabel(runs)}
+        aria-label={manualOnly ? sessionsBadgeAriaLabel(runs) : runsBadgeAriaLabel(runs)}
         data-runs-badge=""
+        data-activity-kind={manualOnly ? "sessions" : "runs"}
       >
         <Heart className="size-3" aria-hidden="true" data-bond-glyph="" />
         <span data-runs-count="">{runs}</span>
         <span className="font-normal text-mute" data-runs-unit="">
-          {runsBadgeUnit(runs)}
+          {manualOnly ? sessionsBadgeUnit(runs) : runsBadgeUnit(runs)}
         </span>
       </p>
       {expanded ? (

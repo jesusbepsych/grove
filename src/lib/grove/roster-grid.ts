@@ -34,6 +34,25 @@ export function runsBadgeAriaLabel(count: number): string {
   return n === 1 ? "1 run completed" : `${n} runs completed`;
 }
 
+export function sessionsBadgeUnit(count: number): "Session" | "Sessions" {
+  return runsBadgeCount(count) === 1 ? "Session" : "Sessions";
+}
+
+export function sessionsBadgeText(count: number): string {
+  const n = runsBadgeCount(count);
+  return `${n} ${sessionsBadgeUnit(n)}`;
+}
+
+export function sessionsBadgeAriaLabel(count: number): string {
+  const n = runsBadgeCount(count);
+  return n === 1 ? "1 manual session" : `${n} manual sessions`;
+}
+
+export function activityBadgeCount(bot: Pick<Bot, "manualOnly" | "manualRunCount" | "routinesCompleted" | "live" | "routines">): number {
+  const manualOnly = bot.manualOnly === true || (bot.live === true && bot.routines.length === 0);
+  return runsBadgeCount(manualOnly ? (bot.manualRunCount ?? 0) : (bot.routinesCompleted ?? 0));
+}
+
 export function rosterRoutineCount(bot: Pick<Bot, "routines">): number {
   return bot.routines.length;
 }

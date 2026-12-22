@@ -12,6 +12,8 @@ import {
   daysMatchPreset,
   formatClock,
   gearFor,
+  botIsManualActive,
+  rosterNextStatus,
   routineIsOn,
   routineLastRunLabel,
   routineNextRunLabel,
@@ -23,6 +25,7 @@ import { weeklyScheduleToCron } from "@/lib/grove/cron-schedule";
 import { actionStatusLabel } from "@/lib/grove/live-bots";
 import {
   dismissBotAction,
+  logManualBotRun,
   queueBotAction,
   retryBotAction,
 } from "@/lib/grove/routines.functions";
@@ -98,6 +101,7 @@ export function BotPanel() {
           </p>
           <p className="mt-1 text-xs text-mute">
             Status: {status}
+            {bot.live ? ` · ${rosterNextStatus(bot, now)}` : ""}
             {bot.lastRunStatus ? ` · Last run ${bot.lastRunStatus}` : ""}
             {bot.pending ? " · Pending" : ""}
           </p>
@@ -126,7 +130,15 @@ export function BotPanel() {
             : bot.routines.map((routine) => (
                 <RoutineEditor key={routine.id} botId={bot.id} botName={bot.name} routine={routine} live={bot.live === true} />
               ))}
+          {bot.live && bot.routines.length === 0 ? (
+            <p className="text-sm text-mute">
+              {botIsManualActive(bot)
+                ? "This bot is used manually. Sessions you log here count toward Runs."
+                : "No scheduled routines are visible for this bot."}
+            </p>
+          ) : null}
         </div>
+        {bot.live ? <ManualRunButton bot={bot} /> : null}
         {bot.live ? <MessageBot bot={bot} /> : null}
         <div className="mt-6 px-5">
           <h3 className="font-display text-2xl">Recent</h3>
@@ -439,6 +451,36 @@ export function RoutineEditor({
         </div>
       ) : null}
       {note ? <p className="mt-2 text-sm text-teal-deep">{note}</p> : null}
+    </div>
+  );
+}
+
+function ManualRunButton({ bot }: { bot: Bot }) {
+  const refresh = useInvalidateGrokBots();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mt-4 px-5">
+      <button
+        type="button"
+        className="text-sm text-teal-deep underline-offset-2 hover:underline disabled:text-mute disabled:no-underline"
+        disabled={busy}
+        data-log-manual-run={bot.id}
+        onClick={() => {
+          setBusy(true);
+          setNote("");
+          void logManualBotRun({ data: { botId: bot.id } })
+            .then(() => {
+              setNote("Logged a manual session.");
+              return refresh();
+            })
+            .catch(() => setNote("Couldn't log that session."))
+            .finally(() => setBusy(false));
+        }}
+      >
+        Log manual run
+      </button>
+      {note ? <p className="mt-1 text-xs text-mute">{note}</p> : null}
     </div>
   );
 }

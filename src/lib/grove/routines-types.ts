@@ -65,6 +65,13 @@ export type BotMessageRow = {
   createdAt: string;
 };
 
+export type GrokManualRunTally = {
+  botId: string;
+  routineId: string;
+  count: number;
+  lastStartedAt: string | null;
+};
+
 export type GrokBotsSnapshot = {
   lastSyncedAt: string | null;
   lastStatus: string | null;
@@ -74,4 +81,5 @@ export type GrokBotsSnapshot = {
   runs: GrokRunRow[];
   actions: BotActionRow[];
   messages: BotMessageRow[];
+  manualRuns?: GrokManualRunTally[];
 };

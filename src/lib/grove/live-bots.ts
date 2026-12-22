@@ -2,8 +2,10 @@ import { personalityFor } from "./model.ts";
 import {
   describeCron,
   isStandardWeeklyCron,
+  normalizeCronSchedule,
   weeklyCronToSchedule,
 } from "./cron-schedule.ts";
+import { isManualRun } from "./routines-sync.ts";
 import type { GrokBotsSnapshot } from "./routines-types.ts";
 import type { Bot, BotRole, Report, Routine } from "./types.ts";
 
@@ -35,6 +37,26 @@ export function mapLiveBots(
       );
       const reports = liveReports(bot.name, runs, messages);
       const role = roleFor(bot.id);
+      const visibleIds = new Set(routines.map((routine) => routine.id));
+      const extraManual = (snapshot.manualRuns ?? []).filter(
+        (row) => row.botId === bot.id && !visibleIds.has(row.routineId),
+      );
+      const manualFromRuns = runs.filter((run) => isManualRun(run) && !visibleIds.has(run.routineId));
+      const manualRunCount =
+        extraManual.length > 0
+          ? extraManual.reduce((sum, row) => sum + (row.count ?? 0), 0)
+          : manualFromRuns.length;
+      const lastManualRunAt =
+        extraManual
+          .map((row) => row.lastStartedAt)
+          .filter((value): value is string => Boolean(value))
+          .sort()
+          .at(-1) ??
+        manualFromRuns
+          .map((run) => run.finishedAt || run.startedAt)
+          .sort()
+          .at(-1);
+      const visibleRunCount = routines.reduce((sum, routine) => sum + (routine.runCount ?? 0), 0);
       return {
         id: bot.id,
         name: bot.name,
@@ -45,20 +67,23 @@ export function mapLiveBots(
         interactions: Math.max(1, runs.length + messages.length),
         routines,
         reports,
-        routinesCompleted: routines.reduce((sum, routine) => sum + (routine.runCount ?? 0), 0),
+        routinesCompleted: visibleRunCount + manualRunCount,
         discontinued: false,
         live: true,
         connected: bot.connected,
         internal: bot.internal,
-        lastRunStatus: latestStatus(routines),
+        lastRunStatus: latestStatus(routines) ?? latestManualStatus(runs),
         pending,
         descriptor: bot.descriptor ?? null,
+        manualRunCount,
+        lastManualRunAt,
       } satisfies Bot;
     });
 }
 
 export function mapRoutine(routine: GrokBotsSnapshot["routines"][number]): Routine {
-  const weekly = weeklyCronToSchedule(routine.cron ?? "");
+  const schedule = normalizeCronSchedule(routine.cron, routine.timezone);
+  const weekly = weeklyCronToSchedule(schedule.cron);
   const paused = routine.state === "paused";
   return {
     id: routine.id,
@@ -67,12 +92,12 @@ export function mapRoutine(routine: GrokBotsSnapshot["routines"][number]): Routi
     time: weekly?.time ?? "00:00",
     enabled: true,
     paused,
-    promptPreview: routine.triggerKind === "cron" ? "" : describeCron(routine.cron, routine.timezone, routine.triggerKind),
-    cron: routine.cron ?? undefined,
-    timezone: routine.timezone ?? undefined,
+    promptPreview: routine.triggerKind === "cron" ? "" : describeCron(schedule.cron, schedule.timezone, routine.triggerKind),
+    cron: schedule.cron || undefined,
+    timezone: schedule.timezone,
     triggerKind: routine.triggerKind,
-    scheduleLabel: describeCron(routine.cron, routine.timezone, routine.triggerKind),
-    editableSchedule: routine.triggerKind === "cron" && isStandardWeeklyCron(routine.cron),
+    scheduleLabel: describeCron(schedule.cron, schedule.timezone, routine.triggerKind),
+    editableSchedule: routine.triggerKind === "cron" && isStandardWeeklyCron(schedule.cron),
     nextRunAt: routine.nextRunAt ?? undefined,
     lastRunAt: routine.lastRunAt ?? undefined,
     lastRunStatus: routine.lastRunStatus ?? undefined,
@@ -92,7 +117,7 @@ function liveReports(
   const fromRuns = runs.map((run) => ({
     id: run.id,
     at: run.finishedAt || run.startedAt,
-    summary: run.summary || routineRunSummary(botName, run.status),
+    summary: run.summary || (isManualRun(run) ? `${botName} had a manual session.` : routineRunSummary(botName, run.status)),
     detail: [run.triggerSource, run.status].filter(Boolean).join(" · "),
   }));
   const fromMessages = messages.map((message) => ({
@@ -123,6 +148,13 @@ function latestStatus(routines: Routine[]): string | undefined {
     .filter((routine) => routine.lastRunAt)
     .sort((a, b) => ((a.lastRunAt ?? "") < (b.lastRunAt ?? "") ? 1 : -1));
   return dated[0]?.lastRunStatus;
+}
+
+function latestManualStatus(runs: GrokBotsSnapshot["runs"]): string | undefined {
+  const dated = runs
+    .filter((run) => isManualRun(run))
+    .sort((a, b) => ((a.finishedAt || a.startedAt) < (b.finishedAt || b.startedAt) ? 1 : -1));
+  return dated[0]?.status;
 }
 
 function roleFor(id: string): BotRole {

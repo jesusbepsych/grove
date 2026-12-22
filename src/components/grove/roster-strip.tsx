@@ -153,6 +153,9 @@ export function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
               {bot.live && bot.routines.length > 0 && bot.routines.every((routine) => routine.paused) ? (
                 <span className="text-[11px] leading-tight text-clay">Paused</span>
               ) : null}
+              {bot.live && bot.routines.length === 0 && (bot.manualRunCount ?? 0) > 0 ? (
+                <span className="text-[11px] leading-tight text-teal-deep">Manual</span>
+              ) : null}
             </button>
           ))}
         </div>

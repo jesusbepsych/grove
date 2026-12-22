@@ -75,6 +75,23 @@ export const setGrokBotDescriptor = createServerFn({ method: "POST" })
     return { ok: true, descriptor: data.descriptor };
   });
 
+export const logManualBotRun = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const record = asRecord(input);
+    const botId = text(record?.botId);
+    if (!botId) throw new Error("Bot id is required.");
+    return { botId, summary: text(record?.summary) || undefined };
+  })
+  .handler(async ({ data }) => {
+    const { requireCalendarViewer } = await import("./calendar-viewer.server");
+    const userId = await requireCalendarViewer();
+    const { claimCalendarOwner } = await import("./calendar-store.server");
+    await claimCalendarOwner(userId);
+    const { logManualBotRun: logRun } = await import("./routines-store.server");
+    const result = await logRun({ botId: data.botId, summary: data.summary });
+    return { ok: true, id: result.id };
+  });
+
 export const setGrokBotConnected = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     const record = asRecord(input);

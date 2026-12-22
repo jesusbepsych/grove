@@ -185,7 +185,12 @@ export function nextRoutineMinutes(bot: Bot, now: Date): number | null {
   return Math.max(0, Math.round((next.getTime() - now.getTime()) / 60_000));
 }
 
+export function botIsManualActive(bot: Bot): boolean {
+  return bot.routines.length === 0 && (bot.manualRunCount ?? 0) > 0;
+}
+
 export function nextRunLabel(bot: Bot, now: Date): string {
+  if (botIsManualActive(bot)) return "Manual";
   const next = nextRoutineAt(bot, now);
   if (!next) return "—";
   const delta = Math.max(0, Math.round((next.getTime() - now.getTime()) / 60_000));
@@ -673,6 +678,13 @@ export function formatRunWhen(at: Date, now: Date): string {
 }
 
 export function rosterNextStatus(bot: Bot, now: Date): string {
+  if (botIsManualActive(bot)) {
+    const last = bot.lastManualRunAt ? parseISO(bot.lastManualRunAt) : null;
+    if (last && !Number.isNaN(last.getTime()) && differenceInCalendarDays(startOfDay(now), startOfDay(last)) === 0) {
+      return "Manual · Last used today";
+    }
+    return "Manual · Active";
+  }
   if (botSchedulePaused(bot)) return "Paused";
   const next = nextRoutineAt(bot, now);
   if (!next) return "Paused";

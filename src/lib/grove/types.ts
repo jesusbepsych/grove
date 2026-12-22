@@ -77,6 +77,9 @@ export type Bot = {
   pending?: boolean;
   /** Custom descriptor shown under the bot name. Null/undefined uses the role default. */
   descriptor?: string | null;
+  /** Manual chat/session runs that are not already counted on a visible routine. */
+  manualRunCount?: number;
+  lastManualRunAt?: string;
 };
 
 export type GEvent = {

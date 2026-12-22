@@ -45,6 +45,28 @@ describe("routines sync payload", () => {
     assert.throws(() => readRoutinesPush({ bots: [] }), /syncedAt/);
   });
 
+  it("normalizes CRON_TZ prefixes and nested lastRun payloads", () => {
+    const push = readRoutinesPush({
+      syncedAt: "2026-12-21T12:00:00.000Z",
+      bots: [{ id: "bot-1", name: "Pip" }],
+      routines: [
+        {
+          id: "routine-weekly",
+          botId: "bot-1",
+          name: "Wednesday brief",
+          state: "enabled",
+          triggerKind: "cron",
+          cron: "CRON_TZ=America/Los_Angeles 0 15 * * 3",
+          lastRun: { status: "succeeded", at: "2026-12-17T23:00:00.000Z" },
+        },
+      ],
+    });
+    assert.equal(push.routines[0]?.cron, "0 15 * * 3");
+    assert.equal(push.routines[0]?.timezone, "America/Los_Angeles");
+    assert.equal(push.routines[0]?.lastRunStatus, "success");
+    assert.equal(push.routines[0]?.lastRunAt, "2026-12-17T23:00:00.000Z");
+  });
+
   it("marks the dashboard bot and Grove sync routines as internal", () => {
     assert.equal(isInternalBot(DASHBOARD_BOT_ID, "Anything"), true);
     assert.equal(isInternalBot("other", "Dashboard PRODUCTION3"), true);
@@ -289,6 +311,103 @@ describe("routines store", () => {
     await store.setGrokBotDescriptor("bot-1", null);
     snapshot = await store.readGrokBotsSnapshot();
     assert.equal(snapshot.bots.find((bot) => bot.id === "bot-1")?.descriptor, null);
+
+    store.setRoutinesSqlForTests(null);
+    await pg.close();
+  });
+
+  it("records lastRun into grok_routine_runs and keeps run_count idempotent across syncs", async () => {
+    const { store, pg } = await openRoutinesStore();
+    const push = {
+      syncedAt: "2026-12-21T12:00:00.000Z",
+      bots: [{ id: "bot-1", name: "Pip" }],
+      routines: [
+        {
+          id: "routine-weekly",
+          botId: "bot-1",
+          name: "Wednesday brief",
+          state: "enabled" as const,
+          triggerKind: "cron" as const,
+          cron: "0 15 * * 3",
+          timezone: "America/Los_Angeles",
+          lastRunStatus: "success",
+          lastRunAt: "2026-12-17T23:00:00.000Z",
+        },
+      ],
+      runs: [],
+      ackActions: [],
+      messages: [],
+    };
+    await store.applyRoutinesPush(push);
+    let snapshot = await store.readGrokBotsSnapshot();
+    assert.equal(snapshot.routines.find((routine) => routine.id === "routine-weekly")?.runCount, 1);
+    assert.equal(snapshot.runs.some((run) => run.id === "routine-weekly:2026-12-17T23:00:00.000Z"), true);
+
+    await store.applyRoutinesPush({ ...push, syncedAt: "2026-12-21T13:00:00.000Z" });
+    snapshot = await store.readGrokBotsSnapshot();
+    assert.equal(snapshot.routines.find((routine) => routine.id === "routine-weekly")?.runCount, 1);
+
+    await store.applyRoutinesPush({
+      ...push,
+      syncedAt: "2026-12-24T23:05:00.000Z",
+      routines: [
+        {
+          ...push.routines[0]!,
+          lastRunAt: "2026-12-24T23:00:00.000Z",
+        },
+      ],
+    });
+    snapshot = await store.readGrokBotsSnapshot();
+    assert.equal(snapshot.routines.find((routine) => routine.id === "routine-weekly")?.runCount, 2);
+
+    store.setRoutinesSqlForTests(null);
+    await pg.close();
+  });
+
+  it("counts manual_chat runs toward a bot with no visible routines", async () => {
+    const { store, pg } = await openRoutinesStore();
+    const { DASHBOARD_BOT_ID } = await import("./routines-sync.ts");
+    const { mapLiveBots } = await import("./live-bots.ts");
+    const { rosterNextStatus } = await import("./model.ts");
+    await store.applyRoutinesPush({
+      syncedAt: "2026-12-21T12:00:00.000Z",
+      bots: [{ id: DASHBOARD_BOT_ID, name: "Dashboard PRODUCTION3" }],
+      routines: [
+        {
+          id: "grove-routines-sync",
+          botId: DASHBOARD_BOT_ID,
+          name: "Grove routines sync",
+          state: "enabled",
+          triggerKind: "cron",
+          cron: "*/15 * * * *",
+        },
+      ],
+      runs: [
+        {
+          id: "manual-1",
+          routineId: `manual:${DASHBOARD_BOT_ID}`,
+          botId: DASHBOARD_BOT_ID,
+          status: "success",
+          startedAt: "2026-12-21T18:00:00.000Z",
+          triggerSource: "manual_chat",
+          summary: "Dashboard PRODUCTION3 had a manual session.",
+        },
+      ],
+      ackActions: [],
+      messages: [],
+    });
+    await store.logManualBotRun({
+      botId: DASHBOARD_BOT_ID,
+      startedAt: "2026-12-21T19:00:00.000Z",
+    });
+    const snapshot = await store.readGrokBotsSnapshot();
+    const [bot] = mapLiveBots(snapshot);
+    assert.equal(bot?.name, "Dashboard PRODUCTION3");
+    assert.equal(bot?.routines.length, 0);
+    assert.equal(bot?.manualRunCount, 2);
+    assert.equal(bot?.routinesCompleted, 2);
+    assert.equal(bot?.reports.some((report) => report.summary.includes("manual session")), true);
+    assert.equal(rosterNextStatus(bot!, new Date("2026-12-21T20:00:00.000Z")), "Manual · Last used today");
 
     store.setRoutinesSqlForTests(null);
     await pg.close();

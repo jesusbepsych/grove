@@ -5,6 +5,8 @@ import {
   describeCron,
   isStandardWeeklyCron,
   nextCronRun,
+  normalizeCronSchedule,
+  parseCron,
   parseStandardWeeklyCron,
   weeklyCronToSchedule,
   weeklyScheduleToCron,
@@ -40,5 +42,20 @@ describe("cron schedule mapping", () => {
     assert.equal(cronOccursOnDate("0 21 16,28-31 * *", monthDay, "UTC"), true);
     const otherDay = new Date("2026-12-17T12:00:00.000Z");
     assert.equal(cronOccursOnDate("0 21 16,28-31 * *", otherDay, "UTC"), false);
+  });
+
+  it("strips CRON_TZ prefixes so next-run math still works", () => {
+    assert.deepEqual(normalizeCronSchedule("CRON_TZ=America/Los_Angeles 0 15 * * 3"), {
+      cron: "0 15 * * 3",
+      timezone: "America/Los_Angeles",
+    });
+    assert.deepEqual(parseCron("CRON_TZ=America/Los_Angeles 0 15 * * 3")?.hours, [15]);
+    assert.equal(isStandardWeeklyCron("CRON_TZ=America/Los_Angeles 0 15 * * 3"), true);
+    const from = new Date("2026-12-22T18:00:00.000Z");
+    const next = nextCronRun("CRON_TZ=America/Los_Angeles 0 15 * * 3", from);
+    assert.ok(next);
+    assert.equal(next?.toISOString(), "2026-12-23T23:00:00.000Z");
+    assert.match(describeCron("CRON_TZ=America/Los_Angeles 0 15 * * 3"), /Wednesday/);
+    assert.match(describeCron("CRON_TZ=America/Los_Angeles 0 15 * * 3"), /America\/Los_Angeles/);
   });
 });

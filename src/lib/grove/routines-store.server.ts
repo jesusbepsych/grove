@@ -1,18 +1,24 @@
 import type { Sql } from "../db.ts";
+import { normalizeCronSchedule } from "./cron-schedule.ts";
 import {
   isInternalBot,
   isInternalRoutine,
+  isManualRun,
+  manualRoutineId,
+  normalizeRunStatus,
   parseActionPayload,
   type AckAction,
   type BotActionName,
   type PendingBotAction,
   type RoutinesPush,
+  type SyncRunInput,
 } from "./routines-sync.ts";
 import type {
   BotActionRow,
   BotMessageRow,
   GrokBotRow,
   GrokBotsSnapshot,
+  GrokManualRunTally,
   GrokRoutineRow,
   GrokRunRow,
 } from "./routines-types.ts";
@@ -22,6 +28,7 @@ export type {
   BotMessageRow,
   GrokBotRow,
   GrokBotsSnapshot,
+  GrokManualRunTally,
   GrokRoutineRow,
   GrokRunRow,
 };
@@ -108,6 +115,34 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
     `select id, routine_id, bot_id, status, started_at, finished_at, trigger_source, action_id, summary
      from grok_routine_runs order by started_at desc limit 80`,
   );
+  const manualRuns = await sql.query<{
+    id: string;
+    routine_id: string;
+    bot_id: string;
+    status: string;
+    started_at: string | Date;
+    finished_at: string | Date | null;
+    trigger_source: string | null;
+    action_id: string | null;
+    summary: string | null;
+  }>(
+    `select id, routine_id, bot_id, status, started_at, finished_at, trigger_source, action_id, summary
+     from grok_routine_runs
+     where trigger_source = 'manual_chat' or routine_id like 'manual:%'
+     order by started_at desc
+     limit 80`,
+  );
+  const manualTallies = await sql.query<{
+    bot_id: string;
+    routine_id: string;
+    count: number;
+    last_started_at: string | Date | null;
+  }>(
+    `select bot_id, routine_id, count(*)::int as count, max(started_at) as last_started_at
+     from grok_routine_runs
+     where trigger_source = 'manual_chat' or routine_id like 'manual:%'
+     group by bot_id, routine_id`,
+  );
   const actions = await sql.query<{
     id: string;
     action: string;
@@ -148,26 +183,29 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
       lastSeenAt: iso(row.last_seen_at) ?? new Date().toISOString(),
       descriptor: row.descriptor ?? null,
     })),
-    routines: routines.map((row) => ({
-      id: row.id,
-      botId: row.bot_id,
-      name: row.name,
-      state: row.state,
-      triggerKind: row.trigger_kind,
-      cron: row.cron,
-      timezone: row.timezone,
-      scheduleJson: row.schedule_json,
-      nextRunAt: iso(row.next_run_at),
-      lastRunStatus: row.last_run_status,
-      lastRunAt: iso(row.last_run_at),
-      runCount: Number(row.run_count ?? 0),
-      internal: bool(row.internal),
-      showInGrove: bool(row.show_in_grove),
-      present: bool(row.present),
-      desiredJson: row.desired_json,
-      pendingActionId: row.pending_action_id,
-    })),
-    runs: runs.map((row) => ({
+    routines: routines.map((row) => {
+      const schedule = normalizeCronSchedule(row.cron, row.timezone);
+      return {
+        id: row.id,
+        botId: row.bot_id,
+        name: row.name,
+        state: row.state,
+        triggerKind: row.trigger_kind,
+        cron: schedule.cron || null,
+        timezone: schedule.timezone ?? null,
+        scheduleJson: row.schedule_json,
+        nextRunAt: iso(row.next_run_at),
+        lastRunStatus: row.last_run_status ? normalizeRunStatus(row.last_run_status) : row.last_run_status,
+        lastRunAt: iso(row.last_run_at),
+        runCount: Number(row.run_count ?? 0),
+        internal: bool(row.internal),
+        showInGrove: bool(row.show_in_grove),
+        present: bool(row.present),
+        desiredJson: row.desired_json,
+        pendingActionId: row.pending_action_id,
+      };
+    }),
+    runs: mergeRuns(runs, manualRuns).map((row) => ({
       id: row.id,
       routineId: row.routine_id,
       botId: row.bot_id,
@@ -198,7 +236,28 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
       body: row.body,
       createdAt: iso(row.created_at) ?? "",
     })),
+    manualRuns: manualTallies.map((row) => ({
+      botId: row.bot_id,
+      routineId: row.routine_id,
+      count: Number(row.count ?? 0),
+      lastStartedAt: iso(row.last_started_at),
+    })),
   };
+}
+
+function mergeRuns<T extends { id: string; started_at: string | Date }>(primary: T[], extra: T[]): T[] {
+  const seen = new Set(primary.map((row) => row.id));
+  const merged = [...primary];
+  for (const row of extra) {
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    merged.push(row);
+  }
+  return merged.sort((left, right) => {
+    const leftAt = new Date(left.started_at).getTime();
+    const rightAt = new Date(right.started_at).getTime();
+    return rightAt - leftAt;
+  });
 }
 
 export async function reclaimStaleActions(now = new Date()): Promise<void> {
@@ -310,6 +369,8 @@ export async function applyRoutinesPush(push: RoutinesPush): Promise<{ pendingAc
     const botName = botNames.get(routine.botId) ?? "";
     const internal = isInternalRoutine(routine.id, routine.botId, botName);
     const showInGrove = !internal;
+    const schedule = normalizeCronSchedule(routine.cron, routine.timezone);
+    const lastRunStatus = routine.lastRunStatus ? normalizeRunStatus(routine.lastRunStatus) : null;
     await sql.query(
       `insert into grok_routines (
          id, bot_id, name, state, trigger_kind, cron, timezone, schedule_json, next_run_at,
@@ -336,11 +397,11 @@ export async function applyRoutinesPush(push: RoutinesPush): Promise<{ pendingAc
         routine.name,
         routine.state,
         routine.triggerKind,
-        routine.cron ?? null,
-        routine.timezone ?? null,
+        schedule.cron || null,
+        schedule.timezone ?? null,
         routine.scheduleJson ?? null,
         routine.nextRunAt ?? null,
-        routine.lastRunStatus ?? null,
+        lastRunStatus,
         routine.lastRunAt ?? null,
         internal,
         showInGrove,
@@ -363,33 +424,25 @@ export async function applyRoutinesPush(push: RoutinesPush): Promise<{ pendingAc
   }
 
   for (const run of push.runs) {
-    await sql.query(
-      `insert into grok_routine_runs (id, routine_id, bot_id, status, started_at, finished_at, trigger_source, action_id, summary)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-       on conflict do nothing`,
-      [
-        run.id,
-        run.routineId,
-        run.botId,
-        run.status,
-        run.startedAt,
-        run.finishedAt ?? null,
-        run.triggerSource ?? null,
-        run.actionId ?? null,
-        run.summary ?? null,
-      ],
-    );
+    await insertRoutineRun(run);
   }
 
-  const counted = await sql.query<{ routine_id: string; count: string | number }>(
-    "select routine_id, count(*)::int as count from grok_routine_runs group by routine_id",
-  );
-  for (const row of counted) {
-    await sql.query("update grok_routines set run_count = $2, updated_at = now() where id = $1", [
-      row.routine_id,
-      Number(row.count ?? 0),
-    ]);
+  for (const routine of push.routines) {
+    const lastRunAt = routine.lastRunAt?.trim() ?? "";
+    const lastRunStatus = routine.lastRunStatus ? normalizeRunStatus(routine.lastRunStatus) : "";
+    if (!lastRunAt || !lastRunStatus || !Number.isFinite(Date.parse(lastRunAt))) continue;
+    await insertRoutineRun({
+      id: `${routine.id}:${lastRunAt}`,
+      routineId: routine.id,
+      botId: routine.botId,
+      status: lastRunStatus,
+      startedAt: lastRunAt,
+      finishedAt: lastRunAt,
+      triggerSource: routine.triggerKind === "cron" ? "cron" : routine.triggerKind,
+    });
   }
+
+  await recountRoutineRuns();
 
   for (const ack of push.ackActions) {
     await applyAck(ack);
@@ -468,6 +521,11 @@ export async function queueBotAction(input: {
          values ($1,$2,$3,'to_bot',$4,now())`,
         [crypto.randomUUID(), input.botId, actionId, body.trim()],
       );
+      await logManualBotRun({
+        botId: input.botId,
+        actionId,
+        summary: undefined,
+      });
     }
   }
   if (input.routineId && (input.action === "pause" || input.action === "resume" || input.action === "update_schedule" || input.action === "run_now")) {
@@ -485,6 +543,62 @@ export async function queueBotAction(input: {
     );
   }
   return { actionId };
+}
+
+export async function logManualBotRun(input: {
+  botId: string;
+  startedAt?: string;
+  actionId?: string;
+  summary?: string;
+}): Promise<{ id: string }> {
+  const botId = input.botId.trim();
+  if (!botId) throw new Error("Bot id is required.");
+  const startedAt = input.startedAt?.trim() || new Date().toISOString();
+  const routineId = manualRoutineId(botId);
+  const id = `${routineId}:${startedAt}`;
+  await insertRoutineRun({
+    id,
+    routineId,
+    botId,
+    status: "success",
+    startedAt,
+    finishedAt: startedAt,
+    triggerSource: "manual_chat",
+    actionId: input.actionId,
+    summary: input.summary,
+  });
+  return { id };
+}
+
+async function insertRoutineRun(run: SyncRunInput): Promise<void> {
+  const sql = await db();
+  await sql.query(
+    `insert into grok_routine_runs (id, routine_id, bot_id, status, started_at, finished_at, trigger_source, action_id, summary)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+     on conflict do nothing`,
+    [
+      run.id,
+      run.routineId,
+      run.botId,
+      normalizeRunStatus(run.status) || run.status,
+      run.startedAt,
+      run.finishedAt ?? null,
+      run.triggerSource ?? (isManualRun(run) ? "manual_chat" : null),
+      run.actionId ?? null,
+      run.summary ?? null,
+    ],
+  );
+}
+
+async function recountRoutineRuns(): Promise<void> {
+  const sql = await db();
+  await sql.query(
+    `update grok_routines
+     set run_count = coalesce((
+       select count(*)::int from grok_routine_runs where grok_routine_runs.routine_id = grok_routines.id
+     ), 0),
+     updated_at = now()`,
+  );
 }
 
 export async function setGrokBotConnected(botId: string, connected: boolean): Promise<void> {

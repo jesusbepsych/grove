@@ -7,6 +7,7 @@ import {
   daysMatchPreset,
   lastRoutineOccurrence,
   nextRoutineOccurrence,
+  nextRunLabel,
   rosterNextStatus,
   routineIsOn,
   routineLastRunLabel,
@@ -78,5 +79,22 @@ describe("routine state model", () => {
     assert.equal(rosterNextStatus(bot([routine({ enabled: false })]), mondayMorning), "Paused");
     assert.equal(nextRoutineOccurrence(live, mondayMorning)?.getHours(), 8);
     assert.equal(lastRoutineOccurrence(live, mondayMorning)?.getDate(), 21);
+  });
+
+  it("labels a manually used bot with no visible routines as Manual instead of Paused", () => {
+    const manual = bot([]);
+    manual.live = true;
+    manual.manualRunCount = 3;
+    manual.lastManualRunAt = mondayMorning.toISOString();
+    assert.equal(rosterNextStatus(manual, mondayMorning), "Manual · Last used today");
+    assert.equal(nextRunLabel(manual, mondayMorning), "Manual");
+    const scheduled = routine({
+      cron: "CRON_TZ=America/Los_Angeles 0 15 * * 3",
+      timezone: "America/Los_Angeles",
+      days: [3],
+      time: "15:00",
+    });
+    assert.equal(rosterNextStatus(bot([scheduled]), mondayMorning).startsWith("Next:"), true);
+    assert.notEqual(rosterNextStatus(bot([scheduled]), mondayMorning), "Paused");
   });
 });

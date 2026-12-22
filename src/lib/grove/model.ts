@@ -38,13 +38,24 @@ const REPEAT_FACTOR: Record<Repeat, number> = {
   daily: 0.12,
 };
 
-/** Relative busyness points for one item on a day. */
+/** Relative busyness points. Work is scored per scheduled hour. */
 export const BUSYNESS_WEIGHT = {
   jot: 3,
   deadline: 2.5,
   appointment: 1.25,
-  work: 1,
+  work: 0.2,
 } as const;
+
+export const DEFAULT_WORK_HOURS = 5;
+export const DENSITY_WINDOW_DAYS = 7;
+
+export type DensityBreakdown = {
+  jots: number;
+  deadlines: number;
+  appointments: number;
+  workCount: number;
+  workHours: number;
+};
 
 export type BusynessCalendar = {
   id: string;
@@ -77,24 +88,21 @@ export const STAGE_LABEL: Record<Stage, string> = {
 export const DENSITY_COPY: Record<DensityLevel, { title: string; hint: string }> = {
   calm: {
     title: "Open space",
-    hint: "The days ahead are quiet. Jots, deadlines, appointments, and work are clear.",
+    hint: "The days ahead are quiet. Plenty of room around you.",
   },
   light: {
     title: "A light step",
-    hint: "A work block or appointment sits nearby. Easy to move through.",
+    hint: "A few things sit nearby. Easy to move through.",
   },
   busy: {
     title: "Filling up",
-    hint: "A jot or deadline has real weight. One checkoff loosens it.",
+    hint: "The next stretch has real weight. One checkoff loosens it.",
   },
   emergency: {
     title: "A lot is waiting",
-    hint: "Jots, deadlines, and work are stacked. Clearing one thing makes room.",
+    hint: "Crowded, not a verdict. Clearing one thing makes room.",
   },
 };
-
-export const DENSITY_LEGEND =
-  "Weighs open jots, plus Deadline, Appointment, and Work events. Holidays, other events, and bot routines stay out.";
 
 export function dayKey(date: Date): string {
   return format(date, "yyyy-MM-dd");
@@ -401,17 +409,9 @@ export function eventMinutes(event: GEvent): number {
   return start.getHours() * 60 + start.getMinutes();
 }
 
-export function bandWeight(offset: number): number {
-  if (offset < 0 || offset > 27) return 0;
-  if (offset <= 6) return 4;
-  if (offset <= 13) return 3;
-  if (offset <= 20) return 2;
-  return 1;
-}
-
 export function densityLevel(score: number): DensityLevel {
-  if (score >= 36) return "emergency";
-  if (score >= 10) return "busy";
+  if (score >= 18) return "emergency";
+  if (score >= 9) return "busy";
   if (score > 0) return "light";
   return "calm";
 }
@@ -439,9 +439,73 @@ export function eventBusynessKind(
   return null;
 }
 
-export function eventBusynessWeight(event: GEvent, calendars: BusynessCalendar[] = []): number {
+function rangeDayCount(rangeStart: Date, rangeEnd: Date): number {
+  return Math.max(0, differenceInCalendarDays(startOfDay(rangeEnd), startOfDay(rangeStart)));
+}
+
+function eventOverlapsRange(event: GEvent, rangeStart: Date, rangeEnd: Date): boolean {
+  const days = rangeDayCount(rangeStart, rangeEnd);
+  const start = startOfDay(rangeStart);
+  for (let offset = 0; offset < days; offset += 1) {
+    if (eventOnDay(event, dayKey(addDays(start, offset)))) return true;
+  }
+  return false;
+}
+
+function allDayOverlapDays(event: GEvent, rangeStart: Date, rangeEnd: Date): number {
+  const days = rangeDayCount(rangeStart, rangeEnd);
+  const start = startOfDay(rangeStart);
+  let count = 0;
+  for (let offset = 0; offset < days; offset += 1) {
+    if (eventOnDay(event, dayKey(addDays(start, offset)))) count += 1;
+  }
+  return count;
+}
+
+function timedWorkHours(event: GEvent, rangeStart: Date, rangeEnd: Date): number | null {
+  const start = parseISO(event.start);
+  const end = parseISO(event.end);
+  if (Number.isNaN(start.getTime())) return 0;
+  if (Number.isNaN(end.getTime()) || end.getTime() <= start.getTime()) return null;
+  const overlapStart = start.getTime() > rangeStart.getTime() ? start : rangeStart;
+  const overlapEnd = end.getTime() < rangeEnd.getTime() ? end : rangeEnd;
+  if (overlapEnd.getTime() <= overlapStart.getTime()) return 0;
+  return (overlapEnd.getTime() - overlapStart.getTime()) / 3_600_000;
+}
+
+/** Hours of a Work event inside [rangeStart, rangeEnd). All-day or invalid duration defaults to 5h per overlapping day. */
+export function workDurationHours(event: GEvent, rangeStart: Date, rangeEnd: Date): number {
+  if (!(rangeEnd.getTime() > rangeStart.getTime())) return 0;
+  if (event.allDay) return allDayOverlapDays(event, rangeStart, rangeEnd) * DEFAULT_WORK_HOURS;
+  const timed = timedWorkHours(event, rangeStart, rangeEnd);
+  if (timed === null) return eventOverlapsRange(event, rangeStart, rangeEnd) ? DEFAULT_WORK_HOURS : 0;
+  return timed;
+}
+
+export function workHoursOnDay(event: GEvent, date: Date): number {
+  const dayStart = startOfDay(date);
+  return workDurationHours(event, dayStart, addDays(dayStart, 1));
+}
+
+export function eventBusynessWeight(
+  event: GEvent,
+  calendars: BusynessCalendar[] = [],
+  date?: Date,
+): number {
   const kind = eventBusynessKind(event, calendars);
-  return kind ? BUSYNESS_WEIGHT[kind] : 0;
+  if (!kind) return 0;
+  if (kind !== "work") return BUSYNESS_WEIGHT[kind];
+  const hours = date ? workHoursOnDay(event, date) : fullWorkHours(event);
+  return hours * BUSYNESS_WEIGHT.work;
+}
+
+function fullWorkHours(event: GEvent): number {
+  if (event.allDay) return DEFAULT_WORK_HOURS;
+  const start = parseISO(event.start);
+  const end = parseISO(event.end);
+  if (Number.isNaN(start.getTime())) return 0;
+  if (Number.isNaN(end.getTime()) || end.getTime() <= start.getTime()) return DEFAULT_WORK_HOURS;
+  return (end.getTime() - start.getTime()) / 3_600_000;
 }
 
 export function jotBusynessWeight(jot: Jot, date: Date): number {
@@ -463,9 +527,72 @@ export function dayBusynessScore(
   let score = 0;
   for (const jot of jots) score += jotBusynessWeight(jot, date);
   for (const event of events) {
-    if (eventOnDay(event, key)) score += eventBusynessWeight(event, calendars);
+    if (eventOnDay(event, key)) score += eventBusynessWeight(event, calendars, date);
   }
   return Math.round(score * 100) / 100;
+}
+
+function windowRange(anchor: Date, days: number): { start: Date; end: Date } {
+  const start = startOfDay(anchor);
+  return { start, end: addDays(start, days) };
+}
+
+export function densityBreakdown(
+  anchor: Date,
+  days: number,
+  jots: Jot[],
+  events: GEvent[],
+  calendars: BusynessCalendar[] = [],
+): DensityBreakdown {
+  const { start, end } = windowRange(anchor, days);
+  const openJots = new Set<string>();
+  for (let offset = 0; offset < days; offset += 1) {
+    const day = addDays(start, offset);
+    for (const jot of jots) {
+      if (jotBusynessWeight(jot, day) > 0) openJots.add(jot.id);
+    }
+  }
+  const deadlines = new Set<string>();
+  const appointments = new Set<string>();
+  const work = new Set<string>();
+  let workHours = 0;
+  for (const event of events) {
+    const kind = eventBusynessKind(event, calendars);
+    if (!kind || !eventOverlapsRange(event, start, end)) continue;
+    if (kind === "deadline") deadlines.add(event.id);
+    else if (kind === "appointment") appointments.add(event.id);
+    else {
+      work.add(event.id);
+      workHours += workDurationHours(event, start, end);
+    }
+  }
+  return {
+    jots: openJots.size,
+    deadlines: deadlines.size,
+    appointments: appointments.size,
+    workCount: work.size,
+    workHours: Math.round(workHours * 100) / 100,
+  };
+}
+
+export function formatDensityBreakdown(breakdown: DensityBreakdown): string {
+  const parts: string[] = [];
+  if (breakdown.jots > 0) {
+    parts.push(`${breakdown.jots} ${breakdown.jots === 1 ? "jot" : "jots"}`);
+  }
+  if (breakdown.deadlines > 0) {
+    parts.push(`${breakdown.deadlines} ${breakdown.deadlines === 1 ? "deadline" : "deadlines"}`);
+  }
+  if (breakdown.appointments > 0) {
+    parts.push(
+      `${breakdown.appointments} ${breakdown.appointments === 1 ? "appointment" : "appointments"}`,
+    );
+  }
+  if (breakdown.workCount > 0) {
+    const hours = Math.round(breakdown.workHours);
+    parts.push(`${breakdown.workCount} work (${hours}h)`);
+  }
+  return parts.length ? parts.join(" · ") : "Nothing weighed ahead";
 }
 
 export function densityScore(
@@ -474,20 +601,21 @@ export function densityScore(
   events: GEvent[],
   calendars: BusynessCalendar[] = [],
 ): number {
-  const start = startOfDay(anchor);
+  const { start, end } = windowRange(anchor, DENSITY_WINDOW_DAYS);
   let score = 0;
-  for (let offset = 0; offset <= 27; offset += 1) {
-    const weight = bandWeight(offset);
+  for (let offset = 0; offset < DENSITY_WINDOW_DAYS; offset += 1) {
     const day = addDays(start, offset);
-    const key = dayKey(day);
     for (const jot of jots) {
       const jotWeight = jotBusynessWeight(jot, day);
       if (!jotWeight) continue;
-      score += weight * jotWeight * REPEAT_FACTOR[jot.repeat];
+      score += jotWeight * REPEAT_FACTOR[jot.repeat];
     }
-    for (const event of events) {
-      if (eventOnDay(event, key)) score += weight * eventBusynessWeight(event, calendars);
-    }
+  }
+  for (const event of events) {
+    const kind = eventBusynessKind(event, calendars);
+    if (!kind || !eventOverlapsRange(event, start, end)) continue;
+    if (kind === "work") score += workDurationHours(event, start, end) * BUSYNESS_WEIGHT.work;
+    else score += BUSYNESS_WEIGHT[kind];
   }
   return Math.round(score * 10) / 10;
 }

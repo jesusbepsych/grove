@@ -27,7 +27,7 @@ export type MailActionStatus = (typeof MAIL_ACTION_STATUSES)[number];
 export const MAIL_FILTERS = ["all", "unread", "starred", "archived"] as const;
 export type MailFilter = (typeof MAIL_FILTERS)[number];
 
-export type CourierPose = "sleep" | "idle" | "busy" | "selected";
+export type CourierPose = "sleep" | "idle" | "busy" | "selected" | "wave";
 
 export type MailAccountSeed = {
   email: MailAccountEmail;

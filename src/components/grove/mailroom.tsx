@@ -6,7 +6,6 @@ import { isStaticPagesRuntime } from "@/lib/grove/google-calendar";
 import {
   MAIL_FILTERS,
   calendarNotesFromMail,
-  courierPose,
   courierSpeech,
   filterMailMessages,
   jotTitleFromMail,
@@ -20,10 +19,16 @@ import {
   type MailState,
 } from "@/lib/grove/mail";
 import { useGrove } from "@/lib/grove/store";
-import { MailCourier } from "./mail-couriers";
+import { MailStage } from "./mail-stage";
 import { Button, fieldClass } from "./ui";
 
 const EMPTY_STATE: MailState = { accounts: [], messages: [], pendingActions: [], pendingActionCount: 0 };
+
+const FALLBACK_ACCOUNTS: MailAccount[] = [
+  fallbackAccount("jesusschool711@gmail.com", "Everyday Courier", "everyday"),
+  fallbackAccount("jesus913@ucsb.edu", "Campus Scholar", "scholar"),
+  fallbackAccount("doulakit@vigilplace.com", "Studio Partner", "studio"),
+];
 
 export function Mailroom({
   selectedDay,
@@ -71,13 +76,7 @@ export function Mailroom({
     void load();
   }, [staticSite]);
 
-  const accounts = state.accounts.length
-    ? state.accounts
-    : [
-        fallbackAccount("jesusschool711@gmail.com", "Everyday Courier", "everyday"),
-        fallbackAccount("jesus913@ucsb.edu", "Campus Scholar", "scholar"),
-        fallbackAccount("doulakit@vigilplace.com", "Studio Partner", "studio"),
-      ];
+  const accounts = state.accounts.length ? state.accounts : FALLBACK_ACCOUNTS;
 
   const selectedAccount = accounts.find((account) => account.email === selectedEmail) ?? null;
   const visible = selectedAccount
@@ -125,9 +124,9 @@ export function Mailroom({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs uppercase tracking-[0.18em] text-mute">Mailroom</p>
-          <h2 className="font-display text-3xl">Three couriers, three inboxes</h2>
+          <h2 className="font-display text-3xl">Three couriers, one neighborhood</h2>
           <p className="mt-1 max-w-xl text-sm text-mute">
-            Scroll down from the calendar to meet the couriers. Pick one to read, triage, jot, or send a letter onward.
+            They share the lane below the calendar. Pick one to read, triage, jot, or send a letter onward.
           </p>
         </div>
         {state.pendingActionCount > 0 ? (
@@ -142,50 +141,33 @@ export function Mailroom({
       ) : null}
       {status === "error" ? <p className="mt-3 text-sm text-clay">{error}</p> : null}
 
-      <div className="mail-stage mt-5 grid grid-cols-3 gap-2 sm:gap-4" data-mail-stage="true">
-        {accounts.map((account) => {
-          const unread = unreadCountFor(state.messages, account.email) || account.unreadCount;
-          const selected = selectedEmail === account.email;
-          const pose = courierPose(unread, selected);
-          const latest = latestUnreadMessage(state.messages, account.email);
-          const speech = courierSpeech(unread, latest);
-          return (
-            <button
-              key={account.email}
-              type="button"
-              className={cn(
-                "mail-courier-tab group relative flex min-h-[13.5rem] flex-col items-center rounded-[1.6rem] px-2 pb-3 pt-8 text-center transition",
-                selected ? "bg-mist ring-2 ring-teal" : "bg-cream hover:bg-sand/70",
-              )}
-              aria-pressed={selected}
-              aria-expanded={selected}
-              data-mail-courier={account.persona}
-              data-pose={pose}
-              data-unread={unread}
-              onClick={() => {
-                setSelectedEmail((current) => (current === account.email ? null : account.email));
-                setOpenMessageId(null);
-                setFilter("all");
-                setQuery("");
-              }}
-            >
-              <span className="mail-speech pointer-events-none absolute left-1/2 top-1 z-10 w-[min(100%,11rem)] -translate-x-1/2 rounded-2xl bg-paper px-2 py-1 text-[11px] leading-snug text-ink opacity-0 shadow-card group-hover:opacity-100 group-focus-visible:opacity-100">
-                {speech}
-              </span>
-              <MailCourier persona={account.persona} pose={pose} unreadCount={unread} className="h-36 w-full sm:h-44" label={`${account.label}, ${speech}`} />
-              {unread > 0 ? (
-                <span className="absolute right-3 top-10 inline-flex min-w-6 items-center justify-center rounded-full bg-clay px-1.5 text-xs text-paper" data-unread-badge="true">
-                  {unread}
-                </span>
-              ) : null}
-              <span className="mt-1 font-display text-lg leading-none">{account.label}</span>
-              <span className="mt-1 max-w-full truncate text-[11px] text-mute">{account.email}</span>
-              <span className="mt-2 rounded-full bg-paper px-2 py-0.5 text-[11px] text-mute" data-sync-status={account.lastSyncedAt ? "synced" : "waiting"}>
-                {account.lastSyncedAt ? `Synced ${relative(account.lastSyncedAt)}` : "Waiting for sync"}
-              </span>
-            </button>
-          );
-        })}
+      <div className="mt-5">
+        <MailStage
+          accounts={accounts}
+          selectedEmail={selectedEmail}
+          unreadFor={(email) => {
+            const account = accounts.find((item) => item.email === email);
+            return unreadCountFor(state.messages, email) || account?.unreadCount || 0;
+          }}
+          speechFor={(email) => {
+            const account = accounts.find((item) => item.email === email);
+            const unread = unreadCountFor(state.messages, email) || account?.unreadCount || 0;
+            return courierSpeech(unread, latestUnreadMessage(state.messages, email));
+          }}
+          onSelect={(email) => {
+            setSelectedEmail((current) => (current === email ? null : email));
+            setOpenMessageId(null);
+            setFilter("all");
+            setQuery("");
+          }}
+        />
+        <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-mute">
+          {accounts.map((account) => (
+            <span key={account.email} data-sync-status={account.lastSyncedAt ? "synced" : "waiting"}>
+              {account.label}: {account.lastSyncedAt ? `Synced ${relative(account.lastSyncedAt)}` : "Waiting for sync"}
+            </span>
+          ))}
+        </p>
       </div>
 
       {selectedAccount ? (

@@ -38,12 +38,16 @@ export function MailCourier({
   unreadCount,
   className,
   label,
+  facing = 1,
+  walking = false,
 }: {
   persona: MailPersona;
   pose: CourierPose;
   unreadCount: number;
   className?: string;
   label: string;
+  facing?: 1 | -1;
+  walking?: boolean;
 }) {
   const uid = useId().replace(/:/g, "");
   const ink = CAST[persona];
@@ -53,8 +57,11 @@ export function MailCourier({
       className={cn("mail-courier", className)}
       data-persona={persona}
       data-pose={pose}
+      data-facing={facing === 1 ? "right" : "left"}
+      data-walking={walking ? "true" : "false"}
       role="img"
-      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      aria-label={label || undefined}
     >
       <defs>
         <linearGradient id={`${uid}-cloth`} x1="0" y1="0" x2="1" y2="1">
@@ -63,8 +70,10 @@ export function MailCourier({
         </linearGradient>
       </defs>
       <ellipse className="mail-shadow" cx="80" cy="176" rx="38" ry="6" fill="rgba(26,43,40,0.12)" />
-      <g className="mail-actor">
-        {pose === "sleep" ? <SleepingFigure persona={persona} ink={ink} uid={uid} /> : <StandingFigure persona={persona} pose={pose} ink={ink} uid={uid} unreadCount={unreadCount} />}
+      <g transform={facing === -1 ? "translate(160 0) scale(-1 1)" : undefined}>
+        <g className="mail-actor">
+          {pose === "sleep" ? <SleepingFigure persona={persona} ink={ink} uid={uid} /> : <StandingFigure persona={persona} pose={pose} ink={ink} uid={uid} unreadCount={unreadCount} />}
+        </g>
       </g>
       {pose === "sleep" ? (
         <g className="mail-zzz" fill="#5c6d69" fontFamily="Fraunces, Georgia, serif" fontSize="13">
@@ -90,7 +99,12 @@ function StandingFigure({
   uid: string;
   unreadCount: number;
 }) {
-  const stack = pose === "busy" ? Math.min(4, Math.max(2, unreadCount - 1)) : pose === "idle" || pose === "selected" ? 1 : 0;
+  const stack =
+    pose === "busy"
+      ? Math.min(4, Math.max(2, unreadCount - 1))
+      : pose === "idle" || pose === "selected" || pose === "wave"
+        ? 1
+        : 0;
   return (
     <g>
       {persona === "scholar" ? <Backpack ink={ink} /> : null}
@@ -151,8 +165,8 @@ function SleepingFigure({
 function Legs({ ink }: { ink: (typeof CAST)[MailPersona] }) {
   return (
     <g className="mail-legs">
-      <rect x="62" y="132" width="12" height="34" rx="6" fill={ink.clothDeep} />
-      <rect x="86" y="132" width="12" height="34" rx="6" fill={ink.clothDeep} />
+      <rect className="mail-leg-l" x="62" y="132" width="12" height="34" rx="6" fill={ink.clothDeep} />
+      <rect className="mail-leg-r" x="86" y="132" width="12" height="34" rx="6" fill={ink.clothDeep} />
       <ellipse cx="68" cy="168" rx="10" ry="5" fill="#3b2a22" />
       <ellipse cx="92" cy="168" rx="10" ry="5" fill="#3b2a22" />
     </g>

@@ -642,6 +642,56 @@
   height: 100%;
 }
 
+.mail-cottage-door {
+  transition: points 480ms ease;
+}
+
+.mail-cottage-window {
+  transition: fill 320ms ease;
+}
+
+.mail-cottage-glow {
+  animation: mail-window-glow 2.8s ease-in-out infinite;
+}
+
+.mail-cottage-hit {
+  position: absolute;
+  z-index: 6;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0.8rem;
+  background: transparent;
+}
+
+.mail-cottage-hit.is-selected {
+  box-shadow: 0 0 0 3px rgba(14, 124, 114, 0.38);
+}
+
+.mail-cottage-chip {
+  position: absolute;
+  z-index: 7;
+  transform: translate(-50%, -50%);
+  min-height: 44px;
+  padding: 0.2rem 0.55rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 252, 247, 0.94);
+  box-shadow: var(--shadow-card);
+  color: var(--color-ink);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.mail-cottage-chip.is-selected {
+  box-shadow: 0 0 0 3px rgba(14, 124, 114, 0.38);
+}
+
+.mail-courier-actor.is-indoor {
+  pointer-events: none;
+}
+
 @media (max-width: 639px) {
   .mail-stage {
     aspect-ratio: 1000 / 560;
@@ -794,6 +844,31 @@
   animation: mail-bob 1.2s ease-in-out infinite;
 }
 
+.mail-courier[data-pose="hop"] .mail-actor,
+.mail-courier-actor[data-mode="attention"][data-attention="hop"] .mail-actor,
+.mail-courier-actor[data-mode="attention"][data-attention="bounce"] .mail-actor {
+  animation: mail-hop 0.52s ease-in-out infinite;
+}
+
+.mail-courier-actor[data-mode="attention"][data-attention="bounce"] .mail-actor {
+  animation-duration: 0.38s;
+}
+
+.mail-courier-actor[data-mode="attention"][data-attention="gesture"] .mail-prop,
+.mail-courier-actor[data-mode="idle"][data-idle="check"] .mail-prop {
+  transform-origin: 80px 120px;
+  animation: mail-check 1.4s ease-in-out infinite;
+}
+
+.mail-courier-actor[data-mode="idle"][data-idle="look"] .mail-head {
+  transform-origin: 80px 52px;
+  animation: mail-look 2.4s ease-in-out infinite;
+}
+
+.mail-courier-actor[data-mode="idle"] .mail-actor {
+  animation: mail-breathe 3.2s ease-in-out infinite;
+}
+
 .mail-courier[data-pose="selected"] .mail-actor,
 .mail-courier[data-pose="selected"] .mail-arm-l,
 .mail-courier[data-pose="selected"] .mail-arm-r,
@@ -847,6 +922,33 @@
   50% { transform: rotate(10deg); }
 }
 
+@keyframes mail-hop {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-10px); }
+  70% { transform: translateY(-2px); }
+}
+
+@keyframes mail-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes mail-look {
+  0%, 100% { transform: rotate(0deg); }
+  40% { transform: rotate(-8deg); }
+  70% { transform: rotate(7deg); }
+}
+
+@keyframes mail-check {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  50% { transform: rotate(-8deg) translateY(-3px); }
+}
+
+@keyframes mail-window-glow {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.8; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .robot,
   .robot .arm-l,
@@ -867,8 +969,13 @@
   .mail-courier .mail-arm-r,
   .mail-courier .mail-leg-l,
   .mail-courier .mail-leg-r,
+  .mail-courier .mail-head,
+  .mail-courier .mail-prop,
   .mail-zzz-b,
-  .mail-zzz-c {
+  .mail-zzz-c,
+  .mail-cottage-door,
+  .mail-cottage-window,
+  .mail-cottage-glow {
     animation: none !important;
     transition: none !important;
   }

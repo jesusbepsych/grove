@@ -1,4 +1,14 @@
-export function MailNeighborhood() {
+import type { ReactNode } from "react";
+import type { MailPersona } from "@/lib/grove/mail";
+import type { DoorState } from "@/lib/grove/mail-roam";
+
+export function MailNeighborhood({
+  doors,
+  lit,
+}: {
+  doors?: Record<MailPersona, DoorState>;
+  lit?: Partial<Record<MailPersona, boolean>>;
+}) {
   return (
     <svg
       className="mail-neighborhood"
@@ -30,36 +40,66 @@ export function MailNeighborhood() {
       <path d="M0 230c140-30 250-14 390 8 150 24 280-8 610-20v330H0z" fill="#dce8d4" />
       <path d="M0 300c180-16 320 14 500 8 190-8 310-24 500-8v260H0z" fill="#d3e0cc" />
 
-      <g data-mail-house="everyday" opacity="0.92">
-        <rect x="78" y="148" width="118" height="74" rx="6" fill="#f6efe3" stroke="#d7c4a8" />
-        <path d="M68 156l69-44 69 44z" fill="#c98962" />
-        <rect x="124" y="176" width="26" height="46" rx="3" fill="#0e7c72" opacity="0.75" />
-        <rect x="92" y="168" width="22" height="18" rx="2" fill="#d7efe9" stroke="#b7cfc8" />
-        <rect x="160" y="168" width="22" height="18" rx="2" fill="#d7efe9" stroke="#b7cfc8" />
-        <rect x="196" y="190" width="8" height="22" rx="1" fill="#8a6232" />
-        <rect x="190" y="182" width="20" height="12" rx="2" fill="#c56a3a" />
-      </g>
+      <Cottage
+        persona="everyday"
+        open={doors?.everyday.open ?? 0}
+        lit={Boolean(lit?.everyday || doors?.everyday.occupantId)}
+        body={{ x: 78, y: 148, w: 118, h: 74, fill: "#f6efe3", stroke: "#d7c4a8" }}
+        roof="M68 156l69-44 69 44z"
+        roofFill="#c98962"
+        door={{ x: 124, y: 176, w: 26, h: 46, fill: "#0e7c72" }}
+        windows={[
+          { x: 92, y: 168, w: 22, h: 18, fill: "#d7efe9", stroke: "#b7cfc8" },
+          { x: 160, y: 168, w: 22, h: 18, fill: "#d7efe9", stroke: "#b7cfc8" },
+        ]}
+        extras={
+          <>
+            <rect x="196" y="190" width="8" height="22" rx="1" fill="#8a6232" />
+            <rect x="190" y="182" width="20" height="12" rx="2" fill="#c56a3a" />
+          </>
+        }
+      />
 
-      <g data-mail-house="scholar" opacity="0.9">
-        <rect x="438" y="128" width="132" height="82" rx="6" fill="#f4f7f4" stroke="#c9d5cc" />
-        <path d="M426 136l78-48 78 48z" fill="#6f8f86" />
-        <rect x="490" y="162" width="28" height="48" rx="3" fill="#3d6d7a" opacity="0.8" />
-        <rect x="454" y="154" width="24" height="20" rx="2" fill="#c5e4ea" stroke="#b7cfc8" />
-        <rect x="530" y="154" width="24" height="20" rx="2" fill="#c5e4ea" stroke="#b7cfc8" />
-        <rect x="548" y="108" width="12" height="28" fill="#8d6a4a" />
-        <rect x="572" y="182" width="8" height="22" rx="1" fill="#8a6232" />
-        <rect x="566" y="174" width="20" height="12" rx="2" fill="#c56a3a" />
-      </g>
+      <Cottage
+        persona="scholar"
+        open={doors?.scholar.open ?? 0}
+        lit={Boolean(lit?.scholar || doors?.scholar.occupantId)}
+        body={{ x: 438, y: 128, w: 132, h: 82, fill: "#f4f7f4", stroke: "#c9d5cc" }}
+        roof="M426 136l78-48 78 48z"
+        roofFill="#6f8f86"
+        door={{ x: 490, y: 162, w: 28, h: 48, fill: "#3d6d7a" }}
+        windows={[
+          { x: 454, y: 154, w: 24, h: 20, fill: "#c5e4ea", stroke: "#b7cfc8" },
+          { x: 530, y: 154, w: 24, h: 20, fill: "#c5e4ea", stroke: "#b7cfc8" },
+        ]}
+        extras={
+          <>
+            <rect x="548" y="108" width="12" height="28" fill="#8d6a4a" />
+            <rect x="572" y="182" width="8" height="22" rx="1" fill="#8a6232" />
+            <rect x="566" y="174" width="20" height="12" rx="2" fill="#c56a3a" />
+          </>
+        }
+      />
 
-      <g data-mail-house="studio" opacity="0.92">
-        <rect x="792" y="150" width="124" height="72" rx="6" fill="#fff6ee" stroke="#e0cbb3" />
-        <path d="M782 158l72-42 72 42z" fill="#c56a3a" opacity="0.85" />
-        <rect x="838" y="176" width="26" height="46" rx="3" fill="#8d4320" opacity="0.78" />
-        <rect x="808" y="168" width="22" height="18" rx="2" fill="#f6e7d4" stroke="#e0cbb3" />
-        <rect x="876" y="168" width="22" height="18" rx="2" fill="#f6e7d4" stroke="#e0cbb3" />
-        <rect x="916" y="190" width="8" height="22" rx="1" fill="#8a6232" />
-        <rect x="910" y="182" width="20" height="12" rx="2" fill="#0e7c72" />
-      </g>
+      <Cottage
+        persona="studio"
+        open={doors?.studio.open ?? 0}
+        lit={Boolean(lit?.studio || doors?.studio.occupantId)}
+        body={{ x: 792, y: 150, w: 124, h: 72, fill: "#fff6ee", stroke: "#e0cbb3" }}
+        roof="M782 158l72-42 72 42z"
+        roofFill="#c56a3a"
+        door={{ x: 838, y: 176, w: 26, h: 46, fill: "#8d4320" }}
+        windows={[
+          { x: 808, y: 168, w: 22, h: 18, fill: "#f6e7d4", stroke: "#e0cbb3" },
+          { x: 876, y: 168, w: 22, h: 18, fill: "#f6e7d4", stroke: "#e0cbb3" },
+        ]}
+        extras={
+          <>
+            <rect x="916" y="190" width="8" height="22" rx="1" fill="#8a6232" />
+            <rect x="910" y="182" width="20" height="12" rx="2" fill="#0e7c72" />
+          </>
+        }
+      />
 
       <g fill="#8eaa86" opacity="0.7">
         <ellipse cx="250" cy="198" rx="18" ry="26" />
@@ -121,4 +161,80 @@ export function MailNeighborhood() {
       </g>
     </svg>
   );
+}
+
+function Cottage({
+  persona,
+  open,
+  lit,
+  body,
+  roof,
+  roofFill,
+  door,
+  windows,
+  extras,
+}: {
+  persona: MailPersona;
+  open: number;
+  lit: boolean;
+  body: { x: number; y: number; w: number; h: number; fill: string; stroke: string };
+  roof: string;
+  roofFill: string;
+  door: { x: number; y: number; w: number; h: number; fill: string };
+  windows: Array<{ x: number; y: number; w: number; h: number; fill: string; stroke: string }>;
+  extras: ReactNode;
+}) {
+  const swing = Math.max(0, Math.min(1, open));
+  return (
+    <g data-mail-house={persona} data-mail-occupied={lit ? "true" : "false"} opacity="0.94">
+      <rect x={body.x} y={body.y} width={body.w} height={body.h} rx="6" fill={body.fill} stroke={body.stroke} />
+      <path d={roof} fill={roofFill} opacity={persona === "studio" ? 0.85 : 1} />
+      {windows.map((window) => (
+        <rect
+          key={`${window.x}-${window.y}`}
+          className="mail-cottage-window"
+          data-lit={lit ? "true" : "false"}
+          x={window.x}
+          y={window.y}
+          width={window.w}
+          height={window.h}
+          rx="2"
+          fill={lit ? "#f6d48a" : window.fill}
+          stroke={window.stroke}
+        />
+      ))}
+      <rect
+        className="mail-cottage-interior"
+        x={door.x}
+        y={door.y}
+        width={door.w}
+        height={door.h}
+        rx="3"
+        fill="#3b2a22"
+        opacity={0.35 + swing * 0.5}
+      />
+      <polygon
+        className="mail-cottage-door"
+        data-mail-door={persona}
+        data-open={swing > 0.08 ? "true" : "false"}
+        points={doorPoints(door, swing)}
+        fill={door.fill}
+        opacity="0.9"
+      />
+      <circle
+        cx={door.x + door.w * (1 - swing * 0.7) - 5}
+        cy={door.y + door.h / 2}
+        r="1.6"
+        fill="#f6e7d4"
+      />
+      {extras}
+      {lit ? <circle className="mail-cottage-glow" cx={door.x + door.w / 2} cy={door.y - 10} r="7" fill="#f6d48a" opacity="0.55" /> : null}
+    </g>
+  );
+}
+
+function doorPoints(door: { x: number; y: number; w: number; h: number }, swing: number): string {
+  const width = door.w * (1 - swing * 0.7);
+  const inset = swing * 7;
+  return `${door.x},${door.y} ${door.x + width},${door.y + inset} ${door.x + width},${door.y + door.h - inset} ${door.x},${door.y + door.h}`;
 }

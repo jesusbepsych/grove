@@ -6,6 +6,7 @@ import {
   applyMailTriage,
   courierPose,
   courierSpeech,
+  inboxUrgency,
   filterMailMessages,
   jotTitleFromMail,
   readMailActionInput,
@@ -43,6 +44,15 @@ describe("mail courier state", () => {
     assert.equal(courierPose(4, false), "busy");
     assert.equal(courierPose(9, true), "selected");
     assert.equal(courierPose(0, true), "selected");
+  });
+
+  it("bands inbox urgency as empty, calm, active, and packed", () => {
+    assert.equal(inboxUrgency(0), "empty");
+    assert.equal(inboxUrgency(1), "calm");
+    assert.equal(inboxUrgency(3), "calm");
+    assert.equal(inboxUrgency(4), "active");
+    assert.equal(inboxUrgency(9), "active");
+    assert.equal(inboxUrgency(10), "urgent");
   });
 
   it("writes hover speech from unread count and latest sender", () => {

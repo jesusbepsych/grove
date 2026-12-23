@@ -38,14 +38,29 @@ import {
   timerBadgeText,
   type RosterSortKey,
 } from "@/lib/grove/roster-grid";
+import { cn } from "@/lib/cn";
 import { useGrove } from "@/lib/grove/store";
 import type { Bot, FigurePose } from "@/lib/grove/types";
+import { poseWithLiveRun, type BotLiveStatusView } from "@/lib/grove/live-status";
 import { useBotDispatches } from "@/lib/grove/use-bot-dispatches";
+import { useBotLiveStatus } from "@/lib/grove/use-bot-live-status";
+import { DispatchArrivedBadge, LiveRunQuestTag } from "@/components/grove/live-run";
 
-export const Route = createFileRoute("/bots")({ component: BotsPage });
+type BotsSearch = {
+  bot?: string;
+};
+
+export const Route = createFileRoute("/bots")({
+  validateSearch: (search: Record<string, unknown>): BotsSearch => ({
+    bot: typeof search.bot === "string" && search.bot.trim() ? search.bot.trim() : undefined,
+  }),
+  component: BotsPage,
+});
 
 function BotsPage() {
   const now = useNow();
+  const { bot: focusBotId } = Route.useSearch();
+  const live = useBotLiveStatus();
   const roster = useGrove((state) => state.bots);
   const showSampleRunning = useGrove((state) => state.showSampleRunning);
   const botsSource = useGrove((state) => state.botsSource);
@@ -66,6 +81,10 @@ function BotsPage() {
   }, [bots, query, sort, now]);
   const expandedIndex = expandedId ? visible.findIndex((bot) => bot.id === expandedId) : -1;
   const placements = rosterGridPlacement(visible.length, expandedIndex >= 0 ? expandedIndex : null, columns);
+
+  useEffect(() => {
+    if (focusBotId && visible.some((bot) => bot.id === focusBotId)) setExpandedId(focusBotId);
+  }, [focusBotId, visible]);
 
   useEffect(() => {
     if (expandedId && !visible.some((bot) => bot.id === expandedId)) setExpandedId(null);
@@ -128,6 +147,9 @@ function BotsPage() {
               now={now}
               expanded={expandedId === bot.id}
               unreadDispatches={dispatches.feed.unreadByBotId[bot.id] ?? 0}
+              liveStatus={live.byBotId[bot.id]}
+              liveNowMs={live.nowMs}
+              arrived={Boolean(live.arrivedBotIds[bot.id])}
               placement={placements[index]!}
               onToggleSchedule={() => setExpandedId((current) => (current === bot.id ? null : bot.id))}
               onOpenDispatch={() => setDispatchBotId(bot.id)}
@@ -159,6 +181,9 @@ function RosterCard({
   now,
   expanded,
   unreadDispatches,
+  liveStatus,
+  liveNowMs,
+  arrived,
   placement,
   onToggleSchedule,
   onOpenDispatch,
@@ -167,14 +192,18 @@ function RosterCard({
   now: Date;
   expanded: boolean;
   unreadDispatches: number;
+  liveStatus?: BotLiveStatusView;
+  liveNowMs: number;
+  arrived: boolean;
   placement: { row: number; column: number; columnSpan: number };
   onToggleSchedule: () => void;
   onOpenDispatch: () => void;
 }) {
   const stage = stageFor(bot.createdAt, now);
   const bond = bondFor(bot, now);
-  const base = figurePose(bot, now);
-  const { pose, present } = usePresentedPose(base);
+  const liveRunning = liveStatus?.status === "running";
+  const base = poseWithLiveRun(figurePose(bot, now), liveRunning);
+  const { pose, present } = usePresentedPose(base, liveRunning);
   const cardRef = useRef<HTMLLIElement>(null);
   const [pinnedHeight, setPinnedHeight] = useState<number | null>(null);
   const showSampleCounts = useGrove((state) => state.showSampleCounts);
@@ -221,8 +250,14 @@ function RosterCard({
   return (
     <li
       ref={cardRef}
-      className="roster-card relative rounded-3xl border border-line bg-paper shadow-card"
+      className={cn(
+        "roster-card relative rounded-3xl border border-line bg-paper shadow-card",
+        liveRunning && "live-run-card",
+        arrived && "dispatch-arrived-card",
+      )}
       data-roster-card={bot.id}
+      data-live-running={liveRunning ? "true" : "false"}
+      data-dispatch-arrived={arrived ? "true" : "false"}
       data-expanded={expanded ? "true" : "false"}
       data-row={placement.row}
       data-column={placement.column}
@@ -261,7 +296,7 @@ function RosterCard({
           {manualOnly ? sessionsBadgeUnit(runs) : runsBadgeUnit(runs)}
         </span>
       </p>
-      <DispatchUnreadPip count={unreadDispatches} onOpen={onOpenDispatch} />
+      {expanded ? null : <DispatchUnreadPip count={unreadDispatches} onOpen={onOpenDispatch} />}
       {expanded ? (
         <>
           <div className="shrink-0 px-3 pt-10 pb-2" data-pinned-header="">
@@ -294,6 +329,9 @@ function RosterCard({
                   {botIsManualActive(bot) ? (
                     <span className="rounded-full bg-mist px-2 py-0.5 text-[10px] font-medium text-teal-deep">Manual</span>
                   ) : null}
+                  {liveRunning && liveStatus ? <LiveRunQuestTag status={liveStatus} nowMs={liveNowMs} /> : null}
+                  <DispatchUnreadPip count={unreadDispatches} onOpen={onOpenDispatch} inline />
+                  {arrived ? <DispatchArrivedBadge /> : null}
                 </p>
                 <BotDescriptor bot={bot} />
               </div>
@@ -384,6 +422,8 @@ function RosterCard({
                 {botIsManualActive(bot) ? (
                   <span className="rounded-full bg-mist px-2 py-0.5 text-[10px] font-medium text-teal-deep">Manual</span>
                 ) : null}
+                {liveRunning && liveStatus ? <LiveRunQuestTag status={liveStatus} nowMs={liveNowMs} /> : null}
+                {arrived ? <DispatchArrivedBadge /> : null}
               </p>
               <BotDescriptor bot={bot} />
             </div>
@@ -445,7 +485,7 @@ function Mini({ label, value }: { label: string; value: string }) {
   );
 }
 
-function usePresentedPose(base: FigurePose) {
+function usePresentedPose(base: FigurePose, liveRunning = false) {
   const [until, setUntil] = useState(0);
   const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
@@ -456,7 +496,7 @@ function usePresentedPose(base: FigurePose) {
   }, [until]);
   const presenting = until > nowTick;
   return {
-    pose: presenting ? ("idle" as const) : base,
+    pose: presenting && !liveRunning ? ("idle" as const) : base,
     present: () => {
       const next = Date.now() + 15_000;
       setUntil(next);

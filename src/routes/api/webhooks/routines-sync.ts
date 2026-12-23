@@ -40,8 +40,8 @@ export const Route = createFileRoute("/api/webhooks/routines-sync")({
           const result = await applyRoutinesPush(push);
           let upsertedCount = 0;
           if (dispatches) {
-            const { upsertDispatches } = await import("@/lib/grove/dispatch-store.server");
-            upsertedCount = (await upsertDispatches(dispatches)).upsertedCount;
+            const { applyIncomingDispatches } = await import("@/lib/grove/dispatch-apply.server");
+            upsertedCount = (await applyIncomingDispatches(dispatches)).upsertedCount;
           }
           return Response.json(
             { ok: true, pendingActions: result.pendingActions, upsertedCount },

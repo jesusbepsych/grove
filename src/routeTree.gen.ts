@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as BotsRouteImport } from './routes/bots'
 import { Route as MemoireRouteImport } from './routes/memoire'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as ApiBotsStatusRouteImport } from './routes/api/bots/status'
 import { Route as ApiMailActionRouteImport } from './routes/api/mail/action'
 import { Route as ApiMailStateRouteImport } from './routes/api/mail/state'
 import { Route as ApiMailSyncRouteImport } from './routes/api/mail/sync'
@@ -40,6 +41,11 @@ const MemoireRoute = MemoireRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBotsStatusRoute = ApiBotsStatusRouteImport.update({
+  id: '/api/bots/status',
+  path: '/api/bots/status',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMailActionRoute = ApiMailActionRouteImport.update({
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/bots': typeof BotsRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
+  '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/mail/action': typeof ApiMailActionRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
@@ -102,6 +109,7 @@ export interface FileRoutesByTo {
   '/bots': typeof BotsRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
+  '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/mail/action': typeof ApiMailActionRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
@@ -117,6 +125,7 @@ export interface FileRoutesById {
   '/bots': typeof BotsRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
+  '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/mail/action': typeof ApiMailActionRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
@@ -133,6 +142,7 @@ export interface FileRouteTypes {
     | '/bots'
     | '/memoire'
     | '/settings'
+    | '/api/bots/status'
     | '/api/mail/action'
     | '/api/mail/state'
     | '/api/mail/sync'
@@ -147,6 +157,7 @@ export interface FileRouteTypes {
     | '/bots'
     | '/memoire'
     | '/settings'
+    | '/api/bots/status'
     | '/api/mail/action'
     | '/api/mail/state'
     | '/api/mail/sync'
@@ -161,6 +172,7 @@ export interface FileRouteTypes {
     | '/bots'
     | '/memoire'
     | '/settings'
+    | '/api/bots/status'
     | '/api/mail/action'
     | '/api/mail/state'
     | '/api/mail/sync'
@@ -176,6 +188,7 @@ export interface RootRouteChildren {
   BotsRoute: typeof BotsRoute
   MemoireRoute: typeof MemoireRoute
   SettingsRoute: typeof SettingsRoute
+  ApiBotsStatusRoute: typeof ApiBotsStatusRoute
   ApiMailActionRoute: typeof ApiMailActionRoute
   ApiMailStateRoute: typeof ApiMailStateRoute
   ApiMailSyncRoute: typeof ApiMailSyncRoute
@@ -214,6 +227,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/bots/status': {
+      id: '/api/bots/status'
+      path: '/api/bots/status'
+      fullPath: '/api/bots/status'
+      preLoaderRoute: typeof ApiBotsStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mail/action': {
@@ -280,6 +300,7 @@ const rootRouteChildren: RootRouteChildren = {
   BotsRoute: BotsRoute,
   MemoireRoute: MemoireRoute,
   SettingsRoute: SettingsRoute,
+  ApiBotsStatusRoute: ApiBotsStatusRoute,
   ApiMailActionRoute: ApiMailActionRoute,
   ApiMailStateRoute: ApiMailStateRoute,
   ApiMailSyncRoute: ApiMailSyncRoute,

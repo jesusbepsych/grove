@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { ClockProvider } from "@/components/grove/clock";
+import { LiveStatusProvider } from "@/lib/grove/use-bot-live-status";
 import { Shell } from "@/components/grove/shell";
 import appCss from "../styles.css?url";
 
@@ -54,7 +55,9 @@ function RootComponent() {
         <AuthProvider>
           <QueryClientProvider client={client}>
             <ClockProvider>
-              <Outlet />
+              <LiveStatusProvider>
+                <Outlet />
+              </LiveStatusProvider>
             </ClockProvider>
           </QueryClientProvider>
         </AuthProvider>

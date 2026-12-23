@@ -595,6 +595,18 @@
   }
 }
 
+.grove-home-calendar {
+  flex-shrink: 0;
+  height: calc(100dvh - 7.5rem);
+  min-height: 28rem;
+}
+
+@media (min-width: 768px) {
+  .grove-home-calendar {
+    height: calc(100dvh - 1.5rem);
+  }
+}
+
 .grove-board {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -603,6 +615,62 @@
 .grove-board[data-rail="open"] {
   /* Rail is at most 22% of the board, so the calendar column stays ≥70% after the gap. */
   grid-template-columns: minmax(0, 1fr) minmax(11.5rem, min(15rem, 22%));
+}
+
+.mail-courier {
+  overflow: visible;
+}
+
+.mail-courier[data-pose="sleep"] .mail-sleep {
+  animation: mail-nap 3.6s ease-in-out infinite;
+}
+
+.mail-courier[data-pose="idle"] .mail-actor {
+  animation: mail-bob 2.8s ease-in-out infinite;
+}
+
+.mail-courier[data-pose="busy"] .mail-actor {
+  animation: mail-wave 1.4s ease-in-out infinite;
+}
+
+.mail-courier[data-pose="busy"] .mail-arm-r {
+  transform-origin: 115px 90px;
+  animation: mail-arm-wave 1.1s ease-in-out infinite;
+}
+
+.mail-courier[data-pose="selected"] .mail-actor,
+.mail-courier[data-pose="selected"] .mail-arm-l,
+.mail-courier[data-pose="selected"] .mail-arm-r,
+.mail-courier[data-pose="selected"] .mail-head {
+  animation: none;
+}
+
+.mail-zzz-b { animation: mail-zzz 2.4s ease-in-out infinite; }
+.mail-zzz-c { animation: mail-zzz 2.4s ease-in-out 0.4s infinite; }
+
+@keyframes mail-nap {
+  0%, 100% { transform: translate(8px, 28px) rotate(-8deg); }
+  50% { transform: translate(8px, 26px) rotate(-8deg); }
+}
+
+@keyframes mail-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes mail-wave {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(-1.5deg); }
+}
+
+@keyframes mail-arm-wave {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-18deg); }
+}
+
+@keyframes mail-zzz {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-3px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -618,7 +686,13 @@
   .density-card,
   .density-pulse,
   .fold,
-  .jot-row {
+  .jot-row,
+  .mail-courier,
+  .mail-courier .mail-actor,
+  .mail-courier .mail-sleep,
+  .mail-courier .mail-arm-r,
+  .mail-zzz-b,
+  .mail-zzz-c {
     animation: none !important;
     transition: none !important;
   }

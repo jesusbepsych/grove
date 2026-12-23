@@ -33,6 +33,8 @@ function SettingsPage() {
   const setShowSampleRunning = useGrove((state) => state.setShowSampleRunning);
   const sources = useGrove((state) => state.sources);
   const toggleSource = useGrove((state) => state.toggleSource);
+  const showMailroom = useGrove((state) => state.showMailroom);
+  const setShowMailroom = useGrove((state) => state.setShowMailroom);
 
   return (
     <Shell>
@@ -76,6 +78,12 @@ function SettingsPage() {
         <Toggle on={sources.bots} label="Show bot routines" hint="Robot markers on the calendar." onClick={() => toggleSource("bots")} />
         <Toggle on={sources.events} label="Show calendar events" hint="Dots from Google, or the sample set." onClick={() => toggleSource("events")} />
         <Toggle on={sources.jots} label="Show jots" hint="Checkboxes you can tick off." onClick={() => toggleSource("jots")} />
+        <Toggle
+          on={showMailroom}
+          label="Show Mailroom"
+          hint="Three courier inboxes below the calendar. Letters arrive when the mail sync writes them."
+          onClick={() => setShowMailroom(!showMailroom)}
+        />
       </div>
       <section className="mt-8 max-w-xl rounded-3xl bg-paper p-5 shadow-card">
         <h2 className="font-display text-2xl">How load is counted</h2>

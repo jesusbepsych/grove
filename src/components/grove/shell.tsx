@@ -85,7 +85,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </header>
         )}
         <CalendarSync />
-        <main className={cn("min-h-0 min-w-0 flex-1 px-3 md:px-6", onCalendar ? "flex flex-col overflow-hidden py-3" : "overflow-y-auto py-4")}>{children}</main>
+        <main className={cn("min-h-0 min-w-0 flex-1 px-3 md:px-6", onCalendar ? "flex flex-col overflow-y-auto py-3" : "overflow-y-auto py-4")}>{children}</main>
         {onCalendar && density ? <MobileDensity level={density.level} breakdown={density.breakdown} /> : null}
         <div className="h-16 shrink-0 md:hidden" />
       </div>

@@ -13,20 +13,20 @@ import { useGrove } from "@/lib/grove/store";
 import type { GEvent } from "@/lib/grove/types";
 
 export type EditorState =
-  | { mode: "create"; date: string }
+  | { mode: "create"; date: string; title?: string; description?: string }
   | { mode: "edit"; event: GEvent };
 
 export function EventEditor({ state, onClose }: { state: EditorState; onClose: () => void }) {
   const calendars = useGrove((store) => store.remoteCalendars);
   const client = useQueryClient();
   const event = state.mode === "edit" ? state.event : null;
-  const [title, setTitle] = useState(event?.title ?? "");
+  const [title, setTitle] = useState(event?.title ?? (state.mode === "create" ? state.title ?? "" : ""));
   const [calendarId, setCalendarId] = useState(event?.calendarId ?? calendars[0]?.id ?? "primary");
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
   const [start, setStart] = useState(initialStart(state));
   const [end, setEnd] = useState(initialEnd(state));
   const [location, setLocation] = useState(event?.location ?? "");
-  const [description, setDescription] = useState(event?.description ?? "");
+  const [description, setDescription] = useState(event?.description ?? (state.mode === "create" ? state.description ?? "" : ""));
   const [colorId, setColorId] = useState(event?.colorId ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);

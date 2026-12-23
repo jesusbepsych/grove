@@ -77,6 +77,7 @@ import { Robot } from "./robot";
 import { Roster } from "./roster-strip";
 import { CalendarSyncPill } from "./calendar-sync-pill";
 import { EventEditor, type EditorState } from "./event-editor";
+import { Mailroom } from "./mailroom";
 import { eventsFor } from "./shell";
 import { Button, fieldClass } from "./ui";
 
@@ -101,6 +102,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   const botsSource = useGrove((state) => state.botsSource);
   const railOpen = useGrove((state) => state.railOpen);
   const setRailOpen = useGrove((state) => state.setRailOpen);
+  const showMailroom = useGrove((state) => state.showMailroom);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const today = dayKey(now);
@@ -144,7 +146,8 @@ export function CalendarBoard({ now }: { now: Date }) {
   };
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
+    <div className="flex min-h-full min-w-0 flex-col">
+      <div className="grove-home-calendar flex shrink-0 min-w-0 flex-col overflow-hidden">
       <div className="grove-board grid h-full min-h-0 min-w-0 gap-3" data-rail={railOpen ? "open" : "closed"}>
       <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden">
         <Roster now={now} bots={activeBots} />
@@ -299,6 +302,20 @@ export function CalendarBoard({ now }: { now: Date }) {
         </aside>
       ) : null}
       </div>
+      </div>
+      {showMailroom ? (
+        <Mailroom
+          selectedDay={selected || today}
+          onSendToCalendar={(draft) =>
+            setEditor({
+              mode: "create",
+              date: selected || today,
+              title: draft.title,
+              description: draft.description,
+            })
+          }
+        />
+      ) : null}
       {editor ? <EventEditor state={editor} onClose={() => setEditor(null)} /> : null}
     </div>
   );

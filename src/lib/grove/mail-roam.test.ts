@@ -266,6 +266,7 @@ describe("mail neighborhood scene contract", () => {
     assert.match(mailroom, /<MailStage/);
     assert.match(mailroom, /data-mail-panel/);
     assert.match(mailroom, /data-mail-search="true"/);
+    assert.match(mailroom, /<input[\s\S]*data-mail-search="true"/);
     assert.match(mailroom, /triggerMailSearchPulse/);
     assert.match(styles, /\.mail-search-pulse/);
     assert.match(styles, /@keyframes mail-search-pulse/);

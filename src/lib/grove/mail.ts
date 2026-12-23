@@ -27,6 +27,9 @@ export type MailActionStatus = (typeof MAIL_ACTION_STATUSES)[number];
 export const MAIL_FILTERS = ["all", "unread", "starred", "archived"] as const;
 export type MailFilter = (typeof MAIL_FILTERS)[number];
 
+/** How many inbox rows stay visible before the Mailroom list scrolls inside. */
+export const MAIL_LIST_VISIBLE_ROWS = 8;
+
 export type CourierPose = "sleep" | "idle" | "busy" | "selected" | "wave" | "hop";
 
 export type InboxUrgency = "empty" | "calm" | "active" | "urgent";

@@ -1,10 +1,11 @@
 import { formatDistanceToNowStrict, parseISO } from "date-fns";
-import { Archive, CalendarPlus, Mail, MailOpen, NotebookPen, RefreshCw, Reply, Search, Star } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Archive, CalendarPlus, Mail, MailOpen, MoreHorizontal, NotebookPen, RefreshCw, Reply, Star } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { isStaticPagesRuntime } from "@/lib/grove/google-calendar";
 import {
   MAIL_FILTERS,
+  MAIL_LIST_VISIBLE_ROWS,
   calendarNotesFromMail,
   courierSpeech,
   filterMailMessages,
@@ -26,7 +27,7 @@ import {
 } from "@/lib/grove/mail-search-pulse";
 import { useGrove } from "@/lib/grove/store";
 import { MailStage } from "./mail-stage";
-import { Button, fieldClass } from "./ui";
+import { Button, fieldClass, useEscape } from "./ui";
 
 const EMPTY_STATE: MailState = { accounts: [], messages: [], pendingActions: [], pendingActionCount: 0 };
 
@@ -54,6 +55,8 @@ export function Mailroom({
   const [syncing, setSyncing] = useState(false);
   const [jotNote, setJotNote] = useState("");
   const [searchPulse, setSearchPulse] = useState(idleMailSearchPulse);
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [replyFocusToken, setReplyFocusToken] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const staticSite = isStaticPagesRuntime();
 
@@ -64,6 +67,15 @@ export function Mailroom({
     }, MAIL_SEARCH_PULSE_MS);
     return () => window.clearTimeout(timer);
   }, [searchPulse.active, searchPulse.token]);
+
+  useEffect(() => {
+    const node = searchInputRef.current;
+    if (!node) return;
+    node.classList.remove("mail-search-pulse");
+    if (!searchPulse.active) return;
+    void node.offsetWidth;
+    node.classList.add("mail-search-pulse");
+  }, [searchPulse.active, searchPulse.token, selectedEmail]);
 
   async function load() {
     if (staticSite) {
@@ -135,6 +147,11 @@ export function Mailroom({
     }
   }
 
+  function openReplyComposer() {
+    setReplyOpen(true);
+    setReplyFocusToken((token) => token + 1);
+  }
+
   return (
     <section className="mailroom mt-4 rounded-3xl bg-paper p-4 shadow-card sm:p-5" data-mailroom="true">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -176,6 +193,8 @@ export function Mailroom({
             setOpenMessageId(null);
             setFilter("all");
             setQuery("");
+            setReplyOpen(false);
+            setJotNote("");
           }}
         />
         <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-mute">
@@ -192,23 +211,14 @@ export function Mailroom({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <input
               ref={searchInputRef}
-              className={fieldClass}
+              className={cn(fieldClass, "min-w-0 flex-1", searchPulse.active && "mail-search-pulse")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search this inbox"
               aria-label="Search this inbox"
-            />
-            <Button
-              key={searchPulse.token}
-              variant="quiet"
-              className={cn("shrink-0", searchPulse.active && "mail-search-pulse")}
               data-mail-search="true"
               data-mail-search-pulse={searchPulse.active ? String(searchPulse.token) : "false"}
-              onClick={() => searchInputRef.current?.focus()}
-            >
-              <Search className="size-4" aria-hidden="true" />
-              Search
-            </Button>
+            />
             <Button
               variant="quiet"
               className="shrink-0"
@@ -224,6 +234,25 @@ export function Mailroom({
               Sync now
             </Button>
           </div>
+
+          {openMessage ? (
+            <MailActionBar
+              message={openMessage}
+              onTriage={(actionType) => void triage(openMessage, actionType)}
+              onJot={() => {
+                addJot(jotTitleFromMail(openMessage), selectedDay, "none");
+                setJotNote("Saved as a jot on the selected day.");
+              }}
+              onCalendar={() =>
+                onSendToCalendar({
+                  title: openMessage.subject.trim() || "Mail event",
+                  description: calendarNotesFromMail(openMessage),
+                })
+              }
+              onReply={openReplyComposer}
+            />
+          ) : null}
+
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Mail filters">
             {MAIL_FILTERS.map((item) => (
               <button
@@ -242,18 +271,12 @@ export function Mailroom({
             <MailReader
               message={openMessage}
               queuedReply={pendingReplyIds.has(openMessage.id)}
-              onBack={() => setOpenMessageId(null)}
-              onTriage={(actionType) => void triage(openMessage, actionType)}
-              onJot={() => {
-                addJot(jotTitleFromMail(openMessage), selectedDay, "none");
-                setJotNote("Saved as a jot on the selected day.");
+              replyOpen={replyOpen || pendingReplyIds.has(openMessage.id)}
+              replyFocusToken={replyFocusToken}
+              onBack={() => {
+                setOpenMessageId(null);
+                setReplyOpen(false);
               }}
-              onCalendar={() =>
-                onSendToCalendar({
-                  title: openMessage.subject.trim() || "Mail event",
-                  description: calendarNotesFromMail(openMessage),
-                })
-              }
               onReply={async (draft) => {
                 await queue({
                   accountEmail: openMessage.accountEmail,
@@ -268,13 +291,27 @@ export function Mailroom({
               {selectedAccount.lastSyncedAt ? "No letters match this view." : "Waiting for the first inbox sync. The courier is ready when letters arrive."}
             </p>
           ) : (
-            <ul className="mt-3 divide-y divide-line/80" data-mail-list="true">
+            <ul
+              className="rail-panel mail-list mt-3 divide-y divide-line/80"
+              data-mail-list="true"
+              data-mail-list-visible={MAIL_LIST_VISIBLE_ROWS}
+              style={
+                {
+                  "--mail-list-visible": MAIL_LIST_VISIBLE_ROWS,
+                  minHeight: 0,
+                  overflowY: "auto",
+                } as CSSProperties
+              }
+            >
               {visible.map((message) => (
                 <li key={message.id}>
                   <button
                     type="button"
-                    className="flex w-full items-start gap-3 py-3 text-left"
-                    onClick={() => setOpenMessageId(message.id)}
+                    className="flex h-full min-h-[5.25rem] w-full items-start gap-3 py-3 text-left"
+                    onClick={() => {
+                      setOpenMessageId(message.id);
+                      setReplyOpen(false);
+                    }}
                   >
                     <span className={cn("mt-2 size-2 shrink-0 rounded-full", message.isUnread ? "bg-teal" : "bg-transparent")} aria-hidden="true" />
                     <span className="min-w-0 flex-1">
@@ -302,6 +339,7 @@ export function Mailroom({
               setOpenMessageId(null);
               setFilter("all");
               setQuery("");
+              setReplyOpen(false);
               setSearchPulse((current) => settleMailSearchPulse(current));
             }}
           >
@@ -313,27 +351,144 @@ export function Mailroom({
   );
 }
 
-function MailReader({
+function MailActionBar({
   message,
-  queuedReply,
-  onBack,
   onTriage,
   onJot,
   onCalendar,
   onReply,
 }: {
   message: MailMessage;
-  queuedReply: boolean;
-  onBack: () => void;
   onTriage: (actionType: MailAction["actionType"]) => void;
   onJot: () => void;
   onCalendar: () => void;
+  onReply: () => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEscape(menuOpen, () => setMenuOpen(false));
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [message.id]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointer = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointer);
+    return () => window.removeEventListener("pointerdown", onPointer);
+  }, [menuOpen]);
+
+  function run(action: () => void) {
+    action();
+    setMenuOpen(false);
+  }
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2" data-mail-actions="true">
+      <Button
+        variant="quiet"
+        data-mail-mark-read="true"
+        onClick={() => onTriage(message.isUnread ? "mark_read" : "mark_unread")}
+      >
+        {message.isUnread ? <MailOpen className="size-4" /> : <Mail className="size-4" />}
+        {message.isUnread ? "Mark as read" : "Mark as unread"}
+      </Button>
+      <div className="relative" ref={menuRef}>
+        <button
+          type="button"
+          className="inline-flex size-11 items-center justify-center rounded-full bg-paper text-ink shadow-card hover:shadow-card-hover"
+          aria-label="More mail actions"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          data-mail-more-actions="true"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          <MoreHorizontal className="size-5" aria-hidden="true" />
+        </button>
+        {menuOpen ? (
+          <div
+            role="menu"
+            aria-label="More mail actions"
+            data-mail-action-menu="true"
+            className="absolute right-0 z-30 mt-2 w-56 max-w-[min(14rem,calc(100vw-2rem))] rounded-2xl bg-paper p-1 shadow-card"
+          >
+            <MailMenuItem
+              label={message.isStarred ? "Unstar" : "Star"}
+              icon={<Star className={cn("size-4", message.isStarred && "fill-clay text-clay")} />}
+              onClick={() => run(() => onTriage(message.isStarred ? "unstar" : "star"))}
+            />
+            <MailMenuItem
+              label={message.isArchived ? "Unarchive" : "Archive"}
+              icon={<Archive className="size-4" />}
+              onClick={() => run(() => onTriage(message.isArchived ? "unarchive" : "archive"))}
+            />
+            <MailMenuItem label="Turn into Jot" icon={<NotebookPen className="size-4" />} onClick={() => run(onJot)} />
+            <MailMenuItem label="Send to Calendar" icon={<CalendarPlus className="size-4" />} onClick={() => run(onCalendar)} />
+            <MailMenuItem label="Reply" icon={<Reply className="size-4" />} onClick={() => run(onReply)} />
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function MailMenuItem({
+  label,
+  icon,
+  onClick,
+}: {
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className="flex h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm text-ink hover:bg-mist"
+      onClick={onClick}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function MailReader({
+  message,
+  queuedReply,
+  replyOpen,
+  replyFocusToken,
+  onBack,
+  onReply,
+}: {
+  message: MailMessage;
+  queuedReply: boolean;
+  replyOpen: boolean;
+  replyFocusToken: number;
+  onBack: () => void;
   onReply: (draft: { to: string; subject: string; body: string }) => Promise<void>;
 }) {
   const [reply, setReply] = useState("");
   const [queued, setQueued] = useState(queuedReply);
   const [replyError, setReplyError] = useState("");
+  const replyRef = useRef<HTMLTextAreaElement>(null);
   const thread = message.threadId ? `Thread ${message.threadId}` : "Single letter";
+
+  useEffect(() => {
+    setReply("");
+    setQueued(queuedReply);
+    setReplyError("");
+  }, [message.id, queuedReply]);
+
+  useEffect(() => {
+    if (!replyOpen || replyFocusToken === 0) return;
+    replyRef.current?.focus();
+  }, [replyOpen, replyFocusToken]);
 
   return (
     <article className="mt-4 rounded-3xl bg-paper p-4 shadow-card" data-mail-reader={message.id}>
@@ -348,69 +503,56 @@ function MailReader({
         {relative(message.receivedAt)} · {thread}
       </p>
       <p className="mt-4 whitespace-pre-wrap text-sm leading-6">{message.bodyText || message.snippet}</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button variant="quiet" onClick={() => onTriage(message.isUnread ? "mark_read" : "mark_unread")}>
-          {message.isUnread ? <MailOpen className="size-4" /> : <Mail className="size-4" />}
-          {message.isUnread ? "Mark read" : "Mark unread"}
-        </Button>
-        <Button variant="quiet" onClick={() => onTriage(message.isStarred ? "unstar" : "star")}>
-          <Star className={cn("size-4", message.isStarred && "fill-clay text-clay")} />
-          {message.isStarred ? "Unstar" : "Star"}
-        </Button>
-        <Button variant="quiet" onClick={() => onTriage(message.isArchived ? "unarchive" : "archive")}>
-          <Archive className="size-4" />
-          {message.isArchived ? "Unarchive" : "Archive"}
-        </Button>
-        <Button variant="quiet" onClick={onJot}>
-          <NotebookPen className="size-4" />
-          Turn into Jot
-        </Button>
-        <Button variant="quiet" onClick={onCalendar}>
-          <CalendarPlus className="size-4" />
-          Send to Calendar
-        </Button>
-      </div>
-      <form
-        className="mt-4 space-y-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!reply.trim()) return;
-          setReplyError("");
-          void onReply({
-            to: message.fromEmail,
-            subject: replySubject(message.subject),
-            body: reply.trim(),
-          })
-            .then(() => {
-              setQueued(true);
-              setReply("");
+      {queued && !replyOpen ? (
+        <span className="mt-4 inline-flex rounded-full bg-sand px-3 py-1 text-xs text-clay" data-reply-queued="true">
+          Queued for review
+        </span>
+      ) : null}
+      {replyOpen ? (
+        <form
+          className="mt-4 space-y-2"
+          data-mail-reply="true"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!reply.trim()) return;
+            setReplyError("");
+            void onReply({
+              to: message.fromEmail,
+              subject: replySubject(message.subject),
+              body: reply.trim(),
             })
-            .catch((err: unknown) => setReplyError(err instanceof Error ? err.message : "Could not queue that reply."));
-        }}
-      >
-        <p className="text-sm text-mute">
-          Reply to {message.fromEmail || message.fromName} · {replySubject(message.subject)}
-        </p>
-        <textarea
-          className="min-h-24 w-full rounded-2xl border border-line bg-cream px-3 py-2 text-sm text-ink"
-          value={reply}
-          onChange={(event) => setReply(event.target.value)}
-          placeholder="Write a reply draft"
-          aria-label="Reply draft"
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" disabled={!reply.trim()}>
-            <Reply className="size-4" />
-            Queue reply draft
-          </Button>
-          {queued ? (
-            <span className="rounded-full bg-sand px-3 py-1 text-xs text-clay" data-reply-queued="true">
-              Queued for review
-            </span>
-          ) : null}
-        </div>
-        {replyError ? <p className="text-sm text-clay">{replyError}</p> : null}
-      </form>
+              .then(() => {
+                setQueued(true);
+                setReply("");
+              })
+              .catch((err: unknown) => setReplyError(err instanceof Error ? err.message : "Could not queue that reply."));
+          }}
+        >
+          <p className="text-sm text-mute">
+            Reply to {message.fromEmail || message.fromName} · {replySubject(message.subject)}
+          </p>
+          <textarea
+            ref={replyRef}
+            className="min-h-24 w-full rounded-2xl border border-line bg-cream px-3 py-2 text-sm text-ink"
+            value={reply}
+            onChange={(event) => setReply(event.target.value)}
+            placeholder="Write a reply draft"
+            aria-label="Reply draft"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" disabled={!reply.trim()}>
+              <Reply className="size-4" />
+              Queue reply draft
+            </Button>
+            {queued ? (
+              <span className="rounded-full bg-sand px-3 py-1 text-xs text-clay" data-reply-queued="true">
+                Queued for review
+              </span>
+            ) : null}
+          </div>
+          {replyError ? <p className="text-sm text-clay">{replyError}</p> : null}
+        </form>
+      ) : null}
     </article>
   );
 }

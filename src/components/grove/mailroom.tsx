@@ -1,6 +1,6 @@
 import { formatDistanceToNowStrict, parseISO } from "date-fns";
-import { Archive, CalendarPlus, Mail, MailOpen, NotebookPen, RefreshCw, Reply, Star } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Archive, CalendarPlus, Mail, MailOpen, NotebookPen, RefreshCw, Reply, Search, Star } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { isStaticPagesRuntime } from "@/lib/grove/google-calendar";
 import {
@@ -18,6 +18,12 @@ import {
   type MailMessage,
   type MailState,
 } from "@/lib/grove/mail";
+import {
+  idleMailSearchPulse,
+  MAIL_SEARCH_PULSE_MS,
+  settleMailSearchPulse,
+  triggerMailSearchPulse,
+} from "@/lib/grove/mail-search-pulse";
 import { useGrove } from "@/lib/grove/store";
 import { MailStage } from "./mail-stage";
 import { Button, fieldClass } from "./ui";
@@ -47,7 +53,17 @@ export function Mailroom({
   const [query, setQuery] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [jotNote, setJotNote] = useState("");
+  const [searchPulse, setSearchPulse] = useState(idleMailSearchPulse);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const staticSite = isStaticPagesRuntime();
+
+  useEffect(() => {
+    if (!searchPulse.active) return;
+    const timer = window.setTimeout(() => {
+      setSearchPulse((current) => settleMailSearchPulse(current));
+    }, MAIL_SEARCH_PULSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchPulse.active, searchPulse.token]);
 
   async function load() {
     if (staticSite) {
@@ -155,7 +171,8 @@ export function Mailroom({
             return courierSpeech(unread, latestUnreadMessage(state.messages, email));
           }}
           onSelect={(email) => {
-            setSelectedEmail((current) => (current === email ? null : email));
+            setSearchPulse((current) => triggerMailSearchPulse(current));
+            setSelectedEmail(email);
             setOpenMessageId(null);
             setFilter("all");
             setQuery("");
@@ -174,12 +191,24 @@ export function Mailroom({
         <div className="mt-4 rounded-[1.4rem] bg-cream p-3 sm:p-4" data-mail-panel={selectedAccount.email}>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <input
+              ref={searchInputRef}
               className={fieldClass}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search this inbox"
               aria-label="Search this inbox"
             />
+            <Button
+              key={searchPulse.token}
+              variant="quiet"
+              className={cn("shrink-0", searchPulse.active && "mail-search-pulse")}
+              data-mail-search="true"
+              data-mail-search-pulse={searchPulse.active ? String(searchPulse.token) : "false"}
+              onClick={() => searchInputRef.current?.focus()}
+            >
+              <Search className="size-4" aria-hidden="true" />
+              Search
+            </Button>
             <Button
               variant="quiet"
               className="shrink-0"
@@ -265,6 +294,19 @@ export function Mailroom({
             </ul>
           )}
           {jotNote ? <p className="mt-2 text-xs text-teal-deep">{jotNote}</p> : null}
+          <button
+            type="button"
+            className="mt-3 text-sm text-teal-deep"
+            onClick={() => {
+              setSelectedEmail(null);
+              setOpenMessageId(null);
+              setFilter("all");
+              setQuery("");
+              setSearchPulse((current) => settleMailSearchPulse(current));
+            }}
+          >
+            Close inbox
+          </button>
         </div>
       ) : null}
     </section>

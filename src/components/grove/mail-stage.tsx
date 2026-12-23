@@ -137,7 +137,7 @@ export function MailStage({
         if (!account) return null;
         const unread = unreadFor(account.email);
         const selected = selectedEmail === account.email;
-        const pose = poseFor(actor, unread, selected);
+        const pose = poseFor(actor, unread, selected, account.persona);
         const walking =
           !reducedMotion &&
           (actor.mode === "roam" || actor.mode === "to-cottage" || actor.mode === "enter" || actor.mode === "exit");
@@ -202,13 +202,13 @@ export function MailStage({
   );
 }
 
-function poseFor(actor: CourierActor, unread: number, selected: boolean) {
+function poseFor(actor: CourierActor, unread: number, selected: boolean, persona: MailPersona) {
   if (selected) return "selected" as const;
   if (actor.mode === "wave") return "wave" as const;
   if (actor.mode === "attention") return actor.attentionKind === "wave" || actor.attentionKind === "gesture" ? "wave" : "hop";
   if (actor.mode === "inside" || actor.indoor) return "sleep" as const;
   if (unread <= 0) return "idle" as const;
-  return courierPose(unread, false);
+  return courierPose(unread, false, persona);
 }
 
 function unreadMap(accounts: MailAccount[], unreadFor: (email: string) => number): Record<string, number> {

@@ -949,6 +949,37 @@
   50% { opacity: 0.8; }
 }
 
+.mail-search-pulse {
+  background: #e7f8d8;
+  color: #1f6b32;
+  box-shadow:
+    0 0 0 3px rgba(134, 206, 122, 0.55),
+    0 0 18px rgba(156, 214, 132, 0.45);
+  animation: mail-search-pulse 3s ease-in-out;
+}
+
+@keyframes mail-search-pulse {
+  0%, 100% {
+    background: #fffcf7;
+    box-shadow:
+      0px 0px 0px 1px rgba(26, 43, 40, 0.07),
+      0px 1px 2px -1px rgba(26, 43, 40, 0.06),
+      0px 10px 28px -16px rgba(26, 43, 40, 0.28);
+  }
+  18%, 42%, 68% {
+    background: #e7f8d8;
+    box-shadow:
+      0 0 0 3px rgba(134, 206, 122, 0.62),
+      0 0 20px rgba(156, 214, 132, 0.5);
+  }
+  30%, 55%, 82% {
+    background: #f4fbe8;
+    box-shadow:
+      0 0 0 2px rgba(134, 206, 122, 0.28),
+      0 0 10px rgba(156, 214, 132, 0.22);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .robot,
   .robot .arm-l,
@@ -975,9 +1006,18 @@
   .mail-zzz-c,
   .mail-cottage-door,
   .mail-cottage-window,
-  .mail-cottage-glow {
+  .mail-cottage-glow,
+  .mail-search-pulse {
     animation: none !important;
     transition: none !important;
+  }
+
+  .mail-search-pulse {
+    background: #e7f8d8;
+    color: #1f6b32;
+    box-shadow:
+      0 0 0 3px rgba(134, 206, 122, 0.55),
+      0 0 12px rgba(156, 214, 132, 0.35);
   }
 
   .jot-undo-toast {

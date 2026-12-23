@@ -144,17 +144,23 @@ export function seedForEmail(email: string): MailAccountSeed | undefined {
   return MAIL_ACCOUNT_SEEDS.find((account) => account.email === normalized);
 }
 
-export function inboxUrgency(unreadCount: number): InboxUrgency {
+export function inboxUrgency(unreadCount: number, persona: MailPersona = "studio"): InboxUrgency {
   if (unreadCount <= 0) return "empty";
+  if (persona === "everyday" || persona === "scholar") {
+    if (unreadCount <= 9) return "calm";
+    if (unreadCount <= 15) return "active";
+    return "urgent";
+  }
   if (unreadCount <= 3) return "calm";
   if (unreadCount <= 9) return "active";
   return "urgent";
 }
 
-export function courierPose(unreadCount: number, selected: boolean): CourierPose {
+export function courierPose(unreadCount: number, selected: boolean, persona: MailPersona = "studio"): CourierPose {
   if (selected) return "selected";
-  if (unreadCount <= 0) return "sleep";
-  if (unreadCount <= 3) return "idle";
+  const urgency = inboxUrgency(unreadCount, persona);
+  if (urgency === "empty") return "sleep";
+  if (urgency === "calm") return "idle";
   return "busy";
 }
 

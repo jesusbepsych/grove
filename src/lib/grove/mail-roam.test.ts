@@ -58,9 +58,13 @@ function placeOnMain(actor: CourierActor, progress: number, dir: 1 | -1 = 1): Co
 describe("mail neighborhood roaming", () => {
   it("walks faster when a courier has a heavier unread stack", () => {
     assert.equal(roamSpeed(0) > 0, true);
-    assert.equal(roamSpeed(2) < roamSpeed(5), true);
-    assert.equal(roamSpeed(1), roamSpeed(3));
-    assert.equal(roamSpeed(5) < roamSpeed(12), true);
+    assert.equal(roamSpeed(2, "everyday"), roamSpeed(5, "everyday"));
+    assert.equal(roamSpeed(1, "everyday"), roamSpeed(9, "everyday"));
+    assert.equal(roamSpeed(9, "everyday") < roamSpeed(12, "everyday"), true);
+    assert.equal(roamSpeed(15, "scholar") < roamSpeed(16, "scholar"), true);
+    assert.equal(roamSpeed(2, "studio") < roamSpeed(5, "studio"), true);
+    assert.equal(roamSpeed(1, "studio"), roamSpeed(3, "studio"));
+    assert.equal(roamSpeed(5, "studio") < roamSpeed(12, "studio"), true);
     assert.equal(roamSpeed(2, "scholar") < roamSpeed(2, "studio"), true);
   });
 
@@ -261,6 +265,10 @@ describe("mail neighborhood scene contract", () => {
     assert.doesNotMatch(mailroom, /grid-cols-3/);
     assert.match(mailroom, /<MailStage/);
     assert.match(mailroom, /data-mail-panel/);
+    assert.match(mailroom, /data-mail-search="true"/);
+    assert.match(mailroom, /triggerMailSearchPulse/);
+    assert.match(styles, /\.mail-search-pulse/);
+    assert.match(styles, /@keyframes mail-search-pulse/);
     assert.match(stage, /data-mail-scene="neighborhood"/);
     assert.match(stage, /data-mail-greeting/);
     assert.match(stage, /data-mail-cottage/);

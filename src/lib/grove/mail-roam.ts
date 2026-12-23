@@ -205,7 +205,7 @@ const ATTENTION_KINDS: AttentionKind[] = ["hop", "wave", "bounce", "gesture"];
 const IDLE_KINDS: IdleKind[] = ["breathe", "look", "check", "pause"];
 
 export function roamSpeed(unreadCount: number, persona: MailPersona = "everyday"): number {
-  const urgency = inboxUrgency(unreadCount);
+  const urgency = inboxUrgency(unreadCount, persona);
   const base = PERSONA[persona].speed;
   if (urgency === "empty") return base * 0.92;
   if (urgency === "calm") return base * 0.88;
@@ -342,7 +342,7 @@ function stepActor(
   doors: Record<MailPersona, DoorState>,
 ): CourierActor {
   const unread = input.unreadById[actor.id] ?? 0;
-  const urgency = inboxUrgency(unread);
+  const urgency = inboxUrgency(unread, actor.persona);
 
   if (input.selectedId === actor.id) {
     return stepSelected(actor, dt, doors);

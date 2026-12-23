@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { bearerMatches, syncSecret } from "@/lib/grove/calendar-sync-auth";
+import { readOptionalDispatches } from "@/lib/grove/dispatches";
 import { readRoutinesPush } from "@/lib/grove/routines-sync";
 
 async function authorize(request: Request): Promise<Response | null> {
@@ -34,10 +35,16 @@ export const Route = createFileRoute("/api/webhooks/routines-sync")({
         }
         try {
           const push = readRoutinesPush(payload);
+          const dispatches = readOptionalDispatches(payload);
           const { applyRoutinesPush } = await import("@/lib/grove/routines-store.server");
           const result = await applyRoutinesPush(push);
+          let upsertedCount = 0;
+          if (dispatches) {
+            const { upsertDispatches } = await import("@/lib/grove/dispatch-store.server");
+            upsertedCount = (await upsertDispatches(dispatches)).upsertedCount;
+          }
           return Response.json(
-            { ok: true, pendingActions: result.pendingActions },
+            { ok: true, pendingActions: result.pendingActions, upsertedCount },
             { headers: { "cache-control": "no-store" } },
           );
         } catch (error) {

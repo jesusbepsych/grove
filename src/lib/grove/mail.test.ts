@@ -44,6 +44,9 @@ describe("mail courier state", () => {
     assert.equal(courierPose(4, false), "busy");
     assert.equal(courierPose(9, true), "selected");
     assert.equal(courierPose(0, true), "selected");
+    assert.equal(courierPose(9, false, "everyday"), "idle");
+    assert.equal(courierPose(10, false, "scholar"), "busy");
+    assert.equal(courierPose(4, false, "studio"), "busy");
   });
 
   it("bands inbox urgency as empty, calm, active, and packed", () => {
@@ -53,6 +56,22 @@ describe("mail courier state", () => {
     assert.equal(inboxUrgency(4), "active");
     assert.equal(inboxUrgency(9), "active");
     assert.equal(inboxUrgency(10), "urgent");
+    assert.equal(inboxUrgency(0, "studio"), "empty");
+    assert.equal(inboxUrgency(3, "studio"), "calm");
+    assert.equal(inboxUrgency(4, "studio"), "active");
+    assert.equal(inboxUrgency(9, "studio"), "active");
+    assert.equal(inboxUrgency(10, "studio"), "urgent");
+  });
+
+  it("uses a calmer unread scale for everyday and scholar couriers", () => {
+    for (const persona of ["everyday", "scholar"] as const) {
+      assert.equal(inboxUrgency(0, persona), "empty");
+      assert.equal(inboxUrgency(1, persona), "calm");
+      assert.equal(inboxUrgency(9, persona), "calm");
+      assert.equal(inboxUrgency(10, persona), "active");
+      assert.equal(inboxUrgency(15, persona), "active");
+      assert.equal(inboxUrgency(16, persona), "urgent");
+    }
   });
 
   it("writes hover speech from unread count and latest sender", () => {

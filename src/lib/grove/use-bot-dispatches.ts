@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { isStaticPagesRuntime } from "./google-calendar";
 import type { BotDispatch } from "./dispatches";
+import { useBotLiveStatus } from "./use-bot-live-status";
 
 export type DispatchFeed = {
   dispatches: BotDispatch[];
@@ -11,6 +12,7 @@ const EMPTY: DispatchFeed = { dispatches: [], unreadByBotId: {} };
 
 export function useBotDispatches(botId: string | null) {
   const staticSite = isStaticPagesRuntime();
+  const live = useBotLiveStatus();
   const [feed, setFeed] = useState<DispatchFeed>(EMPTY);
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "pages">(staticSite ? "pages" : "loading");
   const [error, setError] = useState("");
@@ -49,6 +51,11 @@ export function useBotDispatches(botId: string | null) {
     }, 45_000);
     return () => window.clearInterval(timer);
   }, [load, staticSite]);
+
+  useEffect(() => {
+    if (staticSite || live.dispatchEpoch === 0) return;
+    void load();
+  }, [live.dispatchEpoch, load, staticSite]);
 
   const markRead = useCallback(
     async (input: { id?: string; botId?: string }) => {

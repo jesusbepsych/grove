@@ -12,13 +12,17 @@ import {
   writeRosterScroll,
 } from "@/lib/grove/roster-strip";
 import { botIsManualOnly, statusFor } from "@/lib/grove/model";
+import { poseWithLiveRun } from "@/lib/grove/live-status";
+import { useBotLiveStatus } from "@/lib/grove/use-bot-live-status";
 import { useGrove } from "@/lib/grove/store";
 import type { Bot } from "@/lib/grove/types";
 import { ConnectDialog } from "./connect-dialog";
+import { LiveRunBeacon } from "./live-run";
 import { Robot } from "./robot";
 
 export function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
   const setOpenBot = useGrove((state) => state.setOpenBot);
+  const live = useBotLiveStatus();
   const [connect, setConnect] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -138,14 +142,21 @@ export function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
             dragRef.current.suppressClick = false;
           }}
         >
-          {bots.map((bot) => (
+          {bots.map((bot) => {
+            const liveRunning = live.byBotId[bot.id]?.status === "running";
+            const arrived = Boolean(live.arrivedBotIds[bot.id]);
+            return (
             <button
               key={bot.id}
               type="button"
               onClick={() => setOpenBot(bot.id)}
-              className="roster-strip-card flex flex-col items-center rounded-2xl bg-paper px-2 py-2 shadow-card"
+              className={`roster-strip-card relative flex flex-col items-center rounded-2xl bg-paper px-2 py-2 shadow-card${liveRunning ? " live-run-card" : ""}${arrived ? " dispatch-arrived-card" : ""}`}
+              data-live-running={liveRunning ? "true" : "false"}
             >
-              <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-12" />
+              <span className="relative">
+                <Robot bot={bot} now={now} status={poseWithLiveRun(statusFor(bot, now), liveRunning)} className="size-12" />
+                {liveRunning ? <LiveRunBeacon className="absolute -right-0.5 -top-0.5" /> : null}
+              </span>
               <span className="mt-1 max-w-full truncate text-sm">{bot.name}</span>
               {bot.placeholder ? <span className="text-[11px] leading-tight text-clay">Placeholder</span> : null}
               {bot.sample ? <span className="text-[11px] leading-tight text-clay">Sample</span> : null}
@@ -157,7 +168,8 @@ export function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
                 <span className="text-[11px] leading-tight text-teal-deep">Manual</span>
               ) : null}
             </button>
-          ))}
+            );
+          })}
         </div>
         <button
           type="button"

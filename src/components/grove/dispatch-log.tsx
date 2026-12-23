@@ -19,16 +19,22 @@ import { Button } from "./ui";
 export function DispatchUnreadPip({
   count,
   onOpen,
+  inline = false,
 }: {
   count: number;
   onOpen: () => void;
+  inline?: boolean;
 }) {
   if (count <= 0) return null;
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="dispatch-unread-pip absolute top-12 left-3 z-10 inline-flex min-w-6 items-center justify-center gap-1 rounded-full bg-cream px-2 py-1 text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/50"
+      className={
+        inline
+          ? "dispatch-unread-pip inline-flex min-w-6 items-center justify-center gap-1 rounded-full bg-cream px-2 py-1 text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/50"
+          : "dispatch-unread-pip absolute top-12 left-3 z-10 inline-flex min-w-6 items-center justify-center gap-1 rounded-full bg-cream px-2 py-1 text-[11px] font-medium text-teal-deep tabular-nums ring-1 ring-teal/50"
+      }
       aria-label={`${count} unread ${count === 1 ? "dispatch" : "dispatches"}`}
       data-dispatch-pip=""
     >

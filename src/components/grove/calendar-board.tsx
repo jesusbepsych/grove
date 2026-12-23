@@ -76,6 +76,7 @@ import { TimedEventBlock } from "./timed-event-block";
 import { Robot } from "./robot";
 import { Roster } from "./roster-strip";
 import { CalendarSyncPill } from "./calendar-sync-pill";
+import { HomeLiveRunChip } from "./live-run";
 import { EventEditor, type EditorState } from "./event-editor";
 import { Mailroom } from "./mailroom";
 import { eventsFor } from "./shell";
@@ -151,6 +152,7 @@ export function CalendarBoard({ now }: { now: Date }) {
       <div className="grove-board grid h-full min-h-0 min-w-0 gap-3" data-rail={railOpen ? "open" : "closed"}>
       <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden">
         <Roster now={now} bots={activeBots} />
+        <HomeLiveRunChip />
         <JotComposer selected={selected || today} />
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-paper p-3 shadow-card sm:p-4">
           <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">

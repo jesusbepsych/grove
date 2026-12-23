@@ -31,6 +31,9 @@ import {
 } from "@/lib/grove/routines.functions";
 import { useGrove } from "@/lib/grove/store";
 import { useInvalidateGrokBots } from "@/lib/grove/use-grok-bots";
+import { poseWithLiveRun } from "@/lib/grove/live-status";
+import { useBotLiveStatus } from "@/lib/grove/use-bot-live-status";
+import { LiveRunQuestTag } from "./live-run";
 import type { Bot, Routine } from "@/lib/grove/types";
 import { BotDescriptor } from "./bot-descriptor";
 import { useNow } from "./clock";
@@ -45,6 +48,7 @@ export function BotPanel() {
   const botsSource = useGrove((state) => state.botsSource);
   const setOpenBot = useGrove((state) => state.setOpenBot);
   const noteInteraction = useGrove((state) => state.noteInteraction);
+  const live = useBotLiveStatus();
   const bot = withSampleBots(bots, showSampleRunning && botsSource !== "live", now).find((item) => item.id === openBotId && !item.discontinued);
   useEscape(Boolean(bot), () => setOpenBot(null));
 
@@ -59,7 +63,8 @@ export function BotPanel() {
   const stage = stageFor(bot.createdAt, now);
   const bond = bondFor(bot, now);
   const gear = gearFor(bot, now);
-  const status = statusFor(bot, now);
+  const liveStatus = live.byBotId[bot.id];
+  const status = poseWithLiveRun(statusFor(bot, now), liveStatus?.status === "running");
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-ink/25" onClick={() => setOpenBot(null)}>
@@ -74,6 +79,7 @@ export function BotPanel() {
             <Robot bot={bot} now={now} status={status} className="size-16" />
             <div>
               <h2 className="font-display text-3xl leading-none">{bot.name}</h2>
+              {liveStatus?.status === "running" ? <LiveRunQuestTag status={liveStatus} nowMs={live.nowMs} /> : null}
               <BotDescriptor bot={bot} />
             </div>
           </div>

@@ -10,7 +10,7 @@ import {
 } from "./mail-search-pulse.ts";
 
 describe("mail search pulse", () => {
-  it("restarts the Search cue on every courier tap, including a repeat tap", () => {
+  it("restarts the search-input cue on every courier tap, including a repeat tap", () => {
     const first = triggerMailSearchPulse(idleMailSearchPulse());
     assert.equal(first.active, true);
     assert.equal(first.token, 1);
@@ -38,15 +38,17 @@ describe("mail search pulse", () => {
     assert.equal(mailSearchPulseDurationMs() <= 4000, true);
   });
 
-  it("wires the Mail Panel Search button to the pulse and reduced-motion highlight", () => {
+  it("wires the Mail Panel search input to the pulse and reduced-motion highlight", () => {
     const mailroom = readFileSync(new URL("../../components/grove/mailroom.tsx", import.meta.url), "utf8");
     const styles = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
 
-    assert.match(mailroom, /data-mail-search="true"/);
+    assert.match(mailroom, /<input[\s\S]*data-mail-search="true"/);
     assert.match(mailroom, /data-mail-search-pulse/);
     assert.match(mailroom, /mail-search-pulse/);
     assert.match(mailroom, /triggerMailSearchPulse/);
-    assert.match(mailroom, /Search\n/);
+    assert.match(mailroom, /placeholder="Search this inbox"/);
+    assert.doesNotMatch(mailroom, /data-mail-search="true"[\s\S]*Search\n/);
+    assert.doesNotMatch(mailroom, />\s*Search\s*</);
     assert.match(styles, /\.mail-search-pulse/);
     assert.match(styles, /prefers-reduced-motion: reduce[\s\S]*\.mail-search-pulse/);
   });

@@ -38,6 +38,7 @@ type GroveState = {
   showSampleTimers: boolean;
   showSampleRunning: boolean;
   showInternalRoutines: boolean;
+  showMailroom: boolean;
   botsSource: "sample" | "live";
   liveSnapshot: import("./routines-types").GrokBotsSnapshot | null;
   feedOpen: boolean;
@@ -67,6 +68,7 @@ type GroveState = {
   setShowSampleTimers: (showSampleTimers: boolean) => void;
   setShowSampleRunning: (showSampleRunning: boolean) => void;
   setShowInternalRoutines: (showInternalRoutines: boolean) => void;
+  setShowMailroom: (showMailroom: boolean) => void;
   applyLiveBots: (
     bots: Bot[] | null,
     snapshot?: import("./routines-types").GrokBotsSnapshot | null,
@@ -116,6 +118,7 @@ export const useGrove = create<GroveState>()(
       showSampleTimers: true,
       showSampleRunning: true,
       showInternalRoutines: false,
+      showMailroom: true,
       botsSource: "sample",
       liveSnapshot: null,
       feedOpen: true,
@@ -153,6 +156,7 @@ export const useGrove = create<GroveState>()(
       setShowSampleTimers: (showSampleTimers) => set({ showSampleTimers }),
       setShowSampleRunning: (showSampleRunning) => set({ showSampleRunning }),
       setShowInternalRoutines: (showInternalRoutines) => set({ showInternalRoutines }),
+      setShowMailroom: (showMailroom) => set({ showMailroom }),
       applyLiveBots: (bots, snapshot = null) => {
         if (!bots) {
           if (get().botsSource === "live") return;
@@ -434,6 +438,7 @@ export const useGrove = create<GroveState>()(
         showSampleTimers: state.showSampleTimers,
         showSampleRunning: state.showSampleRunning,
         showInternalRoutines: state.showInternalRoutines,
+        showMailroom: state.showMailroom,
         botsSource: state.botsSource,
         feedOpen: state.feedOpen,
         activityOpen: state.activityOpen,

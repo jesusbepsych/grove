@@ -9,4 +9,4 @@ npm install
 npm run dev
 ```
 
-The app serves the calendar, bot roster, memoire, and settings. Jots and bots stay in the browser. Google Calendar uses the connected calendar when it is available, and sample days otherwise.
+The app serves the calendar, bot roster, memoire, and settings. Jots and bots stay in the browser. Google Calendar uses the connected calendar when it is available, and sample days otherwise. The Home page Mailroom keeps three courier inboxes in Postgres and waits for the mail sync routine to write letters.

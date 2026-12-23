@@ -13,6 +13,9 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as BotsRouteImport } from './routes/bots'
 import { Route as MemoireRouteImport } from './routes/memoire'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as ApiMailActionRouteImport } from './routes/api/mail/action'
+import { Route as ApiMailStateRouteImport } from './routes/api/mail/state'
+import { Route as ApiMailSyncRouteImport } from './routes/api/mail/sync'
 import { Route as ApiWebhooksCalendarSyncRouteImport } from './routes/api/webhooks/calendar-sync'
 import { Route as ApiWebhooksRoutinesSyncRouteImport } from './routes/api/webhooks/routines-sync'
 
@@ -36,6 +39,21 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMailActionRoute = ApiMailActionRouteImport.update({
+  id: '/api/mail/action',
+  path: '/api/mail/action',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMailStateRoute = ApiMailStateRouteImport.update({
+  id: '/api/mail/state',
+  path: '/api/mail/state',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMailSyncRoute = ApiMailSyncRouteImport.update({
+  id: '/api/mail/sync',
+  path: '/api/mail/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksCalendarSyncRoute = ApiWebhooksCalendarSyncRouteImport.update({
   id: '/api/webhooks/calendar-sync',
   path: '/api/webhooks/calendar-sync',
@@ -52,6 +70,9 @@ export interface FileRoutesByFullPath {
   '/bots': typeof BotsRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
+  '/api/mail/action': typeof ApiMailActionRoute
+  '/api/mail/state': typeof ApiMailStateRoute
+  '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
 }
@@ -60,6 +81,9 @@ export interface FileRoutesByTo {
   '/bots': typeof BotsRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
+  '/api/mail/action': typeof ApiMailActionRoute
+  '/api/mail/state': typeof ApiMailStateRoute
+  '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
 }
@@ -69,6 +93,9 @@ export interface FileRoutesById {
   '/bots': typeof BotsRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
+  '/api/mail/action': typeof ApiMailActionRoute
+  '/api/mail/state': typeof ApiMailStateRoute
+  '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
 }
@@ -79,6 +106,9 @@ export interface FileRouteTypes {
     | '/bots'
     | '/memoire'
     | '/settings'
+    | '/api/mail/action'
+    | '/api/mail/state'
+    | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
   fileRoutesByTo: FileRoutesByTo
@@ -87,6 +117,9 @@ export interface FileRouteTypes {
     | '/bots'
     | '/memoire'
     | '/settings'
+    | '/api/mail/action'
+    | '/api/mail/state'
+    | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
   id:
@@ -95,6 +128,9 @@ export interface FileRouteTypes {
     | '/bots'
     | '/memoire'
     | '/settings'
+    | '/api/mail/action'
+    | '/api/mail/state'
+    | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
   fileRoutesById: FileRoutesById
@@ -104,6 +140,9 @@ export interface RootRouteChildren {
   BotsRoute: typeof BotsRoute
   MemoireRoute: typeof MemoireRoute
   SettingsRoute: typeof SettingsRoute
+  ApiMailActionRoute: typeof ApiMailActionRoute
+  ApiMailStateRoute: typeof ApiMailStateRoute
+  ApiMailSyncRoute: typeof ApiMailSyncRoute
   ApiWebhooksCalendarSyncRoute: typeof ApiWebhooksCalendarSyncRoute
   ApiWebhooksRoutinesSyncRoute: typeof ApiWebhooksRoutinesSyncRoute
 }
@@ -138,6 +177,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mail/action': {
+      id: '/api/mail/action'
+      path: '/api/mail/action'
+      fullPath: '/api/mail/action'
+      preLoaderRoute: typeof ApiMailActionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mail/state': {
+      id: '/api/mail/state'
+      path: '/api/mail/state'
+      fullPath: '/api/mail/state'
+      preLoaderRoute: typeof ApiMailStateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mail/sync': {
+      id: '/api/mail/sync'
+      path: '/api/mail/sync'
+      fullPath: '/api/mail/sync'
+      preLoaderRoute: typeof ApiMailSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/calendar-sync': {
       id: '/api/webhooks/calendar-sync'
       path: '/api/webhooks/calendar-sync'
@@ -160,6 +220,9 @@ const rootRouteChildren: RootRouteChildren = {
   BotsRoute: BotsRoute,
   MemoireRoute: MemoireRoute,
   SettingsRoute: SettingsRoute,
+  ApiMailActionRoute: ApiMailActionRoute,
+  ApiMailStateRoute: ApiMailStateRoute,
+  ApiMailSyncRoute: ApiMailSyncRoute,
   ApiWebhooksCalendarSyncRoute: ApiWebhooksCalendarSyncRoute,
   ApiWebhooksRoutinesSyncRoute: ApiWebhooksRoutinesSyncRoute,
 }

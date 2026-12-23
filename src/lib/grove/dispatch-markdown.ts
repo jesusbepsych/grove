@@ -6,12 +6,15 @@ export type MarkdownInline =
   | { type: "link"; href: string; children: MarkdownInline[] }
   | { type: "break" };
 
+export type MarkdownAlign = "left" | "center" | "right" | null;
+
 export type MarkdownBlock =
   | { type: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; children: MarkdownInline[] }
   | { type: "paragraph"; children: MarkdownInline[] }
   | { type: "blockquote"; children: MarkdownBlock[] }
   | { type: "list"; ordered: boolean; items: MarkdownInline[][] }
   | { type: "code"; lang: string; text: string }
+  | { type: "table"; headers: MarkdownInline[][]; aligns: MarkdownAlign[]; rows: MarkdownInline[][][] }
   | { type: "hr" };
 
 const SAFE_HREF = /^(https?:\/\/|mailto:)/i;
@@ -77,6 +80,13 @@ export function parseDispatchMarkdown(source: string): MarkdownBlock[] {
       continue;
     }
 
+    if (isTableStart(lines, index)) {
+      const table = readTable(lines, index);
+      blocks.push(table.block);
+      index = table.nextIndex;
+      continue;
+    }
+
     const unordered = /^\s*[-*+]\s+(.+)$/.exec(line);
     const ordered = /^\s*\d+[.)]\s+(.+)$/.exec(line);
     if (unordered || ordered) {
@@ -101,6 +111,7 @@ export function parseDispatchMarkdown(source: string): MarkdownBlock[] {
       if (/^```/.test(next) || /^(#{1,6})\s+/.test(next) || /^>\s?/.test(next)) break;
       if (/^\s*[-*+]\s+/.test(next) || /^\s*\d+[.)]\s+/.test(next)) break;
       if (/^ {0,3}(-{3,}|\*{3,}|_{3,})\s*$/.test(next)) break;
+      if (isTableStart(lines, index)) break;
       paragraph.push(next);
       index += 1;
     }
@@ -187,10 +198,71 @@ export function markdownPlainText(blocks: MarkdownBlock[]): string {
       if (block.type === "hr") return "";
       if (block.type === "list") return block.items.map((item) => inlinePlainText(item)).join("\n");
       if (block.type === "blockquote") return markdownPlainText(block.children);
+      if (block.type === "table") {
+        const header = block.headers.map((cell) => inlinePlainText(cell)).join(" | ");
+        const rows = block.rows.map((row) => row.map((cell) => inlinePlainText(cell)).join(" | "));
+        return [header, ...rows].join("\n");
+      }
       return inlinePlainText(block.children);
     })
     .filter(Boolean)
     .join("\n");
+}
+
+function isTableRow(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes("|")) return false;
+  return /^\|?.+\|.+\|?$/.test(trimmed);
+}
+
+function isTableSeparator(line: string): boolean {
+  return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+}
+
+function isTableStart(lines: string[], index: number): boolean {
+  const header = lines[index] ?? "";
+  const separator = lines[index + 1] ?? "";
+  return isTableRow(header) && isTableSeparator(separator);
+}
+
+function splitTableCells(line: string): string[] {
+  let trimmed = line.trim();
+  if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith("|")) trimmed = trimmed.slice(0, -1);
+  return trimmed.split("|").map((cell) => cell.trim());
+}
+
+function tableAlign(cell: string): MarkdownAlign {
+  const trimmed = cell.trim();
+  const left = trimmed.startsWith(":");
+  const right = trimmed.endsWith(":");
+  if (left && right) return "center";
+  if (right) return "right";
+  if (left) return "left";
+  return null;
+}
+
+function readTable(
+  lines: string[],
+  start: number,
+): { block: Extract<MarkdownBlock, { type: "table" }>; nextIndex: number } {
+  const headers = splitTableCells(lines[start] ?? "").map((cell) => parseInline(cell));
+  const aligns = splitTableCells(lines[start + 1] ?? "").map(tableAlign);
+  const width = Math.max(headers.length, aligns.length, 1);
+  while (headers.length < width) headers.push([]);
+  while (aligns.length < width) aligns.push(null);
+  const rows: MarkdownInline[][][] = [];
+  let index = start + 2;
+  while (index < lines.length && isTableRow(lines[index] ?? "") && !isTableSeparator(lines[index] ?? "")) {
+    const cells = splitTableCells(lines[index] ?? "").map((cell) => parseInline(cell));
+    while (cells.length < width) cells.push([]);
+    rows.push(cells.slice(0, width));
+    index += 1;
+  }
+  return {
+    block: { type: "table", headers: headers.slice(0, width), aligns: aligns.slice(0, width), rows },
+    nextIndex: index,
+  };
 }
 
 function inlinePlainText(nodes: MarkdownInline[]): string {

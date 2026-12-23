@@ -5,6 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db.ts";
 import {
   dispatchIdFor,
+  dispatchSnippet,
   filterDispatchesByRoutine,
   jotTitleFromDispatch,
   mergeDispatchReadState,
@@ -97,6 +98,8 @@ describe("dispatch payloads", () => {
     );
     assert.equal(mergeDispatchReadState({ isRead: true }, false), true);
     assert.equal(mergeDispatchReadState({ isRead: false }, false), false);
+    assert.equal(dispatchSnippet("# Shade trees\n\nKeep this canopy note."), "Shade trees");
+    assert.equal(dispatchSnippet("A".repeat(120)).endsWith("…"), true);
   });
 });
 

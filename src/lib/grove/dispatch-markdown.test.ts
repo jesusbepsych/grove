@@ -53,4 +53,18 @@ See [notes](https://example.com/notes).
     const nodes = parseInline("first line\nsecond line");
     assert.equal(nodes.some((node) => node.type === "break"), true);
   });
+
+  it("parses GitHub-style tables with alignment", () => {
+    const blocks = parseDispatchMarkdown(`| Source | Keep | Why |
+| --- | :---: | ---: |
+| Shade trees | yes | canopy |
+| Noise | no | skip |
+`);
+    assert.equal(blocks[0]?.type, "table");
+    if (blocks[0]?.type !== "table") throw new Error("expected table");
+    assert.equal(blocks[0].headers.length, 3);
+    assert.deepEqual(blocks[0].aligns, [null, "center", "right"]);
+    assert.equal(blocks[0].rows.length, 2);
+    assert.equal(markdownPlainText(blocks).includes("Shade trees"), true);
+  });
 });

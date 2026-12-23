@@ -981,7 +981,7 @@ function DayDetail({
         </h2>
         <button
           type="button"
-          className="h-9 shrink-0 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"
+          className="day-info-hide h-9 shrink-0 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"
           onClick={onHide}
         >
           Hide

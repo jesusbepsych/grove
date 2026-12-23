@@ -18,6 +18,9 @@ import { Route as ApiMailStateRouteImport } from './routes/api/mail/state'
 import { Route as ApiMailSyncRouteImport } from './routes/api/mail/sync'
 import { Route as ApiWebhooksCalendarSyncRouteImport } from './routes/api/webhooks/calendar-sync'
 import { Route as ApiWebhooksRoutinesSyncRouteImport } from './routes/api/webhooks/routines-sync'
+import { Route as ApiBotsDispatchesIndexRouteImport } from './routes/api/bots/dispatches/index'
+import { Route as ApiBotsDispatchesReadRouteImport } from './routes/api/bots/dispatches/read'
+import { Route as ApiBotsDispatchesSyncRouteImport } from './routes/api/bots/dispatches/sync'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -64,6 +67,21 @@ const ApiWebhooksRoutinesSyncRoute = ApiWebhooksRoutinesSyncRouteImport.update({
   path: '/api/webhooks/routines-sync',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBotsDispatchesIndexRoute = ApiBotsDispatchesIndexRouteImport.update({
+  id: '/api/bots/dispatches/',
+  path: '/api/bots/dispatches/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBotsDispatchesReadRoute = ApiBotsDispatchesReadRouteImport.update({
+  id: '/api/bots/dispatches/read',
+  path: '/api/bots/dispatches/read',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBotsDispatchesSyncRoute = ApiBotsDispatchesSyncRouteImport.update({
+  id: '/api/bots/dispatches/sync',
+  path: '/api/bots/dispatches/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -75,6 +93,9 @@ export interface FileRoutesByFullPath {
   '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
+  '/api/bots/dispatches/read': typeof ApiBotsDispatchesReadRoute
+  '/api/bots/dispatches/sync': typeof ApiBotsDispatchesSyncRoute
+  '/api/bots/dispatches/': typeof ApiBotsDispatchesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -86,6 +107,9 @@ export interface FileRoutesByTo {
   '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
+  '/api/bots/dispatches/read': typeof ApiBotsDispatchesReadRoute
+  '/api/bots/dispatches/sync': typeof ApiBotsDispatchesSyncRoute
+  '/api/bots/dispatches': typeof ApiBotsDispatchesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -98,6 +122,9 @@ export interface FileRoutesById {
   '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
+  '/api/bots/dispatches/read': typeof ApiBotsDispatchesReadRoute
+  '/api/bots/dispatches/sync': typeof ApiBotsDispatchesSyncRoute
+  '/api/bots/dispatches/': typeof ApiBotsDispatchesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -111,6 +138,9 @@ export interface FileRouteTypes {
     | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
+    | '/api/bots/dispatches/read'
+    | '/api/bots/dispatches/sync'
+    | '/api/bots/dispatches/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -122,6 +152,9 @@ export interface FileRouteTypes {
     | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
+    | '/api/bots/dispatches/read'
+    | '/api/bots/dispatches/sync'
+    | '/api/bots/dispatches'
   id:
     | '__root__'
     | '/'
@@ -133,6 +166,9 @@ export interface FileRouteTypes {
     | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
+    | '/api/bots/dispatches/read'
+    | '/api/bots/dispatches/sync'
+    | '/api/bots/dispatches/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -145,6 +181,9 @@ export interface RootRouteChildren {
   ApiMailSyncRoute: typeof ApiMailSyncRoute
   ApiWebhooksCalendarSyncRoute: typeof ApiWebhooksCalendarSyncRoute
   ApiWebhooksRoutinesSyncRoute: typeof ApiWebhooksRoutinesSyncRoute
+  ApiBotsDispatchesReadRoute: typeof ApiBotsDispatchesReadRoute
+  ApiBotsDispatchesSyncRoute: typeof ApiBotsDispatchesSyncRoute
+  ApiBotsDispatchesIndexRoute: typeof ApiBotsDispatchesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -212,6 +251,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhooksRoutinesSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/bots/dispatches/': {
+      id: '/api/bots/dispatches/'
+      path: '/api/bots/dispatches'
+      fullPath: '/api/bots/dispatches/'
+      preLoaderRoute: typeof ApiBotsDispatchesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/bots/dispatches/read': {
+      id: '/api/bots/dispatches/read'
+      path: '/api/bots/dispatches/read'
+      fullPath: '/api/bots/dispatches/read'
+      preLoaderRoute: typeof ApiBotsDispatchesReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/bots/dispatches/sync': {
+      id: '/api/bots/dispatches/sync'
+      path: '/api/bots/dispatches/sync'
+      fullPath: '/api/bots/dispatches/sync'
+      preLoaderRoute: typeof ApiBotsDispatchesSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -225,6 +285,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMailSyncRoute: ApiMailSyncRoute,
   ApiWebhooksCalendarSyncRoute: ApiWebhooksCalendarSyncRoute,
   ApiWebhooksRoutinesSyncRoute: ApiWebhooksRoutinesSyncRoute,
+  ApiBotsDispatchesReadRoute: ApiBotsDispatchesReadRoute,
+  ApiBotsDispatchesSyncRoute: ApiBotsDispatchesSyncRoute,
+  ApiBotsDispatchesIndexRoute: ApiBotsDispatchesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

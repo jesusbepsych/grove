@@ -964,6 +964,27 @@
   max-height: calc(var(--mail-list-visible, 8) * var(--mail-row-height));
 }
 
+.dispatch-unread-pip {
+  box-shadow:
+    0 0 0 3px rgba(14, 124, 114, 0.18),
+    0 0 14px rgba(14, 124, 114, 0.28);
+}
+
+.dispatch-list {
+  --dispatch-row-height: 11.5rem;
+  max-height: calc(var(--dispatch-list-visible, 6) * var(--dispatch-row-height));
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.dispatch-markdown {
+  overflow-wrap: anywhere;
+}
+
+.dispatch-markdown pre {
+  max-width: 100%;
+}
+
 .mail-list > li {
   min-height: var(--mail-row-height);
 }
@@ -1017,7 +1038,8 @@
   .mail-cottage-door,
   .mail-cottage-window,
   .mail-cottage-glow,
-  .mail-search-pulse {
+  .mail-search-pulse,
+  .dispatch-unread-pip {
     animation: none !important;
     transition: none !important;
   }

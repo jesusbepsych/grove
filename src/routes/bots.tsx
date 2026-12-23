@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BotDescriptor } from "@/components/grove/bot-descriptor";
 import { Retire, RoutineEditor } from "@/components/grove/bot-panel";
 import { ConnectDialog } from "@/components/grove/connect-dialog";
+import { DispatchLog, DispatchUnreadPip } from "@/components/grove/dispatch-log";
 import { useNow } from "@/components/grove/clock";
 import { Robot } from "@/components/grove/robot";
 import { Shell } from "@/components/grove/shell";
@@ -39,6 +40,7 @@ import {
 } from "@/lib/grove/roster-grid";
 import { useGrove } from "@/lib/grove/store";
 import type { Bot, FigurePose } from "@/lib/grove/types";
+import { useBotDispatches } from "@/lib/grove/use-bot-dispatches";
 
 export const Route = createFileRoute("/bots")({ component: BotsPage });
 
@@ -55,6 +57,8 @@ function BotsPage() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<RosterSortKey>("name");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [dispatchBotId, setDispatchBotId] = useState<string | null>(null);
+  const dispatches = useBotDispatches(dispatchBotId);
   const columns = useRosterColumns();
   const visible = useMemo(() => {
     if (!now) return [];
@@ -66,6 +70,12 @@ function BotsPage() {
   useEffect(() => {
     if (expandedId && !visible.some((bot) => bot.id === expandedId)) setExpandedId(null);
   }, [expandedId, visible]);
+
+  useEffect(() => {
+    if (dispatchBotId && !visible.some((bot) => bot.id === dispatchBotId)) setDispatchBotId(null);
+  }, [dispatchBotId, visible]);
+
+  const dispatchBot = dispatchBotId ? (visible.find((bot) => bot.id === dispatchBotId) ?? null) : null;
 
   return (
     <Shell>
@@ -117,8 +127,10 @@ function BotsPage() {
               bot={bot}
               now={now}
               expanded={expandedId === bot.id}
+              unreadDispatches={dispatches.feed.unreadByBotId[bot.id] ?? 0}
               placement={placements[index]!}
               onToggleSchedule={() => setExpandedId((current) => (current === bot.id ? null : bot.id))}
+              onOpenDispatch={() => setDispatchBotId(bot.id)}
             />
           ))}
         </ul>
@@ -126,6 +138,17 @@ function BotsPage() {
         <div className="mt-6 h-40 rounded-3xl bg-paper shadow-card" />
       )}
       {visible.length === 0 && now ? <p className="mt-4 text-sm text-mute">No bots match that search.</p> : null}
+      {dispatchBot && now ? (
+        <DispatchLog
+          bot={dispatchBot}
+          now={now}
+          feed={dispatches.feed}
+          status={dispatches.status}
+          error={dispatches.error}
+          markRead={dispatches.markRead}
+          onClose={() => setDispatchBotId(null)}
+        />
+      ) : null}
       {connect ? <ConnectDialog onClose={() => setConnect(false)} /> : null}
     </Shell>
   );
@@ -135,14 +158,18 @@ function RosterCard({
   bot,
   now,
   expanded,
+  unreadDispatches,
   placement,
   onToggleSchedule,
+  onOpenDispatch,
 }: {
   bot: Bot;
   now: Date;
   expanded: boolean;
+  unreadDispatches: number;
   placement: { row: number; column: number; columnSpan: number };
   onToggleSchedule: () => void;
+  onOpenDispatch: () => void;
 }) {
   const stage = stageFor(bot.createdAt, now);
   const bond = bondFor(bot, now);
@@ -234,6 +261,7 @@ function RosterCard({
           {manualOnly ? sessionsBadgeUnit(runs) : runsBadgeUnit(runs)}
         </span>
       </p>
+      <DispatchUnreadPip count={unreadDispatches} onOpen={onOpenDispatch} />
       {expanded ? (
         <>
           <div className="shrink-0 px-3 pt-10 pb-2" data-pinned-header="">
@@ -243,7 +271,14 @@ function RosterCard({
               </div>
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2">
-                  <span className="font-display text-2xl leading-none">{bot.name}</span>
+                  <button
+                    type="button"
+                    onClick={onOpenDispatch}
+                    className="font-display text-2xl leading-none text-left"
+                    data-dispatch-bot=""
+                  >
+                    {bot.name}
+                  </button>
                   {bot.placeholder ? (
                     <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Placeholder</span>
                   ) : null}
@@ -271,15 +306,25 @@ function RosterCard({
               <p className="min-w-0 truncate text-xs text-teal-deep" data-roster-status="">
                 {rosterNextStatus(bot, now)}
               </p>
-              <button
-                type="button"
-                onClick={toggleSchedule}
-                aria-expanded={expanded}
-                className="h-9 shrink-0 rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
-                data-schedule-toggle=""
-              >
-                Hide schedule
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={onOpenDispatch}
+                  className="h-9 rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
+                  data-dispatch-toggle=""
+                >
+                  Dispatch log
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleSchedule}
+                  aria-expanded={expanded}
+                  className="h-9 rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
+                  data-schedule-toggle=""
+                >
+                  Hide schedule
+                </button>
+              </div>
             </div>
           </div>
           <div
@@ -316,7 +361,14 @@ function RosterCard({
             </button>
             <div className="mt-3 w-full">
               <p className="flex flex-wrap items-center gap-2">
-                <span className="font-display text-2xl leading-none">{bot.name}</span>
+                <button
+                  type="button"
+                  onClick={onOpenDispatch}
+                  className="font-display text-2xl leading-none text-left"
+                  data-dispatch-bot=""
+                >
+                  {bot.name}
+                </button>
                 {bot.placeholder ? (
                   <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Placeholder</span>
                 ) : null}
@@ -344,15 +396,25 @@ function RosterCard({
             <p className="mt-2 w-full text-xs text-teal-deep" data-roster-status="">
               {rosterNextStatus(bot, now)}
             </p>
-            <button
-              type="button"
-              onClick={toggleSchedule}
-              aria-expanded={expanded}
-              className="mt-3 h-9 self-start rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
-              data-schedule-toggle=""
-            >
-              Schedule
-            </button>
+            <div className="mt-3 flex flex-wrap gap-1">
+              <button
+                type="button"
+                onClick={toggleSchedule}
+                aria-expanded={expanded}
+                className="h-9 rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
+                data-schedule-toggle=""
+              >
+                Schedule
+              </button>
+              <button
+                type="button"
+                onClick={onOpenDispatch}
+                className="h-9 rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
+                data-dispatch-toggle=""
+              >
+                Dispatch log
+              </button>
+            </div>
           </div>
         </>
       )}

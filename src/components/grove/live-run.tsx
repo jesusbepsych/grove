@@ -43,7 +43,7 @@ export function HomeLiveRunChip() {
   return (
     <Link
       to="/bots"
-      search={single ? { bot: single.botId } : {}}
+      search={single ? { bot: single.botId, dispatch: true } : {}}
       className="live-run-chip inline-flex h-9 w-fit max-w-full items-center gap-2 rounded-full bg-mist px-3 text-xs font-medium text-teal-deep"
       data-live-run-chip=""
     >

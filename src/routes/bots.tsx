@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BotDescriptor } from "@/components/grove/bot-descriptor";
 import { Retire, RoutineEditor } from "@/components/grove/bot-panel";
 import { ConnectDialog } from "@/components/grove/connect-dialog";
-import { DispatchLog, DispatchUnreadPip } from "@/components/grove/dispatch-log";
+import { DispatchCodex, DispatchUnreadPip } from "@/components/grove/dispatch-log";
 import { useNow } from "@/components/grove/clock";
 import { Robot } from "@/components/grove/robot";
 import { Shell } from "@/components/grove/shell";
@@ -48,18 +48,23 @@ import { DispatchArrivedBadge, LiveRunQuestTag } from "@/components/grove/live-r
 
 type BotsSearch = {
   bot?: string;
+  dispatch?: boolean;
 };
 
 export const Route = createFileRoute("/bots")({
   validateSearch: (search: Record<string, unknown>): BotsSearch => ({
     bot: typeof search.bot === "string" && search.bot.trim() ? search.bot.trim() : undefined,
+    dispatch:
+      search.dispatch === true || search.dispatch === "true" || search.dispatch === "1" || search.dispatch === 1
+        ? true
+        : undefined,
   }),
   component: BotsPage,
 });
 
 function BotsPage() {
   const now = useNow();
-  const { bot: focusBotId } = Route.useSearch();
+  const { bot: focusBotId, dispatch: openDispatch } = Route.useSearch();
   const live = useBotLiveStatus();
   const roster = useGrove((state) => state.bots);
   const showSampleRunning = useGrove((state) => state.showSampleRunning);
@@ -83,18 +88,22 @@ function BotsPage() {
   const placements = rosterGridPlacement(visible.length, expandedIndex >= 0 ? expandedIndex : null, columns);
 
   useEffect(() => {
-    if (focusBotId && visible.some((bot) => bot.id === focusBotId)) setExpandedId(focusBotId);
-  }, [focusBotId, visible]);
+    if (focusBotId && visible.some((bot) => bot.id === focusBotId) && !openDispatch) setExpandedId(focusBotId);
+  }, [focusBotId, openDispatch, visible]);
+
+  useEffect(() => {
+    if (openDispatch && focusBotId && bots.some((bot) => bot.id === focusBotId)) setDispatchBotId(focusBotId);
+  }, [openDispatch, focusBotId, bots]);
 
   useEffect(() => {
     if (expandedId && !visible.some((bot) => bot.id === expandedId)) setExpandedId(null);
   }, [expandedId, visible]);
 
   useEffect(() => {
-    if (dispatchBotId && !visible.some((bot) => bot.id === dispatchBotId)) setDispatchBotId(null);
-  }, [dispatchBotId, visible]);
+    if (dispatchBotId && !bots.some((bot) => bot.id === dispatchBotId)) setDispatchBotId(null);
+  }, [dispatchBotId, bots]);
 
-  const dispatchBot = dispatchBotId ? (visible.find((bot) => bot.id === dispatchBotId) ?? null) : null;
+  const dispatchBot = dispatchBotId ? (bots.find((bot) => bot.id === dispatchBotId) ?? null) : null;
 
   return (
     <Shell>
@@ -161,13 +170,18 @@ function BotsPage() {
       )}
       {visible.length === 0 && now ? <p className="mt-4 text-sm text-mute">No bots match that search.</p> : null}
       {dispatchBot && now ? (
-        <DispatchLog
+        <DispatchCodex
+          bots={bots}
           bot={dispatchBot}
           now={now}
           feed={dispatches.feed}
           status={dispatches.status}
           error={dispatches.error}
           markRead={dispatches.markRead}
+          liveByBotId={live.byBotId}
+          liveNowMs={live.nowMs}
+          arrivedBotIds={live.arrivedBotIds}
+          onSelectBot={setDispatchBotId}
           onClose={() => setDispatchBotId(null)}
         />
       ) : null}

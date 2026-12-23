@@ -1026,19 +1026,118 @@
   }
 }
 
-.dispatch-list {
-  --dispatch-row-height: 11.5rem;
-  max-height: calc(var(--dispatch-list-visible, 6) * var(--dispatch-row-height));
+.dispatch-codex-backdrop {
+  animation: dispatch-codex-fade 180ms ease;
+}
+
+.dispatch-codex {
+  animation: dispatch-codex-rise 220ms ease;
+  box-shadow:
+    0 0 0 1px rgba(26, 43, 40, 0.08),
+    0 0 0 6px rgba(243, 238, 228, 0.72),
+    0 18px 48px -20px rgba(26, 43, 40, 0.42);
+}
+
+.dispatch-codex-header {
+  background:
+    linear-gradient(180deg, rgba(215, 239, 233, 0.42), rgba(255, 252, 247, 0.96) 58%),
+    var(--color-paper);
+}
+
+.dispatch-codex-switcher {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-ink) 28%, transparent) transparent;
+}
+
+.dispatch-codex-tab {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.dispatch-codex-history {
+  max-height: min(42dvh, 18rem);
+}
+
+@media (min-width: 768px) {
+  .dispatch-codex-history {
+    max-height: none;
+  }
+}
+
+.dispatch-codex-list {
   min-height: 0;
-  overflow-y: auto;
+}
+
+.dispatch-codex,
+.dispatch-codex-reader,
+.dispatch-codex-reader [data-dispatch-scroll] {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .dispatch-markdown {
+  max-width: 100%;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .dispatch-markdown pre {
   max-width: 100%;
+}
+
+.dispatch-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 1rem;
+  background: var(--color-cream);
+}
+
+.dispatch-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.dispatch-table th,
+.dispatch-table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-line);
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.dispatch-table th {
+  font-weight: 600;
+  color: var(--color-teal-deep);
+  background: color-mix(in srgb, var(--color-mist) 70%, var(--color-paper));
+}
+
+.dispatch-table tr:last-child td {
+  border-bottom: 0;
+}
+
+@keyframes dispatch-codex-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dispatch-codex-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .mail-list > li {
@@ -1100,7 +1199,9 @@
   .live-run-chip,
   .live-run-card,
   .dispatch-arrived-card,
-  .dispatch-arrived-badge {
+  .dispatch-arrived-badge,
+  .dispatch-codex-backdrop,
+  .dispatch-codex {
     animation: none !important;
     transition: none !important;
   }

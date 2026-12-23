@@ -49,6 +49,41 @@ function renderBlock(block: MarkdownBlock, key: number): ReactNode {
       </pre>
     );
   }
+  if (block.type === "table") {
+    return (
+      <div
+        key={key}
+        className="dispatch-table-wrap mt-2 first:mt-0"
+        data-dispatch-table=""
+        tabIndex={0}
+        role="region"
+        aria-label="Dispatch table"
+      >
+        <table className="dispatch-table">
+          <thead>
+            <tr>
+              {block.headers.map((cell, index) => (
+                <th key={index} style={{ textAlign: block.aligns[index] ?? "left" }}>
+                  {renderInline(cell)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {block.rows.map((row, rowIndex) => (
+              <tr key={rowIndex}>
+                {row.map((cell, cellIndex) => (
+                  <td key={cellIndex} style={{ textAlign: block.aligns[cellIndex] ?? "left" }}>
+                    {renderInline(cell)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
   return <hr key={key} className="mt-3 border-line first:mt-0" />;
 }
 

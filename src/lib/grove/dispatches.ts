@@ -2,7 +2,8 @@ export const DISPATCH_LIST_DEFAULT_LIMIT = 50;
 export const DISPATCH_LIST_MAX_LIMIT = 200;
 export const DISPATCH_SYNC_MAX = 200;
 export const DISPATCH_BODY_MAX = 500_000;
-export const DISPATCH_LOG_VISIBLE_ROWS = 6;
+export const DISPATCH_SNIPPET_MAX = 88;
+export const DISPATCH_BACK_TO_TOP_PX = 240;
 
 export type BotDispatch = {
   id: string;
@@ -158,6 +159,25 @@ export function filterDispatchesByRoutine<T extends Pick<BotDispatch, "routineNa
 ): T[] {
   if (routineName === "all") return dispatches;
   return dispatches.filter((dispatch) => (dispatch.routineName ?? "").trim() === routineName);
+}
+
+export function dispatchSnippet(bodyMarkdown: string, max = DISPATCH_SNIPPET_MAX): string {
+  const line =
+    bodyMarkdown
+      .split(/\r?\n/)
+      .map((entry) =>
+        entry
+          .replace(/^#+\s*/, "")
+          .replace(/^\s*[-*+]\s+/, "")
+          .replace(/^\s*\d+[.)]\s+/, "")
+          .replace(/[*_`>#]/g, "")
+          .replace(/\|/g, " ")
+          .replace(/\s+/g, " ")
+          .trim(),
+      )
+      .find((entry) => entry.length > 0 && !/^:?-{3,}/.test(entry)) ?? "";
+  if (line.length <= max) return line;
+  return `${line.slice(0, Math.max(1, max - 1)).trimEnd()}…`;
 }
 
 export function jotTitleFromDispatch(dispatch: Pick<BotDispatch, "botName" | "routineName" | "bodyMarkdown">): string {

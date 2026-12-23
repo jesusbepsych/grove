@@ -2,9 +2,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  COTTAGES,
   NEIGHBORHOOD_PATHS,
   PROXIMITY,
-  REST_SPOTS,
   WAVE_COOLDOWN_MS,
   WAVE_MS,
   canGreet,
@@ -33,13 +33,26 @@ function input(partial: Partial<MailSceneInput> = {}): MailSceneInput {
     },
     selectedId: null,
     reducedMotion: false,
+    random: () => 0.99,
     ...partial,
   };
 }
 
 function placeOnMain(actor: CourierActor, progress: number, dir: 1 | -1 = 1): CourierActor {
   const point = pointOnPath(NEIGHBORHOOD_PATHS[0]!, progress);
-  return { ...actor, pathIndex: 0, progress, dir, facing: dir, x: point.x, y: point.y, mode: "roam" };
+  return {
+    ...actor,
+    pathIndex: 0,
+    progress,
+    dir,
+    facing: dir,
+    x: point.x,
+    y: point.y,
+    mode: "idle",
+    indoor: false,
+    opacity: 1,
+    modeUntil: 60_000,
+  };
 }
 
 describe("mail neighborhood roaming", () => {
@@ -47,31 +60,76 @@ describe("mail neighborhood roaming", () => {
     assert.equal(roamSpeed(0) > 0, true);
     assert.equal(roamSpeed(2) < roamSpeed(5), true);
     assert.equal(roamSpeed(1), roamSpeed(3));
+    assert.equal(roamSpeed(5) < roamSpeed(12), true);
+    assert.equal(roamSpeed(2, "scholar") < roamSpeed(2, "studio"), true);
   });
 
-  it("moves roaming couriers along the shared paths", () => {
+  it("moves roaming couriers across the shared neighborhood", () => {
     const start = createMailScene(CAST);
-    const next = stepMailScene(start, 400, 400, input());
-    assert.equal(next.some((actor, index) => actor.x !== start[index]?.x || actor.y !== start[index]?.y), true);
-    assert.equal(next.every((actor) => actor.mode === "roam"), true);
+    const next = stepMailScene(start, 400, 400, input({ random: () => 0.99 }));
+    assert.equal(
+      next.actors.some((actor, index) => actor.x !== start.actors[index]?.x || actor.y !== start.actors[index]?.y),
+      true,
+    );
+    assert.equal(
+      next.actors.every((actor) => actor.mode === "roam" || actor.mode === "idle"),
+      true,
+    );
   });
 
-  it("sends a caught-up courier to a resting spot and then naps", () => {
-    let actors = createMailScene(CAST);
+  it("lets couriers pause instead of pacing without rest", () => {
+    let scene = createMailScene(CAST);
+    const calm = input({ random: () => 0.2 });
+    let paused = false;
+    for (let i = 0; i < 220; i += 1) {
+      scene = stepMailScene(scene, 48, i * 48, calm);
+      if (scene.actors.some((actor) => actor.mode === "idle")) paused = true;
+    }
+    assert.equal(paused, true);
+  });
+
+  it("sends a caught-up courier into their cottage, opening then shutting the door", () => {
+    let scene = createMailScene(CAST);
     const sleepy = input({
       unreadById: {
         "jesusschool711@gmail.com": 0,
         "jesus913@ucsb.edu": 2,
         "doulakit@vigilplace.com": 2,
       },
+      random: () => 0.99,
     });
-    for (let i = 0; i < 80; i += 1) {
-      actors = stepMailScene(actors, 48, i * 48, sleepy);
+    let sawOpen = false;
+    for (let i = 0; i < 260; i += 1) {
+      scene = stepMailScene(scene, 48, i * 48, sleepy);
+      if (scene.doors.everyday.open > 0.5) sawOpen = true;
     }
-    const everyday = actors.find((actor) => actor.persona === "everyday");
-    assert.equal(everyday?.mode, "sleep");
-    assert.equal(sceneDistance(everyday!, REST_SPOTS.everyday) < 0.01, true);
-    assert.equal(actors.find((actor) => actor.persona === "scholar")?.mode, "roam");
+    const everyday = scene.actors.find((actor) => actor.persona === "everyday");
+    assert.equal(sawOpen, true);
+    assert.equal(everyday?.mode, "inside");
+    assert.equal(everyday?.indoor, true);
+    assert.equal(sceneDistance(everyday!, COTTAGES.everyday.inside) < 0.05, true);
+    assert.equal(scene.doors.everyday.open < 0.08, true);
+    assert.equal(scene.doors.everyday.occupantId, everyday?.id);
+    assert.equal(scene.actors.find((actor) => actor.persona === "scholar")?.indoor, false);
+  });
+
+  it("asks a packed inbox courier to hop or wave for attention", () => {
+    let scene = createMailScene(CAST);
+    const packed = input({
+      unreadById: {
+        "jesusschool711@gmail.com": 2,
+        "jesus913@ucsb.edu": 2,
+        "doulakit@vigilplace.com": 12,
+      },
+      random: () => 0,
+    });
+    let attention = false;
+    for (let i = 0; i < 240; i += 1) {
+      scene = stepMailScene(scene, 48, i * 48, packed);
+      const studio = scene.actors.find((actor) => actor.persona === "studio");
+      if (studio?.mode === "attention") attention = true;
+    }
+    assert.equal(attention, true);
   });
 
   it("freezes the selected courier while the others keep roaming", () => {
@@ -79,10 +137,10 @@ describe("mail neighborhood roaming", () => {
     const selectedId = "jesus913@ucsb.edu";
     const frozen = stepMailScene(start, 16, 16, input({ selectedId }));
     const later = stepMailScene(frozen, 400, 416, input({ selectedId }));
-    const scholarStart = frozen.find((actor) => actor.id === selectedId)!;
-    const scholarLater = later.find((actor) => actor.id === selectedId)!;
-    const everydayStart = frozen.find((actor) => actor.persona === "everyday")!;
-    const everydayLater = later.find((actor) => actor.persona === "everyday")!;
+    const scholarStart = frozen.actors.find((actor) => actor.id === selectedId)!;
+    const scholarLater = later.actors.find((actor) => actor.id === selectedId)!;
+    const everydayStart = frozen.actors.find((actor) => actor.persona === "everyday")!;
+    const everydayLater = later.actors.find((actor) => actor.persona === "everyday")!;
     assert.equal(scholarLater.mode, "selected");
     assert.equal(scholarLater.facing, 1);
     assert.equal(scholarLater.x, scholarStart.x);
@@ -90,44 +148,53 @@ describe("mail neighborhood roaming", () => {
     assert.equal(everydayLater.x !== everydayStart.x || everydayLater.y !== everydayStart.y, true);
   });
 
-  it("waves when two roaming couriers come within proximity, then cools down", () => {
-    const start = createMailScene(CAST).map((actor, index) => {
+  it("sometimes greets nearby couriers, and otherwise lets them pass", () => {
+    const start = createMailScene(CAST);
+    start.actors = start.actors.map((actor, index) => {
       if (index === 0) return placeOnMain(actor, 22, 1);
       if (index === 1) return placeOnMain(actor, 28, -1);
       return actor;
     });
-    assert.equal(sceneDistance(start[0]!, start[1]!) < PROXIMITY, true);
-    const waved = stepMailScene(start, 16, 1000, input());
-    assert.equal(waved[0]?.mode, "wave");
-    assert.equal(waved[1]?.mode, "wave");
-    assert.equal(waved[0]?.partnerId, waved[1]?.id);
-    assert.equal(waved[0]?.facing, 1);
-    assert.equal(waved[1]?.facing, -1);
+    assert.equal(sceneDistance(start.actors[0]!, start.actors[1]!) < PROXIMITY, true);
 
-    const afterWave = stepMailScene(waved, 16, 1000 + WAVE_MS + 20, input());
-    assert.equal(afterWave[0]?.mode, "roam");
-    assert.equal(canGreet(afterWave[0]!, 1000 + WAVE_MS + 20, input()), false);
+    const passed = stepMailScene(start, 16, 1000, input({ random: () => 0.99 }));
+    assert.equal(passed.actors[0]?.mode === "wave", false);
+    assert.equal(passed.actors[1]?.mode === "wave", false);
 
-    const closeAgain = afterWave.map((actor, index) => {
-      if (index === 0) return placeOnMain(actor, 22, 1);
-      if (index === 1) return placeOnMain(actor, 28, -1);
-      return actor;
-    });
-    const duringCooldown = stepMailScene(closeAgain, 16, 1000 + WAVE_MS + 40, input());
-    assert.equal(duringCooldown[0]?.mode, "roam");
-    assert.equal(duringCooldown[1]?.mode, "roam");
+    const waved = stepMailScene(start, 16, 1000, input({ random: () => 0 }));
+    assert.equal(waved.actors[0]?.mode, "wave");
+    assert.equal(waved.actors[1]?.mode, "wave");
+    assert.equal(waved.actors[0]?.partnerId, waved.actors[1]?.id);
+    assert.equal(waved.actors[0]?.facing, 1);
+    assert.equal(waved.actors[1]?.facing, -1);
+
+    const afterWave = stepMailScene(waved, 16, 1000 + WAVE_MS + 20, input({ random: () => 0 }));
+    assert.equal(afterWave.actors[0]?.mode === "wave", false);
+    assert.equal(canGreet(afterWave.actors[0]!, 1000 + WAVE_MS + 20, input()), false);
+
+    const closeAgain = {
+      ...afterWave,
+      actors: afterWave.actors.map((actor, index) => {
+        if (index === 0) return placeOnMain(actor, 22, 1);
+        if (index === 1) return placeOnMain(actor, 28, -1);
+        return actor;
+      }),
+    };
+    const duringCooldown = stepMailScene(closeAgain, 16, 1000 + WAVE_MS + 40, input({ random: () => 0 }));
+    assert.equal(duringCooldown.actors[0]?.mode === "wave", false);
+    assert.equal(duringCooldown.actors[1]?.mode === "wave", false);
 
     const cooled = stepMailScene(
       closeAgain,
       16,
       1000 + WAVE_MS + WAVE_COOLDOWN_MS + 40,
-      input(),
+      input({ random: () => 0 }),
     );
-    assert.equal(cooled[0]?.mode, "wave");
-    assert.equal(cooled[1]?.mode, "wave");
+    assert.equal(cooled.actors[0]?.mode, "wave");
+    assert.equal(cooled.actors[1]?.mode, "wave");
   });
 
-  it("keeps reduced-motion couriers still, with nappers on their rest spots", () => {
+  it("keeps reduced-motion couriers still, with empty inboxes indoors", () => {
     const start = createMailScene(CAST);
     const settled = settleMailScene(
       start,
@@ -141,10 +208,45 @@ describe("mail neighborhood roaming", () => {
       }),
     );
     const stepped = stepMailScene(settled, 400, 400, input({ reducedMotion: true }));
-    const everyday = settled.find((actor) => actor.persona === "everyday")!;
-    assert.equal(everyday.mode, "sleep");
-    assert.equal(everyday.x, REST_SPOTS.everyday.x);
-    assert.equal(stepped.find((actor) => actor.persona === "scholar")?.x, settled.find((actor) => actor.persona === "scholar")?.x);
+    const everyday = settled.actors.find((actor) => actor.persona === "everyday")!;
+    assert.equal(everyday.mode, "inside");
+    assert.equal(everyday.x, COTTAGES.everyday.inside.x);
+    assert.equal(settled.doors.everyday.occupantId, everyday.id);
+    assert.equal(
+      stepped.actors.find((actor) => actor.persona === "scholar")?.x,
+      settled.actors.find((actor) => actor.persona === "scholar")?.x,
+    );
+  });
+
+  it("steps a selected indoor courier back outside", () => {
+    const start = createMailScene(CAST);
+    const indoor = settleMailScene(
+      start,
+      input({
+        reducedMotion: true,
+        unreadById: {
+          "jesusschool711@gmail.com": 0,
+          "jesus913@ucsb.edu": 2,
+          "doulakit@vigilplace.com": 2,
+        },
+      }),
+    );
+    const selected = settleMailScene(
+      indoor,
+      input({
+        reducedMotion: true,
+        selectedId: "jesusschool711@gmail.com",
+        unreadById: {
+          "jesusschool711@gmail.com": 0,
+          "jesus913@ucsb.edu": 2,
+          "doulakit@vigilplace.com": 2,
+        },
+      }),
+    );
+    const everyday = selected.actors.find((actor) => actor.persona === "everyday")!;
+    assert.equal(everyday.mode, "selected");
+    assert.equal(everyday.indoor, false);
+    assert.equal(everyday.x, COTTAGES.everyday.approach.x);
   });
 });
 
@@ -161,13 +263,17 @@ describe("mail neighborhood scene contract", () => {
     assert.match(mailroom, /data-mail-panel/);
     assert.match(stage, /data-mail-scene="neighborhood"/);
     assert.match(stage, /data-mail-greeting/);
+    assert.match(stage, /data-mail-cottage/);
     assert.match(neighborhood, /data-mail-neighborhood="true"/);
-    assert.match(neighborhood, /data-mail-house="everyday"/);
-    assert.match(neighborhood, /data-mail-house="scholar"/);
-    assert.match(neighborhood, /data-mail-house="studio"/);
+    assert.match(neighborhood, /data-mail-house=\{persona\}/);
+    assert.match(neighborhood, /persona="everyday"/);
+    assert.match(neighborhood, /persona="scholar"/);
+    assert.match(neighborhood, /persona="studio"/);
+    assert.match(neighborhood, /data-mail-door=\{persona\}/);
     assert.match(neighborhood, /data-mail-road="main"/);
     assert.match(neighborhood, /data-mail-rest="scholar"/);
     assert.match(styles, /\.mail-courier-actor \{[\s\S]*min-width: 44px;/);
     assert.match(styles, /prefers-reduced-motion: reduce/);
+    assert.match(styles, /\.mail-cottage-door/);
   });
 });

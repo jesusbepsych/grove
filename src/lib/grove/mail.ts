@@ -27,7 +27,9 @@ export type MailActionStatus = (typeof MAIL_ACTION_STATUSES)[number];
 export const MAIL_FILTERS = ["all", "unread", "starred", "archived"] as const;
 export type MailFilter = (typeof MAIL_FILTERS)[number];
 
-export type CourierPose = "sleep" | "idle" | "busy" | "selected" | "wave";
+export type CourierPose = "sleep" | "idle" | "busy" | "selected" | "wave" | "hop";
+
+export type InboxUrgency = "empty" | "calm" | "active" | "urgent";
 
 export type MailAccountSeed = {
   email: MailAccountEmail;
@@ -140,6 +142,13 @@ export function isKnownMailAccount(email: string): email is MailAccountEmail {
 export function seedForEmail(email: string): MailAccountSeed | undefined {
   const normalized = normalizeMailEmail(email);
   return MAIL_ACCOUNT_SEEDS.find((account) => account.email === normalized);
+}
+
+export function inboxUrgency(unreadCount: number): InboxUrgency {
+  if (unreadCount <= 0) return "empty";
+  if (unreadCount <= 3) return "calm";
+  if (unreadCount <= 9) return "active";
+  return "urgent";
 }
 
 export function courierPose(unreadCount: number, selected: boolean): CourierPose {

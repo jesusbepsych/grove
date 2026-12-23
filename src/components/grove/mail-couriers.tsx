@@ -102,7 +102,7 @@ function StandingFigure({
   const stack =
     pose === "busy"
       ? Math.min(4, Math.max(2, unreadCount - 1))
-      : pose === "idle" || pose === "selected" || pose === "wave"
+      : pose === "idle" || pose === "selected" || pose === "wave" || pose === "hop"
         ? 1
         : 0;
   return (

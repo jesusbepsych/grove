@@ -12,6 +12,7 @@ describe("calendar header titles", () => {
 
   it("formats the Day information panel title with weekday and month", () => {
     assert.equal(dayInfoTitle(new Date(2026, 11, 21)), "Monday, Dec 21");
+    assert.equal(dayInfoTitle(new Date(2026, 11, 23)), "Wednesday, Dec 23");
   });
 
   it("uses the month-year helper for the overall calendar heading in every view", () => {

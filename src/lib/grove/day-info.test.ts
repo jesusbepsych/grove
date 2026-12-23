@@ -172,8 +172,12 @@ describe("day info panel markup contract", () => {
     assert.match(board, /data-day-info-title="true"/);
     assert.match(board, /dayInfoTitle\(date\)/);
     assert.match(css, /\.day-info-title-bar \{[\s\S]*position:\s*sticky/);
+    assert.match(css, /\.day-info-title-bar \{[\s\S]*flex-wrap:\s*wrap/);
     assert.match(css, /\.day-info-title \{[\s\S]*color:\s*var\(--color-ink\)/);
     assert.match(css, /\.day-info-title \{[\s\S]*font-family:\s*var\(--font-display\)/);
+    assert.match(css, /\.day-info-title \{[\s\S]*min-width:\s*min\(100%,\s*8rem\)/);
+    assert.match(css, /\.day-info-title \{[\s\S]*flex:\s*1 1 8rem/);
+    assert.match(board, /day-info-hide/);
   });
 
   it("shows timed Day Detail events with the start–end range", () => {

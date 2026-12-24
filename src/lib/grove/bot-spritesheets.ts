@@ -13,6 +13,9 @@ export type BotSpriteClipConfig = {
   baselineYRatio: number;
   naturalFacing: BotSpriteFacing;
   contentTopRatio?: number;
+  contentBottomRatio?: number;
+  contentLeftRatio?: number;
+  contentRightRatio?: number;
 };
 
 export type BotSpriteSheetConfig = {
@@ -62,6 +65,10 @@ const LEDGER_WALK_BASELINE_Y = 305;
 const LEDGER_WALK_CONTENT_TOP_Y = 25;
 const TALLOW_WALK_BASELINE_Y = 305;
 const TALLOW_WALK_CONTENT_TOP_Y = 24;
+const MOSS_FLIGHT_CONTENT_TOP_Y = 75;
+const MOSS_FLIGHT_CONTENT_BOTTOM_Y = 298;
+const MOSS_FLIGHT_CONTENT_LEFT_X = 21;
+const MOSS_FLIGHT_CONTENT_RIGHT_X = 297;
 
 export const BOT_SPRITE_SHEETS: Partial<Record<BotCharacterId, BotSpriteSheetConfig>> = {
   bramble: {
@@ -134,6 +141,21 @@ export const BOT_SPRITE_SHEETS: Partial<Record<BotCharacterId, BotSpriteSheetCon
       baselineYRatio: TALLOW_WALK_BASELINE_Y / WALK_FRAME_SIZE,
       naturalFacing: "left",
       contentTopRatio: TALLOW_WALK_CONTENT_TOP_Y / WALK_FRAME_SIZE,
+    },
+  },
+  moss: {
+    walk: {
+      src: "/bots/moss-walk-sheet.webp",
+      frames: 12,
+      frameWidth: WALK_FRAME_SIZE,
+      frameHeight: WALK_FRAME_SIZE,
+      fps: 12,
+      baselineYRatio: MOSS_FLIGHT_CONTENT_BOTTOM_Y / WALK_FRAME_SIZE,
+      naturalFacing: "left",
+      contentTopRatio: MOSS_FLIGHT_CONTENT_TOP_Y / WALK_FRAME_SIZE,
+      contentBottomRatio: MOSS_FLIGHT_CONTENT_BOTTOM_Y / WALK_FRAME_SIZE,
+      contentLeftRatio: MOSS_FLIGHT_CONTENT_LEFT_X / WALK_FRAME_SIZE,
+      contentRightRatio: MOSS_FLIGHT_CONTENT_RIGHT_X / WALK_FRAME_SIZE,
     },
   },
 };
@@ -231,6 +253,9 @@ export function alignedWalkDrawRect(args: {
 }): SpriteDrawRect {
   const rig = getBotRig(args.characterId);
   const idle = containFrame(args.canvasW, args.canvasH, rig.width, rig.height, args.pad);
+  if (rig.hovering) {
+    return alignHoverClipToIdle(idle, rig.bbox, args.clip, args.canvasW);
+  }
   return alignClipToIdle(idle, rig.groundY ?? rig.bbox.maxY, rig.bbox.maxY - rig.bbox.minY, args.clip, args.canvasW);
 }
 
@@ -250,6 +275,33 @@ export function alignClipToIdle(
   return {
     dx: (canvasW - dw) / 2,
     dy: idleFootY - clip.baselineYRatio * dh,
+    dw,
+    dh,
+  };
+}
+
+export function alignHoverClipToIdle(
+  idle: ContainFrame,
+  idleBBox: { minX: number; maxX: number; minY: number; maxY: number },
+  clip: BotSpriteClipConfig,
+  canvasW: number,
+): SpriteDrawRect {
+  const contentTop = clip.contentTopRatio ?? 0;
+  const contentBottom = clip.contentBottomRatio ?? clip.baselineYRatio;
+  const contentLeft = clip.contentLeftRatio ?? 0;
+  const contentRight = clip.contentRightRatio ?? 1;
+  const clipContentH = Math.max(0.05, contentBottom - contentTop);
+  const clipContentW = Math.max(0.05, contentRight - contentLeft);
+  const idleCharH = Math.max(1, (idleBBox.maxY - idleBBox.minY) * idle.drawH);
+  const idleCharW = Math.max(1, (idleBBox.maxX - idleBBox.minX) * idle.drawW);
+  const scale = Math.min(idleCharH / (clipContentH * clip.frameHeight), idleCharW / (clipContentW * clip.frameWidth));
+  const dh = clip.frameHeight * scale;
+  const dw = clip.frameWidth * scale;
+  const idleCenterY = idle.drawY + ((idleBBox.minY + idleBBox.maxY) / 2) * idle.drawH;
+  const contentCenterY = (contentTop + contentBottom) / 2;
+  return {
+    dx: (canvasW - dw) / 2,
+    dy: idleCenterY - contentCenterY * dh,
     dw,
     dh,
   };

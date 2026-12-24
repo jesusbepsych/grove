@@ -2,6 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { courierPose, type MailAccount, type MailPersona } from "@/lib/grove/mail";
 import {
+  HOUSE_UNREAD_BADGE_ANCHOR,
+  formatHouseUnreadBadge,
+  houseUnreadBadgeLabel,
+  houseUnreadBadgeVisible,
+} from "@/lib/grove/mail-house-badge";
+import {
   COTTAGES,
   createMailScene,
   settleMailScene,
@@ -103,32 +109,38 @@ export function MailStage({
       {accounts.map((account) => {
         const occupant = actors.find((actor) => actor.id === account.email && actor.indoor);
         const selected = selectedEmail === account.email;
-        if (!occupant && !scene.doors[account.persona].occupantId) return null;
-        if (scene.doors[account.persona].occupantId !== account.email) return null;
+        const inside = Boolean(occupant) || scene.doors[account.persona].occupantId === account.email;
+        const unread = unreadFor(account.email);
+        const showBadge = houseUnreadBadgeVisible(inside, unread);
         const hit = COTTAGE_HIT[account.persona];
         const chip = COTTAGES[account.persona].chip;
         return (
           <span key={`cottage-${account.email}`}>
-            <button
-              type="button"
-              className={cn("mail-cottage-hit", selected && "is-selected")}
-              style={hit}
-              aria-pressed={selected}
-              aria-label={`${account.label} is inside the cottage`}
-              data-mail-cottage={account.persona}
-              onClick={() => onSelect(account.email)}
-            />
-            <button
-              type="button"
-              className={cn("mail-cottage-chip", selected && "is-selected")}
-              style={{ left: `${chip.x}%`, top: `${chip.y}%` }}
-              aria-pressed={selected}
-              aria-label={`${account.label}, inside`}
-              data-mail-indoor-chip={account.persona}
-              onClick={() => onSelect(account.email)}
-            >
-              {SHORT_LABEL[account.persona]} · inside
-            </button>
+            {inside ? (
+              <>
+                <button
+                  type="button"
+                  className={cn("mail-cottage-hit", selected && "is-selected")}
+                  style={hit}
+                  aria-pressed={selected}
+                  aria-label={`${account.label} is inside the cottage`}
+                  data-mail-cottage={account.persona}
+                  onClick={() => onSelect(account.email)}
+                />
+                <button
+                  type="button"
+                  className={cn("mail-cottage-chip", selected && "is-selected")}
+                  style={{ left: `${chip.x}%`, top: `${chip.y}%` }}
+                  aria-pressed={selected}
+                  aria-label={`${account.label}, inside`}
+                  data-mail-indoor-chip={account.persona}
+                  onClick={() => onSelect(account.email)}
+                >
+                  {SHORT_LABEL[account.persona]} · inside
+                </button>
+              </>
+            ) : null}
+            <HouseUnreadBadge persona={account.persona} unread={unread} visible={showBadge} />
           </span>
         );
       })}
@@ -199,6 +211,58 @@ export function MailStage({
         );
       })}
     </div>
+  );
+}
+
+function HouseUnreadBadge({
+  persona,
+  unread,
+  visible,
+}: {
+  persona: MailPersona;
+  unread: number;
+  visible: boolean;
+}) {
+  const [exiting, setExiting] = useState(false);
+  const [shownUnread, setShownUnread] = useState(unread);
+  const [popToken, setPopToken] = useState(0);
+  const wasVisible = useRef(visible);
+
+  useEffect(() => {
+    if (visible) {
+      setShownUnread(unread);
+      setExiting(false);
+      wasVisible.current = true;
+      setPopToken((token) => token + 1);
+      return;
+    }
+    if (!wasVisible.current) return;
+    setExiting(true);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => {
+      setExiting(false);
+      wasVisible.current = false;
+    }, reduce ? 0 : 220);
+    return () => window.clearTimeout(timer);
+  }, [visible, unread]);
+
+  if (!visible && !exiting) return null;
+  const anchor = HOUSE_UNREAD_BADGE_ANCHOR[persona];
+  const displayUnread = visible ? unread : shownUnread;
+  const label = formatHouseUnreadBadge(displayUnread);
+  return (
+    <span
+      key={popToken}
+      className={cn("mail-house-unread", !visible && exiting && "is-leaving")}
+      style={{ left: `${anchor.x}%`, top: `${anchor.y}%` }}
+      data-mail-house-unread={persona}
+      data-visible={visible ? "true" : "false"}
+      data-count={label}
+      aria-hidden={visible ? undefined : true}
+      aria-label={houseUnreadBadgeLabel(displayUnread)}
+    >
+      {label}
+    </span>
   );
 }
 

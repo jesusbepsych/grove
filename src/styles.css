@@ -284,12 +284,18 @@
 }
 
 .fluid-bot-mesh,
-.fluid-bot-overlay {
+.fluid-bot-overlay,
+.fluid-bot-walk {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+.fluid-bot-walk {
+  z-index: 1;
+  opacity: 0;
 }
 
 .robot-shadow {

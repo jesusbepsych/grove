@@ -105,7 +105,28 @@ describe("calendar header titles", () => {
     assert.match(styles, /\.cal-primary \{[\s\S]*background: #0f766e;/);
   });
 
-  it("labels the title-row control Today’s Summary and always opens today’s card", () => {
+  it("keeps prev and next period buttons in a standalone stepper beside the month title", () => {
+    const header = readFileSync(
+      new URL("../../components/grove/calendar-header.tsx", import.meta.url),
+      "utf8",
+    );
+    const stepper = header.slice(
+      header.indexOf('className="cal-stepper"'),
+      header.indexOf("const todaySummary"),
+    );
+    assert.match(header, /role="group" aria-label="Date navigation"/);
+    assert.match(header, /className="cal-stepper-prev"/);
+    assert.match(header, /className="cal-stepper-next"/);
+    assert.match(header, /onClick=\{onPrev\}/);
+    assert.match(header, /onClick=\{onNext\}/);
+    assert.match(header, /aria-label=\{labels\.prev\}/);
+    assert.match(header, /aria-label=\{labels\.next\}/);
+    assert.doesNotMatch(stepper, /TODAY_SUMMARY_LABEL/);
+    assert.doesNotMatch(stepper, /cal-today-summary/);
+    assert.doesNotMatch(stepper, /onClick=\{onToday\}/);
+  });
+
+  it("labels the title-row control Today’s Summary as a standalone button that always opens today’s card", () => {
     const header = readFileSync(
       new URL("../../components/grove/calendar-header.tsx", import.meta.url),
       "utf8",
@@ -115,18 +136,27 @@ describe("calendar header titles", () => {
       "utf8",
     );
     const styles = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
+    const todayButton = header.slice(
+      header.indexOf("const todaySummary"),
+      header.indexOf("return ("),
+    );
     assert.equal(TODAY_SUMMARY_LABEL, "Today’s Summary");
     assert.match(header, /TODAY_SUMMARY_LABEL/);
-    assert.match(header, /className="cal-stepper-today"/);
+    assert.match(header, /className="cal-today-summary"/);
     assert.match(header, /onClick=\{onToday\}/);
+    assert.doesNotMatch(header, /cal-stepper-today/);
+    assert.doesNotMatch(todayButton, /cal-stepper-prev/);
+    assert.doesNotMatch(todayButton, /cal-stepper-next/);
     assert.doesNotMatch(header, /aria-disabled=\{onTodayAlready\}/);
     assert.doesNotMatch(header, />\s*Today\s*</);
     assert.match(board, /setCursor\(today\)/);
     assert.match(board, /setSelected\(today\)/);
     assert.match(board, /setRailOpen\(true\)/);
     assert.match(board, /setSelected\(key\)/);
-    assert.match(styles, /\.cal-stepper-today \{[\s\S]*white-space:\s*nowrap;/);
-    assert.match(styles, /\.cal-stepper-today \{[\s\S]*padding:\s*0 10px;/);
+    assert.match(styles, /\.cal-today-summary \{[\s\S]*white-space:\s*nowrap;/);
+    assert.match(styles, /\.cal-today-summary \{[\s\S]*padding:\s*0 12px;/);
+    assert.match(styles, /\.cal-today-summary \{[\s\S]*border-radius:\s*14px;/);
+    assert.doesNotMatch(styles, /\.cal-stepper-today/);
   });
 
   it("places Filters immediately after the Day Week Month switcher", () => {

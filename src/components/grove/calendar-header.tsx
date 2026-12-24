@@ -70,29 +70,42 @@ export function CalendarHeader({
       <button type="button" className="cal-stepper-prev" aria-label={labels.prev} onClick={onPrev}>
         ‹
       </button>
-      <button
-        type="button"
-        className="cal-stepper-today"
-        aria-label={TODAY_SUMMARY_LABEL}
-        onClick={onToday}
-      >
-        {TODAY_SUMMARY_LABEL}
-      </button>
       <button type="button" className="cal-stepper-next" aria-label={labels.next} onClick={onNext}>
         ›
       </button>
     </div>
   );
 
+  const todaySummary = (
+    <button
+      type="button"
+      className="cal-today-summary"
+      aria-label={TODAY_SUMMARY_LABEL}
+      onClick={onToday}
+    >
+      {TODAY_SUMMARY_LABEL}
+    </button>
+  );
+
   return (
     <header className="cal-header">
       <div className="title-row">
         <h1>{calendarHeaderTitle(focus)}</h1>
-        {compact ? null : stepper}
+        {compact ? null : (
+          <>
+            {stepper}
+            {todaySummary}
+          </>
+        )}
       </div>
       <CalendarSyncStatus now={now} />
       <div className="toolbar" role="toolbar" aria-label="Calendar controls">
-        {compact ? stepper : null}
+        {compact ? (
+          <>
+            {stepper}
+            {todaySummary}
+          </>
+        ) : null}
         <ViewControl view={view} collapsed={collapsedView} iconOnly={compact} onView={onView} />
         <button
           ref={filtersButtonRef}

@@ -298,6 +298,26 @@ export type DeformParams = {
   hop: number;
   secondary: [number, number, number];
   wingPhase: number;
+  pinScale?: number;
+};
+
+export type BotTapSample = {
+  squashY: number;
+  hop: number;
+  headAngle: number;
+  lookX: number;
+  lookY: number;
+  secondary: [number, number, number];
+  wingBoost: number;
+  blink: number;
+  pinScale: number;
+};
+
+export type BotTapReaction = {
+  id: string;
+  label: string;
+  durationSec: number;
+  sample: (t: number) => BotTapSample;
 };
 
 export type ContainFrame = {
@@ -563,13 +583,14 @@ export function deformPoint(
   weights: PointWeight,
   params: DeformParams,
 ): { u: number; v: number } {
-  if (weights.pin >= 0.999) return { u, v };
+  const pin = weights.pin * clamp01(params.pinScale ?? 1);
+  if (pin >= 0.999) return { u, v };
 
   let x = u;
   let y = v;
   const torsoW = weights.torso;
   const headW = weights.head;
-  const bodyW = Math.max(torsoW, 1 - weights.pin);
+  const bodyW = Math.max(torsoW, 1 - pin);
 
   x += (x - rig.torso.cx) * params.breath * 0.05 * torsoW;
   y -= params.breath * 0.022 * torsoW;
@@ -584,7 +605,7 @@ export function deformPoint(
   x = rig.torso.cx + (x - rig.torso.cx) / Math.max(0.86, squash);
 
   if (!rig.hovering) {
-    y -= params.hop * (1 - weights.pin);
+    y -= params.hop * (1 - pin);
   } else {
     y -= params.hop;
   }
@@ -608,9 +629,9 @@ export function deformPoint(
     y += offset.dv * w;
   }
 
-  if (weights.pin > 0) {
-    x = lerp(x, u, weights.pin);
-    y = lerp(y, v, weights.pin);
+  if (pin > 0) {
+    x = lerp(x, u, pin);
+    y = lerp(y, v, pin);
   }
   return { u: x, v: y };
 }
@@ -666,6 +687,7 @@ export function poseDeformParams(pose: BotPose, time: number, hovering = false):
       poseParams.secondaryAmp * (0.6 + 0.4 * Math.sin(time * 2.1 + 1.4)),
     ],
     wingPhase,
+    pinScale: 1,
   };
 }
 
@@ -714,4 +736,371 @@ export function nextBlinkDelay(random = Math.random): number {
 
 export function workingSquint(time: number): number {
   return 0.35 + 0.13 * (0.5 + 0.5 * Math.sin(time * 1.7));
+}
+
+function tapPulse(t: number, start: number, peak: number, end: number): number {
+  if (t <= start || t >= end) return 0;
+  if (t < peak) return smoothstep(start, peak, t);
+  return 1 - smoothstep(peak, end, t);
+}
+
+function restTapSample(): BotTapSample {
+  return {
+    squashY: 1,
+    hop: 0,
+    headAngle: 0,
+    lookX: 0,
+    lookY: 0,
+    secondary: [0, 0, 0],
+    wingBoost: 0,
+    blink: 0,
+    pinScale: 1,
+  };
+}
+
+function mixTap(base: BotTapSample, extra: Partial<BotTapSample>): BotTapSample {
+  return {
+    squashY: extra.squashY ?? base.squashY,
+    hop: extra.hop ?? base.hop,
+    headAngle: extra.headAngle ?? base.headAngle,
+    lookX: extra.lookX ?? base.lookX,
+    lookY: extra.lookY ?? base.lookY,
+    secondary: extra.secondary ?? base.secondary,
+    wingBoost: extra.wingBoost ?? base.wingBoost,
+    blink: extra.blink ?? base.blink,
+    pinScale: extra.pinScale ?? base.pinScale,
+  };
+}
+
+function reaction(
+  id: string,
+  label: string,
+  durationSec: number,
+  sample: (t: number) => BotTapSample,
+): BotTapReaction {
+  return { id, label, durationSec, sample };
+}
+
+export const BOT_TAP_REACTIONS: Record<BotCharacterId, readonly [BotTapReaction, BotTapReaction]> = {
+  bramble: [
+    reaction("lantern-salute", "Lantern Salute", 0.92, (t) => {
+      const brace = tapPulse(t, 0, 0.12, 0.28);
+      const swing = tapPulse(t, 0.16, 0.42, 0.86);
+      const whip = tapPulse(t, 0.22, 0.5, 0.9);
+      return mixTap(restTapSample(), {
+        squashY: 1 - brace * 0.08 + swing * 0.03,
+        hop: swing * 0.01,
+        headAngle: -0.04 * brace + 0.05 * swing,
+        secondary: [1.8 * swing, 1.55 * whip, 0.4 * swing],
+        blink: tapPulse(t, 0.08, 0.16, 0.26),
+        pinScale: 0.72,
+      });
+    }),
+    reaction("trail-stomp", "Trail-Stomp Ready", 0.84, (t) => {
+      const plant = tapPulse(t, 0, 0.18, 0.36);
+      const puff = tapPulse(t, 0.2, 0.42, 0.78);
+      const nod = tapPulse(t, 0.38, 0.56, 0.82);
+      return mixTap(restTapSample(), {
+        squashY: 1 - plant * 0.1 + puff * 0.05,
+        hop: plant * 0.006,
+        headAngle: 0.07 * nod,
+        lookY: 0.006 * nod,
+        secondary: [0.7 * puff, 1.1 * puff, 0.35 * plant],
+        blink: tapPulse(t, 0.5, 0.58, 0.7),
+        pinScale: 0.55,
+      });
+    }),
+  ],
+  snip: [
+    reaction("twin-shear", "Twin-Shear Snip Flourish", 0.78, (t) => {
+      const step = tapPulse(t, 0, 0.14, 0.3);
+      const snipA = tapPulse(t, 0.18, 0.28, 0.4);
+      const snipB = tapPulse(t, 0.4, 0.5, 0.64);
+      const flare = tapPulse(t, 0.16, 0.36, 0.74);
+      return mixTap(restTapSample(), {
+        squashY: 1 - step * 0.06,
+        hop: flare * 0.016,
+        headAngle: 0.08 * step - 0.05 * snipB,
+        lookX: 0.008 * step,
+        secondary: [1.4 * flare, 2.1 * (snipA + snipB), 1.2 * flare],
+        wingBoost: 1.6 * flare,
+        blink: tapPulse(t, 0.46, 0.54, 0.64),
+        pinScale: 0.4,
+      });
+    }),
+    reaction("magpie-dart", "Magpie Dart-Hop", 0.7, (t) => {
+      const hop = tapPulse(t, 0.08, 0.32, 0.62);
+      const cock = tapPulse(t, 0.34, 0.5, 0.7);
+      return mixTap(restTapSample(), {
+        squashY: 1 - tapPulse(t, 0, 0.1, 0.22) * 0.09 + hop * 0.04,
+        hop: hop * 0.034,
+        headAngle: 0.12 * cock,
+        lookX: 0.01 * cock,
+        secondary: [1.1 * hop, 0.6 * hop, 0.9 * cock],
+        wingBoost: 1.2 * hop,
+        blink: tapPulse(t, 0.12, 0.2, 0.3),
+        pinScale: 0.28,
+      });
+    }),
+  ],
+  ember: [
+    reaction("action-clap", "Director Action Clap", 0.9, (t) => {
+      const crouch = tapPulse(t, 0, 0.16, 0.32);
+      const clap = tapPulse(t, 0.22, 0.36, 0.52);
+      const flare = tapPulse(t, 0.28, 0.5, 0.88);
+      const perk = tapPulse(t, 0.3, 0.46, 0.7);
+      return mixTap(restTapSample(), {
+        squashY: 1 - crouch * 0.11 + clap * 0.04,
+        hop: clap * 0.012,
+        headAngle: -0.05 * crouch + 0.04 * perk,
+        secondary: [1.9 * flare, 2.2 * clap, 1.5 * perk],
+        blink: tapPulse(t, 0.18, 0.26, 0.36),
+        pinScale: 0.5,
+      });
+    }),
+    reaction("pounce-feint", "Fox Pounce-Feint", 0.8, (t) => {
+      const load = tapPulse(t, 0, 0.14, 0.28);
+      const lunge = tapPulse(t, 0.2, 0.4, 0.7);
+      const whip = tapPulse(t, 0.3, 0.52, 0.8);
+      return mixTap(restTapSample(), {
+        squashY: 1 - load * 0.1 + lunge * 0.03,
+        hop: lunge * 0.026,
+        headAngle: 0.06 * lunge,
+        lookX: 0.012 * lunge,
+        lookY: -0.006 * lunge,
+        secondary: [2.0 * whip, 0.8 * lunge, 1.1 * lunge],
+        blink: tapPulse(t, 0.08, 0.16, 0.26),
+        pinScale: 0.32,
+      });
+    }),
+  ],
+  ledger: [
+    reaction("owl-swivel", "Owl Swivel & Pointer Tap", 0.96, (t) => {
+      const swivel = tapPulse(t, 0.06, 0.34, 0.7);
+      const tap = tapPulse(t, 0.28, 0.46, 0.68);
+      return mixTap(restTapSample(), {
+        squashY: 1 + tapPulse(t, 0.1, 0.24, 0.4) * 0.03,
+        hop: 0.004 * tap,
+        headAngle: 0.16 * swivel,
+        lookX: 0.012 * swivel,
+        secondary: [1.8 * tap, 0.4 * swivel, 0.7 * swivel],
+        wingBoost: 0.6 * swivel,
+        blink: tapPulse(t, 0.62, 0.72, 0.86),
+        pinScale: 0.8,
+      });
+    }),
+    reaction("ledger-check", "Ledger Check", 1.02, (t) => {
+      const puff = tapPulse(t, 0.04, 0.22, 0.48);
+      const lift = tapPulse(t, 0.18, 0.4, 0.74);
+      const slowBlink = tapPulse(t, 0.5, 0.68, 0.96);
+      return mixTap(restTapSample(), {
+        squashY: 1 + puff * 0.045,
+        hop: lift * 0.008,
+        headAngle: -0.03 * puff,
+        lookY: 0.008 * lift,
+        secondary: [0.5 * puff, 1.7 * lift, 0.45 * puff],
+        blink: slowBlink,
+        pinScale: 0.86,
+      });
+    }),
+  ],
+  pippin: [
+    reaction("spring-leap", "Big Frog Spring-Leap", 0.88, (t) => {
+      const crouch = tapPulse(t, 0, 0.16, 0.3);
+      const leap = tapPulse(t, 0.22, 0.46, 0.72);
+      const land = tapPulse(t, 0.62, 0.74, 0.88);
+      const puff = tapPulse(t, 0.66, 0.78, 0.88);
+      return mixTap(restTapSample(), {
+        squashY: 1 - crouch * 0.14 + leap * 0.06 - land * 0.1,
+        hop: leap * 0.055,
+        headAngle: -0.04 * crouch + 0.03 * leap,
+        secondary: [0.8 * leap, 0.5 * leap, 1.8 * puff],
+        blink: tapPulse(t, 0.7, 0.78, 0.88),
+        pinScale: 0.18,
+      });
+    }),
+    reaction("loupe-inspect", "Loupe Inspection", 0.9, (t) => {
+      const lean = tapPulse(t, 0.04, 0.24, 0.5);
+      const sweep = tapPulse(t, 0.2, 0.48, 0.86);
+      return mixTap(restTapSample(), {
+        squashY: 1 - lean * 0.04,
+        hop: 0.006 * lean,
+        headAngle: 0.08 * lean,
+        lookX: 0.014 * Math.sin(sweep * Math.PI),
+        lookY: 0.01 * lean,
+        secondary: [2.0 * sweep, 0.7 * lean, 0.9 * lean],
+        blink: tapPulse(t, 0.1, 0.18, 0.28),
+        pinScale: 0.7,
+      });
+    }),
+  ],
+  moss: [
+    reaction("wing-burst", "Luna Wing-Burst Swoop", 0.86, (t) => {
+      const burst = tapPulse(t, 0.04, 0.28, 0.62);
+      const loop = tapPulse(t, 0.18, 0.42, 0.8);
+      return mixTap(restTapSample(), {
+        squashY: 1 + burst * 0.03,
+        hop: loop * 0.04,
+        headAngle: -0.06 * burst,
+        secondary: [2.1 * burst, 2.0 * burst, 0.8 * loop],
+        wingBoost: 2.4 * burst,
+        blink: tapPulse(t, 0.12, 0.2, 0.3),
+        pinScale: 1,
+      });
+    }),
+    reaction("spyglass-sweep", "Spyglass Sweep", 0.94, (t) => {
+      const hover = tapPulse(t, 0.02, 0.2, 0.9);
+      const scan = tapPulse(t, 0.16, 0.5, 0.88);
+      return mixTap(restTapSample(), {
+        squashY: 1,
+        hop: hover * 0.018,
+        headAngle: 0.1 * Math.sin(scan * Math.PI),
+        lookX: 0.016 * Math.sin(scan * Math.PI * 1.2),
+        secondary: [1.1 * hover, 1.05 * hover, 2.0 * scan],
+        wingBoost: 1.3 * hover,
+        blink: tapPulse(t, 0.08, 0.16, 0.26),
+        pinScale: 1,
+      });
+    }),
+  ],
+  tallow: [
+    reaction("bell-stomp", "Guardian Bell-Ring Stomp", 0.92, (t) => {
+      const stomp = tapPulse(t, 0, 0.2, 0.4);
+      const ring = tapPulse(t, 0.18, 0.42, 0.86);
+      const gears = tapPulse(t, 0.22, 0.4, 0.7);
+      return mixTap(restTapSample(), {
+        squashY: 1 - stomp * 0.12 + ring * 0.02,
+        hop: stomp * 0.01,
+        headAngle: 0.03 * stomp,
+        secondary: [2.2 * ring, 0.8 * ring, 1.6 * gears],
+        blink: tapPulse(t, 0.16, 0.24, 0.34),
+        pinScale: 0.45,
+      });
+    }),
+    reaction("shell-brace", "Shell Brace & Warm Nod", 0.98, (t) => {
+      const tuck = tapPulse(t, 0, 0.18, 0.4);
+      const pop = tapPulse(t, 0.32, 0.5, 0.74);
+      const nod = tapPulse(t, 0.52, 0.68, 0.92);
+      return mixTap(restTapSample(), {
+        squashY: 1 - tuck * 0.13 + pop * 0.05,
+        hop: pop * 0.01,
+        headAngle: 0.06 * nod,
+        secondary: [0.9 * pop, 0.7 * nod, 1.2 * tuck],
+        blink: tapPulse(t, 0.7, 0.8, 0.94),
+        pinScale: 0.6,
+      });
+    }),
+  ],
+};
+
+export function tapReactionsFor(characterId: string): readonly [BotTapReaction, BotTapReaction] {
+  if (isBotCharacterId(characterId)) return BOT_TAP_REACTIONS[characterId];
+  return BOT_TAP_REACTIONS.bramble;
+}
+
+export function pickTapReaction(characterId: string, tapIndex: number): BotTapReaction {
+  const pair = tapReactionsFor(characterId);
+  return pair[Math.abs(tapIndex) % 2]!;
+}
+
+export function sampleTapReaction(reaction: BotTapReaction, elapsedSec: number): BotTapSample {
+  const t = clamp01(elapsedSec / Math.max(0.001, reaction.durationSec));
+  return reaction.sample(t);
+}
+
+export function tapReactionSignature(reaction: BotTapReaction): string {
+  const marks = [0.18, 0.4, 0.66].map((t) => {
+    const sample = reaction.sample(t);
+    return [
+      sample.squashY.toFixed(3),
+      sample.hop.toFixed(3),
+      sample.headAngle.toFixed(3),
+      sample.secondary.map((value) => value.toFixed(2)).join(","),
+      sample.wingBoost.toFixed(2),
+    ].join("/");
+  });
+  return `${reaction.id}|${reaction.durationSec}|${marks.join(";")}`;
+}
+
+export function sampleGaitMotion(
+  gait: string,
+  phase: number,
+  hopLift: number,
+  climb: number,
+  moving: boolean,
+): Pick<BotTapSample, "squashY" | "hop" | "headAngle" | "secondary" | "wingBoost" | "pinScale"> {
+  const wave = Math.sin(phase * Math.PI * 2);
+  const step = Math.max(0, wave);
+  if (!moving) {
+    return { squashY: 1, hop: hopLift * 0.01, headAngle: 0, secondary: [0.2, 0.2, 0.2], wingBoost: 0, pinScale: 1 };
+  }
+  if (gait === "frog-leap") {
+    const crouch = hopLift < 0.08 ? 0.1 : 0;
+    return {
+      squashY: 1 - crouch + hopLift * 0.05,
+      hop: hopLift * 0.048,
+      headAngle: hopLift * 0.03,
+      secondary: [0.6 + hopLift, 0.4, 0.8 + hopLift * 1.2],
+      wingBoost: 0,
+      pinScale: 0.2,
+    };
+  }
+  if (gait === "aerial") {
+    return {
+      squashY: 1,
+      hop: 0.012 + hopLift * 0.01 + (climb > 0 ? 0.01 : 0),
+      headAngle: wave * 0.03,
+      secondary: [1.2 + (climb > 0 ? 0.6 : 0.2), 1.15 + (climb > 0 ? 0.55 : 0.2), 0.7],
+      wingBoost: climb > 0 ? 1.8 : climb < 0 ? 0.7 : 1.2,
+      pinScale: 1,
+    };
+  }
+  if (gait === "hop-dart") {
+    return {
+      squashY: 1 - (1 - hopLift) * 0.04,
+      hop: hopLift * 0.03,
+      headAngle: wave * 0.05,
+      secondary: [1.1, 0.7 + step, 1.0],
+      wingBoost: 1.1,
+      pinScale: 0.28,
+    };
+  }
+  if (gait === "march") {
+    return {
+      squashY: 1 - step * 0.025,
+      hop: step * 0.016,
+      headAngle: wave * 0.02,
+      secondary: [1.3 + step * 0.6, 1.15, 0.5],
+      wingBoost: 0,
+      pinScale: 0.34,
+    };
+  }
+  if (gait === "trot") {
+    return {
+      squashY: 1 - step * 0.03,
+      hop: step * 0.02,
+      headAngle: wave * 0.025,
+      secondary: [1.5 + step * 0.5, 0.6, 0.9 + step * 0.4],
+      wingBoost: 0,
+      pinScale: 0.3,
+    };
+  }
+  if (gait === "glide-step") {
+    return {
+      squashY: 1,
+      hop: step * 0.008,
+      headAngle: wave * 0.012,
+      secondary: [0.55, 0.4, 0.7 + step * 0.3],
+      wingBoost: 0.35,
+      pinScale: 0.5,
+    };
+  }
+  return {
+    squashY: 1 - step * 0.035,
+    hop: step * 0.01,
+    headAngle: wave * 0.01,
+    secondary: [1.2 + step * 0.5, 0.7, 0.9 + Math.abs(wave) * 0.4],
+    wingBoost: 0,
+    pinScale: 0.42,
+  };
 }

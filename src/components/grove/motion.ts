@@ -579,6 +579,7 @@ function tickRobot(el: HTMLElement, time: number, dt: number) {
     state[velKey] += acc * dt;
     state[key] += state[velKey] * dt;
   }
+  if (el.querySelector("[data-fluid-bot]")) return;
   const hop = state.hop - state.hover * 2.4;
   const squash = Math.max(0.9, Math.min(1.1, state.squash + state.hover * 0.03));
   const lean = state.lean + state.hover * 1.6;

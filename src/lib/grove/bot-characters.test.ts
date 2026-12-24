@@ -103,14 +103,14 @@ describe("illustrated bot characters", () => {
     const motion = readFileSync(new URL("../../components/grove/motion.ts", import.meta.url), "utf8");
     const styles = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
     assert.match(robot, /resolveBotCharacter/);
-    assert.match(robot, /robot-sprite/);
-    assert.match(robot, /object-fit|robot-sprite/);
+    assert.match(robot, /FluidBotCanvas/);
+    assert.match(robot, /robot-actor/);
     assert.doesNotMatch(robot, /function ResearchHead/);
     assert.doesNotMatch(robot, /<svg/);
     assert.match(motion, /tickRobot/);
-    assert.match(motion, /transform-origin|robot-actor/);
-    assert.match(styles, /transform-origin:\s*50% 94%/);
+    assert.match(motion, /data-fluid-bot/);
     assert.match(styles, /prefers-reduced-motion: reduce[\s\S]*\.robot \.robot-actor/);
     assert.match(styles, /object-fit:\s*contain/);
+    assert.match(styles, /\.fluid-bot/);
   });
 });

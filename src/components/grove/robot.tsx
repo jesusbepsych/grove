@@ -2,7 +2,7 @@ import { cn } from "@/lib/cn";
 import { botCharacterSrc, resolveBotCharacter } from "@/lib/grove/bot-characters";
 import { stageFor } from "@/lib/grove/model";
 import type { Bot, BotStatus, FigurePose } from "@/lib/grove/types";
-import { useMotion } from "./motion";
+import { FluidBotCanvas } from "./fluid-bot-canvas";
 
 export function Robot({
   bot,
@@ -24,11 +24,9 @@ export function Robot({
   const pose: FigurePose = status ?? "idle";
   const character = resolveBotCharacter(bot);
   const src = botCharacterSrc(character);
-  const ref = useMotion<HTMLDivElement>();
 
   return (
     <div
-      ref={ref}
       className={cn("robot", className)}
       data-motion="robot"
       data-status={pose}
@@ -51,14 +49,7 @@ export function Robot({
       <span className="robot-aura" aria-hidden="true" />
       <span className="robot-shadow" aria-hidden="true" />
       <span className="robot-actor">
-        <img
-          className="robot-sprite"
-          src={src}
-          alt=""
-          draggable={false}
-          decoding="async"
-          suppressHydrationWarning
-        />
+        <FluidBotCanvas src={src} characterId={character.id} pose={pose} personality={bot.personality} />
       </span>
       <span className="robot-motes" aria-hidden="true">
         <i />

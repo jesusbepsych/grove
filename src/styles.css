@@ -67,20 +67,289 @@
   background: none;
 }
 
-.robot[data-stage="baby"],
-.robot[data-stage="toddler"] {
-  scale: 0.84;
+.robot {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  isolation: isolate;
+  vertical-align: middle;
+  container-type: size;
 }
 
-.robot .eye {
-  transform-box: fill-box;
+.robot[data-stage="baby"]:not([data-room="1"]),
+.robot[data-stage="toddler"]:not([data-room="1"]) {
+  scale: 0.88;
+}
+
+.robot[data-room="1"][data-stage="baby"] .robot-actor,
+.robot[data-room="1"][data-stage="toddler"] .robot-actor {
+  width: min(64%, 8.4rem);
+  height: 76%;
+}
+
+.robot-stage,
+.robot-halo,
+.robot-aura,
+.robot-shadow,
+.robot-motes,
+.robot-sleep {
+  pointer-events: none;
+}
+
+.robot-stage {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse 70% 42% at 50% 88%, rgba(232, 176, 92, 0.28), transparent 70%),
+    radial-gradient(ellipse 90% 70% at 50% 18%, rgba(255, 248, 232, 0.7), transparent 62%),
+    linear-gradient(180deg, #f7efe0 0%, #efe2cc 58%, #e4d3b4 100%);
+  box-shadow: inset 0 -18px 28px rgba(90, 62, 28, 0.08);
+}
+
+.robot-stage::before,
+.robot-stage::after {
+  content: "";
+  position: absolute;
+  bottom: 10%;
+  width: 18%;
+  height: 28%;
+  background:
+    radial-gradient(circle at 50% 80%, rgba(46, 122, 86, 0.28), transparent 62%),
+    radial-gradient(circle at 30% 40%, rgba(90, 150, 92, 0.22), transparent 55%);
+  filter: blur(0.4px);
+}
+
+.robot-stage::before {
+  left: 6%;
+}
+
+.robot-stage::after {
+  right: 6%;
+  transform: scaleX(-1);
+}
+
+.robot-actor {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 94%;
+  will-change: transform;
+}
+
+.robot[data-room="1"] .robot-actor {
+  width: min(74%, 10rem);
+  height: 88%;
+  margin-bottom: 5%;
+}
+
+.robot-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  pointer-events: none;
+  user-select: none;
+}
+
+.robot-shadow {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 4%;
+  width: 46%;
+  height: 9%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(36, 48, 46, 0.28), rgba(36, 48, 46, 0));
+  transform: translateX(-50%);
   transform-origin: center;
-  transition: transform 90ms ease-in-out;
 }
 
-.robot[data-status="sleeping"] .eye,
-.robot[data-blink="1"] .eye {
-  transform: scaleY(0.16);
+.robot[data-room="1"] .robot-shadow {
+  bottom: 8%;
+  width: 28%;
+}
+
+.robot-aura {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 2%;
+  width: 62%;
+  height: 22%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, var(--robot-aura, rgba(232, 176, 92, 0.28)), transparent 72%);
+  opacity: 0;
+  transform: translateX(-50%);
+}
+
+.robot[data-status="working"] .robot-aura,
+.robot[data-status="preparing"] .robot-aura {
+  opacity: 1;
+}
+
+.robot[data-status="preparing"] .robot-actor::after {
+  content: "";
+  position: absolute;
+  inset: 8% 12% 10%;
+  border-radius: 40%;
+  background: radial-gradient(circle at 50% 40%, rgba(255, 236, 196, 0.28), transparent 70%);
+  animation: robot-ready-shimmer 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.robot-halo {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  top: 4%;
+  width: 78%;
+  height: 42%;
+  transform: translateX(-50%);
+  background:
+    radial-gradient(ellipse at center, rgba(232, 196, 96, 0.34), transparent 68%),
+    conic-gradient(from 200deg, transparent 0 18%, rgba(212, 176, 90, 0.28) 22%, transparent 30% 68%, rgba(212, 176, 90, 0.22) 74%, transparent 82%);
+  filter: blur(0.4px);
+  opacity: 0.9;
+}
+
+.robot-motes,
+.robot-sleep {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+.robot-motes,
+.robot-sleep {
+  visibility: hidden;
+}
+
+.robot[data-status="working"] .robot-motes,
+.robot[data-status="sleeping"] .robot-sleep {
+  visibility: visible;
+}
+
+.robot-motes i,
+.robot-sleep b {
+  position: absolute;
+  display: block;
+  opacity: 0;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.robot[data-status="working"] .robot-motes i {
+  opacity: 0.9;
+  animation: robot-mote-float 1.8s ease-in-out infinite;
+}
+
+.robot-motes i:nth-child(1) { left: 18%; bottom: 42%; animation-delay: 0s; }
+.robot-motes i:nth-child(2) { left: 72%; bottom: 50%; animation-delay: 0.35s; }
+.robot-motes i:nth-child(3) { left: 28%; bottom: 62%; animation-delay: 0.7s; }
+.robot-motes i:nth-child(4) { left: 64%; bottom: 34%; animation-delay: 1.05s; }
+
+.robot[data-mote="lantern"] .robot-motes i,
+.robot[data-mote="spark"] .robot-motes i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--robot-mote, #e8a04a);
+  box-shadow: 0 0 6px var(--robot-mote, #e8a04a);
+}
+
+.robot[data-mote="snip"] .robot-motes i {
+  width: 7px;
+  height: 3px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, #7dcea0, #c4704a);
+  transform: rotate(-28deg);
+}
+
+.robot[data-mote="quill"] .robot-motes i {
+  width: 2px;
+  height: 8px;
+  border-radius: 1px;
+  background: linear-gradient(#f3e2b0, #c4a15a);
+  transform: rotate(18deg);
+}
+
+.robot[data-mote="check"] .robot-motes i {
+  width: 6px;
+  height: 6px;
+  background:
+    linear-gradient(var(--robot-mote, #3cb8b0), var(--robot-mote, #3cb8b0)) 1px 3px / 2px 3px no-repeat,
+    linear-gradient(var(--robot-mote, #3cb8b0), var(--robot-mote, #3cb8b0)) 3px 1px / 2px 5px no-repeat;
+  filter: drop-shadow(0 0 3px rgba(60, 184, 176, 0.7));
+}
+
+.robot[data-mote="mist"] .robot-motes i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(186, 232, 226, 0.95), rgba(125, 205, 196, 0.15));
+}
+
+.robot[data-mote="chime"] .robot-motes i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.4px solid var(--robot-mote, #c4a15a);
+  background: transparent;
+  box-shadow: 0 0 5px rgba(196, 161, 90, 0.45);
+}
+
+.robot[data-status="sleeping"] .robot-sprite {
+  filter: saturate(0.86) brightness(1.05) sepia(0.14);
+}
+
+.robot[data-status="sleeping"] .robot-sleep b {
+  opacity: 0.8;
+  color: #8a7354;
+  font-family: var(--font-display);
+  animation: robot-sleep-drift 2.8s ease-in-out infinite;
+}
+
+.robot-sleep b:nth-child(1) { right: 18%; top: 28%; font-size: 0.55em; animation-delay: 0s; }
+.robot-sleep b:nth-child(2) { right: 10%; top: 16%; font-size: 0.7em; animation-delay: 0.45s; }
+.robot-sleep b:nth-child(3) { right: 4%; top: 4%; font-size: 0.9em; animation-delay: 0.9s; }
+
+.robot[data-status="sleeping"] .robot-motes i {
+  opacity: 0;
+  animation: none;
+}
+
+@container (max-width: 28px) {
+  .robot-motes,
+  .robot-sleep,
+  .robot-aura,
+  .robot-halo,
+  .robot-shadow {
+    display: none;
+  }
+}
+
+@keyframes robot-mote-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.85); opacity: 0.15; }
+  40% { transform: translate3d(2px, -8px, 0) scale(1); opacity: 0.95; }
+  70% { transform: translate3d(-1px, -13px, 0) scale(0.9); opacity: 0.45; }
+}
+
+@keyframes robot-sleep-drift {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.15; }
+  40% { transform: translate3d(3px, -6px, 0); opacity: 0.85; }
+  80% { transform: translate3d(6px, -12px, 0); opacity: 0.2; }
+}
+
+@keyframes robot-ready-shimmer {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.7; }
 }
 
 .density-card[data-level="calm"] .blob,
@@ -1182,6 +1451,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .robot,
+  .robot .robot-actor,
+  .robot .robot-motes i,
+  .robot .robot-sleep b,
+  .robot .robot-actor::after,
   .robot .arm-l,
   .robot .arm-r,
   .robot .leg-l,
@@ -1218,6 +1491,11 @@
   .dispatch-codex {
     animation: none !important;
     transition: none !important;
+  }
+
+  .robot .robot-actor,
+  .robot .robot-shadow {
+    transform: none !important;
   }
 
   .mail-search-pulse {

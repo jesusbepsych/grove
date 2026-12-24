@@ -264,7 +264,7 @@ export function DispatchCodex({
           </div>
           <div className="flex items-start gap-3 px-3 pb-3 sm:px-4">
             <div
-              className="size-14 shrink-0 overflow-hidden rounded-2xl bg-mist/70 ring-1 ring-teal/20"
+              className="size-14 shrink-0 overflow-visible rounded-2xl bg-mist/70 ring-1 ring-teal/20"
               data-dispatch-emblem=""
             >
               <Robot bot={bot} now={now} status={pose} className="h-14 w-14" />

@@ -251,7 +251,7 @@ export function DispatchCodex({
                   data-dispatch-bot-tab={entry.id}
                   onClick={() => onSelectBot(entry.id)}
                 >
-                  <Robot bot={entry} now={now} status={poseWithLiveRun(figurePose(entry, now), running)} className="h-9 w-8" />
+                  <Robot bot={entry} now={now} status={poseWithLiveRun(figurePose(entry, now), running)} className="h-9 w-8 max-h-full max-w-full" />
                   {count > 0 ? (
                     <span className="dispatch-codex-pip absolute -top-1 -right-1 inline-flex min-w-4 items-center justify-center rounded-full bg-teal px-1 text-[10px] font-medium text-paper tabular-nums">
                       {count}
@@ -264,7 +264,7 @@ export function DispatchCodex({
           </div>
           <div className="flex items-start gap-3 px-3 pb-3 sm:px-4">
             <div
-              className="size-14 shrink-0 overflow-hidden rounded-2xl bg-mist/70 ring-1 ring-teal/20"
+              className="size-14 shrink-0 overflow-visible rounded-2xl bg-mist/70 ring-1 ring-teal/20"
               data-dispatch-emblem=""
             >
               <Robot bot={bot} now={now} status={pose} className="h-14 w-14" />

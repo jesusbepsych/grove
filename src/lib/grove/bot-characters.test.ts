@@ -1,0 +1,116 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  BOT_CHARACTERS,
+  botCharacterSrc,
+  grovePublicUrl,
+  resolveBotCharacter,
+} from "./bot-characters.ts";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+const botsDir = join(root, "public/bots");
+
+const EXPECTED_HASHES: Record<string, string> = {
+  "bramble.webp": "238a15fe743d163d4b0ade2bd0d22c757a6d33b7e192adcd73b7c57aff33ba60",
+  "snip.webp": "13fb14200218872425408527973b57fa9e9840c0822de856b479e61d742fc2c0",
+  "ember.webp": "fdf0ac67f38c289eb1ea2587752c739e10b657a63219b9bff67df572d0f22f09",
+  "ledger.webp": "fc78133c98f88c179ce2cdb714b6078c4eb6cae838f10129b9eeb548658e552a",
+  "pippin.webp": "2928bcbfaa04a2115f6f82b481938f88c62df8fc3d8838d843bc823f37edf70f",
+  "moss.webp": "7d6f535c563e9335210e5a760a38d5f90bb93e18192b3318768aadd868bcb538",
+  "tallow.webp": "53d6ba93f829de6344f709004782b5094213e655f0d2dd801ef904b1a183a667",
+};
+
+describe("illustrated bot characters", () => {
+  it("maps the seven Grove production bots to their original illustrated cast", () => {
+    assert.equal(resolveBotCharacter("Dashboard PRODUCTION3").id, "bramble");
+    assert.equal(resolveBotCharacter({ name: "Dashboard PRODUCTION3", id: "dash" }).id, "bramble");
+    assert.equal(resolveBotCharacter("dashboard").id, "bramble");
+    assert.equal(resolveBotCharacter("bramble").id, "bramble");
+
+    assert.equal(resolveBotCharacter("Clipping PRODUCTION").id, "snip");
+    assert.equal(resolveBotCharacter("clipping").id, "snip");
+    assert.equal(resolveBotCharacter("snip").id, "snip");
+
+    assert.equal(resolveBotCharacter("RageBait Vid PRODUCTION").id, "ember");
+    assert.equal(resolveBotCharacter("ragebait").id, "ember");
+    assert.equal(resolveBotCharacter("rage").id, "ember");
+    assert.equal(resolveBotCharacter("ember").id, "ember");
+
+    assert.equal(resolveBotCharacter("Invoices PRODUCTION").id, "ledger");
+    assert.equal(resolveBotCharacter("invoices").id, "ledger");
+    assert.equal(resolveBotCharacter("invoice").id, "ledger");
+    assert.equal(resolveBotCharacter("ledger").id, "ledger");
+
+    assert.equal(resolveBotCharacter("SHORTS REVIEWER").id, "pippin");
+    assert.equal(resolveBotCharacter("shorts").id, "pippin");
+    assert.equal(resolveBotCharacter("reviewer").id, "pippin");
+    assert.equal(resolveBotCharacter("pippin").id, "pippin");
+
+    assert.equal(resolveBotCharacter("Vigil SEO Admin").id, "moss");
+    assert.equal(resolveBotCharacter("vigil").id, "moss");
+    assert.equal(resolveBotCharacter("seo").id, "moss");
+    assert.equal(resolveBotCharacter("moss").id, "moss");
+
+    assert.equal(resolveBotCharacter("Grok Bot").id, "tallow");
+    assert.equal(resolveBotCharacter("grok").id, "tallow");
+    assert.equal(resolveBotCharacter("tallow").id, "tallow");
+  });
+
+  it("deterministically assigns unknown and seed bots to one of the seven characters", () => {
+    const seeds = ["Pip", "Mara", "Otto", "Nia", "Lumen", "Sol", "New Bot"];
+    const ids = new Set(BOT_CHARACTERS.map((character) => character.id));
+    for (const name of seeds) {
+      const first = resolveBotCharacter({ name, id: name.toLowerCase() });
+      const second = resolveBotCharacter({ name, id: name.toLowerCase() });
+      assert.equal(first.id, second.id);
+      assert.equal(ids.has(first.id), true);
+      assert.match(first.src, /^\/bots\/(bramble|snip|ember|ledger|pippin|moss|tallow)\.webp$/);
+    }
+    assert.equal(resolveBotCharacter("Pip").id, resolveBotCharacter({ name: "Pip" }).id);
+  });
+
+  it("keeps decoded WebP sprites and removes every base64 staging file", () => {
+    const files = readdirSync(botsDir);
+    assert.equal(files.some((file) => file.endsWith(".webp.b64") || file.endsWith(".b64")), false);
+    assert.equal(readdirSync(join(root, "public")).includes("bots-fierce"), false);
+    for (const [file, hash] of Object.entries(EXPECTED_HASHES)) {
+      assert.equal(files.includes(file), true);
+      const digest = createHash("sha256").update(readFileSync(join(botsDir, file))).digest("hex");
+      assert.equal(digest, hash);
+    }
+  });
+
+  it("prefixes public sprite URLs for GitHub Pages and path-based previews", () => {
+    const bramble = resolveBotCharacter("Bramble");
+    assert.equal(botCharacterSrc(bramble, { baseUrl: "/" }), "/bots/bramble.webp");
+    assert.equal(botCharacterSrc(bramble, { baseUrl: "/grove/" }), "/grove/bots/bramble.webp");
+    assert.equal(
+      grovePublicUrl("/bots/bramble.webp", {
+        baseUrl: "/",
+        hostname: "preview.grokgsac.com",
+        pathname: "/hds-up68yqz8egcm-6014-7b575/bots",
+      }),
+      "/hds-up68yqz8egcm-6014-7b575/bots/bramble.webp",
+    );
+  });
+
+  it("renders illustrated sprites from robot.tsx instead of geometric SVG bodies", () => {
+    const robot = readFileSync(new URL("../../components/grove/robot.tsx", import.meta.url), "utf8");
+    const motion = readFileSync(new URL("../../components/grove/motion.ts", import.meta.url), "utf8");
+    const styles = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
+    assert.match(robot, /resolveBotCharacter/);
+    assert.match(robot, /robot-sprite/);
+    assert.match(robot, /object-fit|robot-sprite/);
+    assert.doesNotMatch(robot, /function ResearchHead/);
+    assert.doesNotMatch(robot, /<svg/);
+    assert.match(motion, /tickRobot/);
+    assert.match(motion, /transform-origin|robot-actor/);
+    assert.match(styles, /transform-origin:\s*50% 94%/);
+    assert.match(styles, /prefers-reduced-motion: reduce[\s\S]*\.robot \.robot-actor/);
+    assert.match(styles, /object-fit:\s*contain/);
+  });
+});

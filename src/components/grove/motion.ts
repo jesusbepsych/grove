@@ -29,11 +29,44 @@ type Parts = {
   blobs: SVGGElement[];
 };
 
-const nodes = new Set<SVGElement>();
+const nodes = new Set<Element>();
 const springs = new Map<SVGElement, Springs>();
 const parts = new Map<SVGElement, Parts>();
+const robotSprings = new Map<HTMLElement, RobotSprings>();
 let frame = 0;
 let last = 0;
+
+type RobotSprings = {
+  hop: number;
+  hopV: number;
+  squash: number;
+  squashV: number;
+  lean: number;
+  leanV: number;
+  hover: number;
+  hoverV: number;
+  k: number;
+  d: number;
+  pose: string;
+};
+
+type RobotCadence = {
+  breath: number;
+  bob: number;
+  lean: number;
+  hop: number;
+  float: number;
+};
+
+const ROBOT_CADENCE: Record<string, RobotCadence> = {
+  bramble: { breath: 1.05, bob: 0.62, lean: 1.8, hop: 0.42, float: 0 },
+  snip: { breath: 2.35, bob: 2.15, lean: 2.6, hop: 1.15, float: 0.15 },
+  ember: { breath: 1.85, bob: 1.72, lean: 3.1, hop: 1.45, float: 0 },
+  ledger: { breath: 0.84, bob: 0.38, lean: 0.9, hop: 0.22, float: 0 },
+  pippin: { breath: 1.55, bob: 1.48, lean: 2.0, hop: 1.55, float: 0.2 },
+  moss: { breath: 0.92, bob: 0.74, lean: 1.3, hop: 0.38, float: 1.7 },
+  tallow: { breath: 0.52, bob: 0.28, lean: 0.7, hop: 0.16, float: 0 },
+};
 
 type Level = "calm" | "light" | "busy" | "emergency";
 
@@ -422,11 +455,158 @@ function readParts(el: SVGElement): Parts {
   return next;
 }
 
+function robotPhase(el: HTMLElement) {
+  const name = el.dataset.name ?? el.dataset.character ?? "grove";
+  let hash = 2166136261;
+  for (let i = 0; i < name.length; i += 1) {
+    hash ^= name.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return ((hash >>> 0) % 1000) / 1000 * Math.PI * 2;
+}
+
+function robotCadence(el: HTMLElement): RobotCadence {
+  return ROBOT_CADENCE[el.dataset.character ?? ""] ?? ROBOT_CADENCE.bramble!;
+}
+
+function robotGoal(el: HTMLElement, time: number) {
+  const status = el.dataset.status ?? "idle";
+  const cadence = robotCadence(el);
+  const personality = el.dataset.personality;
+  const stage = el.dataset.stage;
+  const phase = robotPhase(el);
+  const paceMul = personality === "energetic" ? 1.28 : personality === "calm" ? 0.72 : personality === "precise" ? 0.9 : 1;
+  const lively = stage === "baby" || stage === "toddler" ? 1.22 : 1;
+  const t = time * paceMul + phase;
+  const hover = el.dataset.hover === "1" ? 1 : 0;
+
+  if (status === "sleeping") {
+    const breath = Math.sin(t * cadence.breath * 0.42);
+    return {
+      hop: 1.6 + breath * 0.55,
+      squash: 0.985 + breath * 0.018,
+      lean: 5.5 + Math.sin(t * 0.22) * 0.8,
+      hover,
+    };
+  }
+  if (status === "preparing") {
+    const cycle = (Math.sin(t * 1.7) + 1) / 2;
+    const crouch = cycle < 0.45 ? 1 : 0;
+    return {
+      hop: crouch ? 2.4 : -2.8 - Math.abs(Math.sin(t * 2.4)) * 1.1 * lively,
+      squash: crouch ? 0.94 : 1.05,
+      lean: Math.sin(t * 2.1) * 2.4,
+      hover,
+    };
+  }
+  if (status === "working") {
+    const beat = t * (2.4 + cadence.bob * 0.35);
+    const bounce = Math.abs(Math.sin(beat));
+    const anticipate = Math.sin(beat - 0.55);
+    return {
+      hop: -bounce * (2.6 + cadence.hop) * lively - cadence.float * 0.35,
+      squash: 1 + anticipate * 0.045 * lively,
+      lean: Math.sin(beat * 0.5) * (3.4 + cadence.lean * 0.35),
+      hover,
+    };
+  }
+  const breath = Math.sin(t * cadence.breath);
+  const bob = Math.sin(t * cadence.bob);
+  return {
+    hop: -Math.max(0, bob) * cadence.hop * lively - cadence.float - breath * 0.35,
+    squash: 1 + breath * 0.028 * lively,
+    lean: Math.sin(t * cadence.lean * 0.35) * (1.1 + cadence.lean * 0.25),
+    hover,
+  };
+}
+
+function robotTune(el: HTMLElement): [number, number] {
+  const status = el.dataset.status;
+  const personality = el.dataset.personality;
+  if (status === "sleeping") return [4.2, 6.4];
+  if (status === "working") return personality === "energetic" ? [18, 3.8] : [14, 4.6];
+  if (status === "preparing") return [12, 4.2];
+  if (personality === "energetic") return [13, 4.1];
+  if (personality === "calm") return [6.2, 6.1];
+  return [9, 5.2];
+}
+
+function tickRobot(el: HTMLElement, time: number, dt: number) {
+  let state = robotSprings.get(el);
+  if (!state) {
+    state = {
+      hop: 0,
+      hopV: 0,
+      squash: 1,
+      squashV: 0,
+      lean: 0,
+      leanV: 0,
+      hover: 0,
+      hoverV: 0,
+      k: 9,
+      d: 5.2,
+      pose: "",
+    };
+    robotSprings.set(el, state);
+  }
+  const pose = `${el.dataset.status}:${el.dataset.hover ?? "0"}:${el.dataset.character}`;
+  const [wantK, wantD] = robotTune(el);
+  const ease = 1 - Math.exp(-dt * 3.4);
+  state.k += (wantK - state.k) * ease;
+  state.d += (wantD - state.d) * ease;
+  if (state.pose !== pose) {
+    if (state.pose) {
+      const kick = el.dataset.personality === "energetic" ? 0.55 : 0.28;
+      const goal = robotGoal(el, time);
+      state.hopV += (goal.hop - state.hop) * kick;
+      state.squashV += (goal.squash - state.squash) * kick;
+      state.leanV += (goal.lean - state.lean) * kick;
+      state.hoverV += (goal.hover - state.hover) * 0.8;
+    }
+    state.pose = pose;
+  }
+  const goal = robotGoal(el, time);
+  const hoverTarget = goal.hover ? 1 : 0;
+  const channels: Array<["hop" | "squash" | "lean" | "hover", number]> = [
+    ["hop", goal.hop],
+    ["squash", goal.squash],
+    ["lean", goal.lean],
+    ["hover", hoverTarget],
+  ];
+  for (const [key, target] of channels) {
+    const velKey = `${key}V` as "hopV" | "squashV" | "leanV" | "hoverV";
+    const acc = (target - state[key]) * state.k - state[velKey] * state.d;
+    state[velKey] += acc * dt;
+    state[key] += state[velKey] * dt;
+  }
+  const hop = state.hop - state.hover * 2.4;
+  const squash = Math.max(0.9, Math.min(1.1, state.squash + state.hover * 0.03));
+  const lean = state.lean + state.hover * 1.6;
+  const actor = el.querySelector<HTMLElement>(".robot-actor");
+  const shadow = el.querySelector<HTMLElement>(".robot-shadow");
+  if (actor) {
+    actor.style.transform = `translate3d(0, ${hop.toFixed(2)}px, 0) rotate(${lean.toFixed(2)}deg) scale(${(2 - squash).toFixed(3)}, ${squash.toFixed(3)})`;
+  }
+  if (shadow) {
+    const lift = Math.max(0, -hop);
+    const scale = Math.max(0.62, 1 - lift * 0.045);
+    const opacity = Math.max(0.08, 0.22 - lift * 0.018);
+    shadow.style.transform = `translateX(-50%) scale(${scale.toFixed(3)}, ${(0.72 + scale * 0.28).toFixed(3)})`;
+    shadow.style.opacity = opacity.toFixed(3);
+  }
+}
+
 function tick(now: number) {
   const time = now / 1000;
   const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
   last = now;
-  nodes.forEach((el) => {
+  nodes.forEach((node) => {
+    if (node instanceof HTMLElement && node.dataset.motion === "robot") {
+      tickRobot(node, time, dt);
+      return;
+    }
+    if (!(node instanceof SVGElement)) return;
+    const el = node;
     let state = springs.get(el);
     if (!state) {
       state = {
@@ -631,17 +811,34 @@ function ensure() {
   frame = requestAnimationFrame(tick);
 }
 
-export function useMotion<T extends SVGElement>() {
+export function useMotion<T extends Element>() {
   const ref = useRef<T>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     nodes.add(el);
+    const hoverHost =
+      el instanceof HTMLElement
+        ? (el.closest("button, a, [data-bot-avatar], .roster-strip-card") ?? el)
+        : null;
+    const onEnter = () => {
+      if (el instanceof HTMLElement) el.dataset.hover = "1";
+    };
+    const onLeave = () => {
+      if (el instanceof HTMLElement) delete el.dataset.hover;
+    };
+    hoverHost?.addEventListener("pointerenter", onEnter);
+    hoverHost?.addEventListener("pointerleave", onLeave);
     ensure();
     return () => {
+      hoverHost?.removeEventListener("pointerenter", onEnter);
+      hoverHost?.removeEventListener("pointerleave", onLeave);
       nodes.delete(el);
-      springs.delete(el);
-      parts.delete(el);
+      if (el instanceof SVGElement) {
+        springs.delete(el);
+        parts.delete(el);
+      }
+      if (el instanceof HTMLElement) robotSprings.delete(el);
       if (!nodes.size && frame) {
         cancelAnimationFrame(frame);
         frame = 0;

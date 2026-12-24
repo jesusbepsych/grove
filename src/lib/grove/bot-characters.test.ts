@@ -105,6 +105,8 @@ describe("illustrated bot characters", () => {
     assert.match(robot, /resolveBotCharacter/);
     assert.match(robot, /FluidBotCanvas/);
     assert.match(robot, /robot-actor/);
+    assert.match(robot, /robot-flourish/);
+    assert.match(robot, /robot-landmarks/);
     assert.doesNotMatch(robot, /function ResearchHead/);
     assert.doesNotMatch(robot, /<svg/);
     assert.match(motion, /tickRobot/);

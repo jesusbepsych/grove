@@ -148,22 +148,109 @@
 
 .robot[data-room="1"] .robot-actor {
   position: absolute;
-  left: var(--bot-x, 50%);
+  left: 0;
   bottom: var(--bot-bottom, 8%);
   width: min(46%, 7.6rem);
   height: 74%;
   margin-left: calc(min(46%, 7.6rem) / -2);
   margin-bottom: 0;
-  transform: scaleX(var(--bot-facing, 1)) translateY(calc(var(--bot-lift, 0) * -16%));
   transform-origin: center bottom;
+  will-change: transform;
 }
 
 .robot[data-room="1"][data-aerial="1"] .robot-actor {
-  top: var(--bot-y, 42%);
+  top: 0;
   bottom: auto;
   height: 62%;
-  transform: translateY(-50%) scaleX(var(--bot-facing, 1));
   transform-origin: center center;
+}
+
+.robot-flourish {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+.robot-landmarks,
+.robot-fx,
+.robot-emote {
+  pointer-events: none;
+}
+
+.robot-landmarks {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.robot-landmarks i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 244, 214, 0.9), rgba(196, 150, 82, 0.18));
+  box-shadow: 0 0 0 3px rgba(255, 248, 232, 0.18);
+}
+
+.robot[data-character="moss"] .robot-landmarks i {
+  background: radial-gradient(circle, rgba(214, 236, 232, 0.95), rgba(125, 205, 196, 0.16));
+}
+
+.robot-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.robot-fx i {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  opacity: 0;
+  background: var(--robot-mote, #e8a04a);
+  will-change: transform, opacity;
+}
+
+.robot[data-mote="snip"] .robot-fx i {
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.robot[data-mote="chime"] .robot-fx i,
+.robot[data-mote="quill"] .robot-fx i {
+  background: transparent;
+  border: 1.3px solid var(--robot-mote, #c4a15a);
+}
+
+.robot-emote {
+  position: absolute;
+  left: 50%;
+  top: 4%;
+  z-index: 5;
+  max-width: 7.5rem;
+  padding: 0.18rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.94);
+  color: #3d4a42;
+  font-size: 0.62rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-50%);
+  box-shadow: 0 4px 12px rgba(70, 52, 24, 0.12);
+}
+
+.robot-emote[data-open="1"] {
+  opacity: 1;
 }
 
 .robot[data-roam="strip"] .robot-actor,
@@ -219,9 +306,11 @@
 }
 
 .robot[data-room="1"] .robot-shadow {
-  left: var(--bot-x, 50%);
+  left: 0;
   bottom: 6%;
   width: 28%;
+  margin-left: -14%;
+  will-change: transform, opacity;
 }
 
 .robot[data-room="1"][data-aerial="1"] .robot-shadow {
@@ -1565,6 +1654,12 @@
   .robot[data-room="1"][data-aerial="1"] .robot-actor {
     top: 42%;
     bottom: auto;
+  }
+
+  .robot-fx,
+  .robot-emote,
+  .robot-landmarks {
+    display: none;
   }
 
   .mail-search-pulse {

@@ -2,6 +2,7 @@ import { format, parseISO } from "date-fns";
 import { ArrowUp, Check, Copy, NotebookPen, ScrollText } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/cn";
 import {
   DISPATCH_BACK_TO_TOP_PX,
@@ -85,6 +86,7 @@ export function DispatchCodex({
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [mounted, setMounted] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
   const readerRef = useRef<HTMLDivElement>(null);
   const unread = feed.unreadByBotId[bot.id] ?? 0;
   const liveStatus = liveByBotId[bot.id];
@@ -216,7 +218,7 @@ export function DispatchCodex({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div
+      <motion.div
         ref={dialogRef}
         className="dispatch-codex flex h-dvh w-full flex-col overflow-hidden bg-paper shadow-card md:h-[min(90dvh,52rem)] md:max-w-5xl md:rounded-[1.8rem]"
         role="dialog"
@@ -224,6 +226,9 @@ export function DispatchCodex({
         aria-labelledby="dispatch-codex-title"
         data-dispatch-log={bot.id}
         data-dispatch-codex=""
+        initial={reduce ? false : { opacity: 0, y: 16, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 360, damping: 30 }}
       >
         <header className="dispatch-codex-header shrink-0 border-b border-line/80 bg-paper">
           <div
@@ -263,12 +268,16 @@ export function DispatchCodex({
             })}
           </div>
           <div className="flex items-start gap-3 px-3 pb-3 sm:px-4">
-            <div
+            <motion.div
+              key={bot.id}
               className="size-14 shrink-0 overflow-visible rounded-2xl bg-mist/70 ring-1 ring-teal/20"
               data-dispatch-emblem=""
+              initial={reduce ? false : { opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 26 }}
             >
               <Robot bot={bot} now={now} status={pose} roam="portrait" className="h-14 w-14" />
-            </div>
+            </motion.div>
             <div className="min-w-0 flex-1">
               <p className="text-[11px] uppercase tracking-[0.18em] text-mute">Field Dispatch Codex</p>
               <h2 id="dispatch-codex-title" className="font-display text-3xl leading-none">
@@ -489,7 +498,7 @@ export function DispatchCodex({
             )}
           </section>
         </div>
-      </div>
+      </motion.div>
     </div>,
     document.body,
   );

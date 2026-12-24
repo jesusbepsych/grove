@@ -5,6 +5,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { ClockProvider } from "@/components/grove/clock";
 import { LiveStatusProvider } from "@/lib/grove/use-bot-live-status";
+import { GroveMotionProvider } from "@/components/grove/bot-motion-ui";
 import { Shell } from "@/components/grove/shell";
 import appCss from "../styles.css?url";
 
@@ -56,7 +57,9 @@ function RootComponent() {
           <QueryClientProvider client={client}>
             <ClockProvider>
               <LiveStatusProvider>
-                <Outlet />
+                <GroveMotionProvider>
+                  <Outlet />
+                </GroveMotionProvider>
               </LiveStatusProvider>
             </ClockProvider>
           </QueryClientProvider>

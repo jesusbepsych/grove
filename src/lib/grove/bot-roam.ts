@@ -1,4 +1,5 @@
 import { BOT_CHARACTER_IDS, type BotCharacterId } from "./bot-characters.ts";
+import { landmarkAt, personalityMotionFor, type BotInspectKind } from "./bot-choreography.ts";
 import { TINY_ICON_PX, isBotCharacterId, type BotPose } from "./bot-rigs.ts";
 
 export type BotRoamStage = "room" | "strip" | "portrait" | "chip";
@@ -12,7 +13,7 @@ export type BotGaitKind =
   | "aerial"
   | "patrol";
 
-export type BotRoamMode = "roam" | "idle" | "work" | "sleep" | "tap" | "rest";
+export type BotRoamMode = "roam" | "idle" | "work" | "sleep" | "tap" | "rest" | "anticipate" | "inspect" | "turn";
 
 export type ScenePoint = { x: number; y: number };
 
@@ -59,6 +60,10 @@ export type BotRoamActor = {
   restX: number;
   restY: number;
   rng: number;
+  inspectKind: BotInspectKind | null;
+  landmarkId: string | null;
+  emote: string | null;
+  pendingFacing: 1 | -1;
 };
 
 export type BotRoamInput = {
@@ -287,6 +292,10 @@ export function createBotRoam(
     restX: rest.x,
     restY: rest.y,
     rng: hashSeed(`${id}:${stage}:${seed}`),
+    inspectKind: null,
+    landmarkId: null,
+    emote: null,
+    pendingFacing: 1,
   };
 }
 
@@ -307,6 +316,10 @@ export function settleBotRoam(actor: BotRoamActor, input: BotRoamInput): BotRoam
   next.mode = input.pose === "sleeping" ? "sleep" : "rest";
   next.modeUntil = input.now;
   next.tapUntil = 0;
+  next.inspectKind = null;
+  next.landmarkId = null;
+  next.emote = null;
+  next.pendingFacing = 1;
   return clampActor(next);
 }
 
@@ -317,6 +330,8 @@ export function beginBotTap(actor: BotRoamActor, now: number, durationMs: number
   next.tapUntil = now + durationMs;
   next.modeUntil = next.tapUntil;
   next.hopLift = 0;
+  next.inspectKind = null;
+  next.emote = null;
   return next;
 }
 
@@ -348,7 +363,33 @@ export function stepBotRoam(actor: BotRoamActor, dtMs: number, input: BotRoamInp
     }
     next.mode = "idle";
     next.modeUntil = now + 180;
+    next.emote = null;
     return clampActor(next);
+  }
+
+  if (next.mode === "anticipate") {
+    next.gaitPhase += dt * 0.4;
+    next.hopLift = approach(next.hopLift, profile.hopArc ? 0.12 : 0.04, dt * 3);
+    if (now < next.modeUntil) return clampActor(next);
+    return beginTravel(next, now, rand, next.pose === "working");
+  }
+
+  if (next.mode === "turn") {
+    next.gaitPhase += dt * 0.5;
+    if (now < next.modeUntil) return clampActor(next);
+    next.facing = next.pendingFacing;
+    next.mode = "roam";
+    return clampActor(next);
+  }
+
+  if (next.mode === "inspect") {
+    next.gaitPhase += dt * 0.55;
+    next.hopLift = approach(next.hopLift, 0, dt * 4);
+    if (now < next.modeUntil) return clampActor(next);
+    next.inspectKind = null;
+    next.emote = null;
+    next.landmarkId = null;
+    return chooseNext(next, now, rand, profile);
   }
 
   if (next.mode === "idle" || next.mode === "work" || next.mode === "rest") {
@@ -412,10 +453,21 @@ function chooseNext(
     actor.hopLift = 0;
     return clampActor(actor);
   }
-  return beginTravel(actor, rand, working);
+  return beginAnticipate(actor, now, rand, working);
 }
 
-function beginTravel(actor: BotRoamActor, rand: () => number, working: boolean): BotRoamActor {
+function beginAnticipate(actor: BotRoamActor, now: number, rand: () => number, working: boolean): BotRoamActor {
+  if (actor.stage === "chip") return beginTravel(actor, now, rand, working);
+  const motion = personalityMotionFor(actor.characterId);
+  actor.mode = "anticipate";
+  actor.modeUntil = now + motion.anticipateMs;
+  actor.hopLift = 0;
+  actor.inspectKind = null;
+  actor.emote = null;
+  return clampActor(actor);
+}
+
+function beginTravel(actor: BotRoamActor, now: number, rand: () => number, working: boolean): BotRoamActor {
   const points = roomWaypoints(actor.stage, actor.characterId, actor.pose);
   let nextIndex = actor.waypoint;
   for (let i = 0; i < 8; i += 1) {
@@ -427,14 +479,25 @@ function beginTravel(actor: BotRoamActor, rand: () => number, working: boolean):
       break;
     }
   }
-  const target = points[nextIndex] ?? points[0]!;
+  const raw = points[nextIndex] ?? points[0]!;
+  const landmark = landmarkAt(actor.stage, actor.characterId, raw.x, raw.y);
+  const target = landmark && actor.stage === "room" && Math.hypot(landmark.x - raw.x, landmark.y - raw.y) < 10 ? { x: landmark.x, y: landmark.y } : raw;
   actor.waypoint = nextIndex;
-  actor.mode = "roam";
   actor.fromX = actor.x;
   actor.fromY = actor.y;
   actor.targetX = target.x;
   actor.targetY = target.y;
   actor.gaitPhase = working ? actor.gaitPhase : 0;
+  actor.landmarkId = landmark?.id ?? null;
+  const nextFacing: 1 | -1 = target.x >= actor.x ? 1 : -1;
+  if (Math.abs(target.x - actor.x) > 0.4 && nextFacing !== actor.facing && actor.stage !== "chip") {
+    actor.pendingFacing = nextFacing;
+    actor.mode = "turn";
+    actor.modeUntil = now + personalityMotionFor(actor.characterId).turnMs;
+    return clampActor(actor);
+  }
+  actor.facing = nextFacing;
+  actor.mode = "roam";
   return clampActor(actor);
 }
 
@@ -451,6 +514,28 @@ function stepTravel(
   actor.x = actor.targetX;
   actor.y = actor.targetY;
   actor.hopLift = 0;
+  return beginInspectOrNext(actor, now, rand, profile);
+}
+
+function beginInspectOrNext(
+  actor: BotRoamActor,
+  now: number,
+  rand: () => number,
+  profile: BotGaitProfile,
+): BotRoamActor {
+  const motion = personalityMotionFor(actor.characterId);
+  const landmark = landmarkAt(actor.stage, actor.characterId, actor.x, actor.y);
+  if (actor.stage === "room" && landmark && rand() < motion.inspectChance) {
+    const span = motion.inspectMs;
+    actor.mode = "inspect";
+    actor.inspectKind = landmark.inspect;
+    actor.landmarkId = landmark.id;
+    actor.emote = landmark.inspect === "emote" || rand() > 0.45 ? landmark.emote : null;
+    actor.modeUntil = now + span[0] + rand() * (span[1] - span[0]);
+    return clampActor(actor);
+  }
+  actor.inspectKind = null;
+  actor.emote = null;
   return chooseNext(actor, now, rand, profile);
 }
 

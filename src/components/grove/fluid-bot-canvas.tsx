@@ -1,5 +1,14 @@
+import { useGSAP } from "@gsap/react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import {
+  arriveCueFor,
+  departCueFor,
+  pickTapCue,
+  routineCueFor,
+  turnCueFor,
+  type BotPerformanceState,
+} from "@/lib/grove/bot-choreography";
 import {
   STATE_CROSSFADE_SEC,
   TINY_ICON_PX,
@@ -39,8 +48,11 @@ import {
   settleBotRoam,
   stepBotRoam,
   type BotRoamActor,
+  type BotRoamMode,
   type BotRoamStage,
 } from "@/lib/grove/bot-roam";
+import { createBotGsapHandle, readPerfSample, type BotGsapHandle, type BotStageTargets } from "./bot-gsap-runtime";
+import { ensureGsapClient, gsap } from "./gsap-setup";
 
 type FluidBotCanvasProps = {
   src: string;
@@ -112,6 +124,13 @@ type InstanceRuntime = {
   roamStage: BotRoamStage;
   roam: BotRoamActor;
   tapBlink: number;
+  gsapHandle: BotGsapHandle | null;
+  lastMode: BotRoamMode;
+  lastFacing: 1 | -1;
+  lastPose: BotPose;
+  xTo: ((value: number) => void) | null;
+  yTo: ((value: number) => void) | null;
+  shadowXTo: ((value: number) => void) | null;
 };
 
 const imageCache = new Map<string, Promise<LoadedSprite>>();
@@ -483,6 +502,11 @@ function updateBlink(runtime: InstanceRuntime, now: number, dt: number, breath: 
 }
 
 function currentTapSample(runtime: InstanceRuntime, now: number) {
+  if (runtime.gsapHandle?.playing()) {
+    const perf = readPerfSample(runtime.gsapHandle.perf);
+    runtime.tapBlink = perf.blink;
+    return perf;
+  }
   if (!runtime.click.active || !runtime.click.reaction) return null;
   const elapsed = now - runtime.click.startedAt;
   if (elapsed >= runtime.click.reaction.durationSec) {
@@ -491,6 +515,46 @@ function currentTapSample(runtime: InstanceRuntime, now: number) {
     return null;
   }
   return sampleTapReaction(runtime.click.reaction, elapsed);
+}
+
+function stageTargets(runtime: InstanceRuntime): BotStageTargets {
+  const robot = runtime.host.closest<HTMLElement>(".robot");
+  return {
+    actor: robot?.querySelector<HTMLElement>(".robot-flourish") ?? null,
+    shadow: robot?.querySelector<HTMLElement>(".robot-shadow") ?? null,
+    fx: [...(robot?.querySelectorAll<HTMLElement>(".robot-fx i") ?? [])],
+    emote: robot?.querySelector<HTMLElement>(".robot-emote") ?? null,
+  };
+}
+
+function playCue(runtime: InstanceRuntime, cue: ReturnType<typeof pickTapCue>) {
+  if (!runtime.gsapHandle || runtime.reducedMotion) return;
+  runtime.gsapHandle.play(cue, stageTargets(runtime), runtime.reducedMotion);
+}
+
+function syncChoreography(runtime: InstanceRuntime) {
+  const mode = runtime.roam.mode;
+  const facing = runtime.roam.facing;
+  if (facing !== runtime.lastFacing) {
+    playCue(runtime, turnCueFor(runtime.roam.characterId));
+    runtime.lastFacing = facing;
+  }
+  if (mode !== runtime.lastMode) {
+    if (mode === "anticipate") playCue(runtime, departCueFor(runtime.roam.characterId));
+    if (mode === "inspect" || (runtime.lastMode === "roam" && (mode === "idle" || mode === "work"))) {
+      playCue(runtime, arriveCueFor(runtime.roam.characterId));
+    }
+    if (mode === "work") playCue(runtime, routineCueFor(runtime.roam.characterId));
+    if (mode === "inspect" && runtime.roam.emote) {
+      const emote = stageTargets(runtime).emote;
+      if (emote) emote.textContent = runtime.roam.emote;
+    }
+    runtime.lastMode = mode;
+  }
+  if (runtime.pose !== runtime.lastPose) {
+    if (runtime.pose === "working") playCue(runtime, routineCueFor(runtime.roam.characterId));
+    runtime.lastPose = runtime.pose;
+  }
 }
 
 function applyRoamPresentation(runtime: InstanceRuntime) {
@@ -507,13 +571,35 @@ function applyRoamPresentation(runtime: InstanceRuntime) {
   robot.dataset.tap = runtime.click.reaction?.id ?? "";
   robot.style.setProperty("--bot-facing", String(actor.facing));
   robot.style.setProperty("--bot-lift", actor.hopLift.toFixed(3));
-  if (runtime.roamStage === "room") {
+  robot.dataset.inspect = actor.inspectKind ?? "";
+  robot.dataset.landmark = actor.landmarkId ?? "";
+  const emote = robot.querySelector<HTMLElement>(".robot-emote");
+  if (emote && actor.mode !== "tap") {
+    if (actor.emote) {
+      emote.textContent = actor.emote;
+      emote.dataset.open = "1";
+    } else if (!runtime.gsapHandle?.playing()) {
+      emote.dataset.open = "0";
+    }
+  }
+  const actorEl = robot.querySelector<HTMLElement>(".robot-actor");
+  if (runtime.roamStage === "room" && actorEl) {
+    const roomW = robot.clientWidth || 1;
+    const roomH = robot.clientHeight || 1;
+    const xPx = (actor.x / 100) * roomW;
+    const yPx = profile.aerial ? (actor.y / 100) * roomH - roomH * 0.5 : -actor.hopLift * roomH * 0.08;
+    if (!runtime.xTo && runtime.gsapHandle) {
+      runtime.xTo = gsap.quickTo(actorEl, "x", { duration: 0.18, ease: "power2.out" });
+      runtime.yTo = gsap.quickTo(actorEl, "y", { duration: 0.18, ease: "power2.out" });
+    }
+    runtime.xTo?.(xPx);
+    runtime.yTo?.(yPx);
+    gsap.set(actorEl, { scaleX: actor.facing });
     robot.style.setProperty("--bot-x", `${actor.x.toFixed(2)}%`);
     robot.style.setProperty("--bot-y", `${actor.y.toFixed(2)}%`);
     robot.style.setProperty("--bot-bottom", profile.aerial ? "auto" : "8%");
-    robot.style.setProperty("--bot-dx", "0px");
-    robot.style.setProperty("--bot-dy", "0px");
     robot.dataset.aerial = profile.aerial ? "1" : "0";
+    actorEl.style.setProperty("--bot-facing", String(actor.facing));
   } else if (runtime.roamStage === "chip") {
     robot.style.setProperty("--bot-dx", "0px");
     robot.style.setProperty("--bot-dy", "0px");
@@ -534,11 +620,22 @@ function updateShadow(runtime: InstanceRuntime, hop: number) {
   const lift = Math.max(0, hop) * 180 + runtime.roam.hopLift * 18;
   const scale = Math.max(0.62, 1 - lift * 0.045);
   const opacity = Math.max(0.08, 0.22 - lift * 0.018);
+  const perf = runtime.gsapHandle?.perf;
+  const shadowScale = scale * (perf?.shadowScale ?? 1);
+  const shadowOpacity = Math.min(opacity, perf?.shadowOpacity ?? opacity);
   if (runtime.roamStage === "room") {
-    shadow.style.left = `${runtime.roam.x.toFixed(2)}%`;
+    const robotEl = runtime.host.closest<HTMLElement>(".robot");
+    const roomW = robotEl?.clientWidth || 1;
+    const xPx = (runtime.roam.x / 100) * roomW;
+    if (!runtime.shadowXTo) runtime.shadowXTo = gsap.quickTo(shadow, "x", { duration: 0.18, ease: "power2.out" });
+    runtime.shadowXTo(xPx);
+    const altitude = runtime.rig.hovering ? Math.max(0, 70 - runtime.roam.y) : runtime.roam.hopLift * 18;
+    const altitudeScale = Math.max(0.55, 1 - altitude * 0.012);
+    shadow.style.transform = `translateX(-50%) scale(${(shadowScale * altitudeScale).toFixed(3)}, ${((0.72 + shadowScale * 0.28) * altitudeScale).toFixed(3)})`;
+  } else {
+    shadow.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(3)}, ${(0.72 + shadowScale * 0.28).toFixed(3)})`;
   }
-  shadow.style.transform = `translateX(-50%) scale(${scale.toFixed(3)}, ${(0.72 + scale * 0.28).toFixed(3)})`;
-  shadow.style.opacity = opacity.toFixed(3);
+  shadow.style.opacity = shadowOpacity.toFixed(3);
 }
 
 function ensureMesh(runtime: InstanceRuntime, size: number) {
@@ -590,24 +687,26 @@ function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
     now: now * 1000,
   });
   applyRoamPresentation(runtime);
+  syncChoreography(runtime);
   const profile = gaitProfileFor(runtime.roam.characterId);
   const moving = runtime.roam.mode === "roam" || runtime.roam.mode === "sleep";
   const gait = sampleGaitMotion(profile.gait, runtime.roam.gaitPhase, runtime.roam.hopLift, runtime.roam.climb, moving);
   const tap = currentTapSample(runtime, now);
+  const livePerf: BotPerformanceState | null = runtime.gsapHandle?.playing() ? readPerfSample(runtime.gsapHandle.perf) : null;
   const breath = Math.sin((t / mixed.breathPeriod) * Math.PI * 2) * mixed.breathAmp;
   const sway = Math.sin((t / mixed.swayPeriod) * Math.PI * 2) * mixed.swayAmp + (moving ? profile.strideLean * runtime.roam.facing : 0);
   const wingPhase =
     t * (runtime.rig.hovering ? 7.4 : runtime.pose === "working" ? 5.2 : 3.4) * (1 + (gait.wingBoost + (tap?.wingBoost ?? 0)) * 0.18);
-  criticallyDampedSpring(runtime.squash, tap?.squashY ?? gait.squashY, dt, 16);
+  criticallyDampedSpring(runtime.squash, livePerf?.squashY ?? tap?.squashY ?? gait.squashY, dt, 16);
   const hoverLift = runtime.rig.hovering
     ? 0.016 + Math.sin(t * 2.1) * 0.01 + Math.max(0, -Math.cos(wingPhase)) * 0.012
     : mixed.hopAmp * Math.max(0, Math.sin(t * 3.1));
-  criticallyDampedSpring(runtime.hop, hoverLift + gait.hop + (tap?.hop ?? 0) + runtime.roam.hopLift * profile.stepBob, dt, 14);
+  criticallyDampedSpring(runtime.hop, hoverLift + gait.hop + (livePerf?.hop ?? tap?.hop ?? 0) + runtime.roam.hopLift * profile.stepBob, dt, 14);
 
   const lookTargetX = (runtime.hovering ? Math.max(-0.01, Math.min(0.01, runtime.pointerX * 0.01)) : 0) + (tap?.lookX ?? 0);
   const lookTargetY = (runtime.hovering ? Math.max(-0.01, Math.min(0.01, runtime.pointerY * 0.01)) : 0) + (tap?.lookY ?? 0);
   const headLook = runtime.hovering ? Math.max(-0.052, Math.min(0.052, runtime.pointerX * 0.052)) : 0;
-  runtime.headTarget = followDelay(runtime.headTarget, sway * 0.55 + headLook + gait.headAngle + (tap?.headAngle ?? 0), dt);
+  runtime.headTarget = followDelay(runtime.headTarget, sway * 0.55 + headLook + gait.headAngle + (livePerf?.headAngle ?? tap?.headAngle ?? 0), dt);
   criticallyDampedSpring(runtime.headAngle, runtime.headTarget, dt, 14);
   criticallyDampedSpring(runtime.lookX, lookTargetX, dt, 12);
   criticallyDampedSpring(runtime.lookY, lookTargetY, dt, 12);
@@ -624,12 +723,12 @@ function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
     squashY: runtime.squash.value,
     hop: runtime.hop.value,
     secondary: [
-      mixed.secondaryAmp * (0.72 + 0.28 * Math.sin(t * 1.35 + 0.2)) + gait.secondary[0] + (tap?.secondary[0] ?? 0),
-      mixed.secondaryAmp * (0.68 + 0.32 * Math.sin(t * 1.72 + 1.1)) + gait.secondary[1] + (tap?.secondary[1] ?? 0),
-      mixed.secondaryAmp * (0.64 + 0.36 * Math.sin(t * 2.05 + 1.7)) + gait.secondary[2] + (tap?.secondary[2] ?? 0),
+      mixed.secondaryAmp * (0.72 + 0.28 * Math.sin(t * 1.35 + 0.2)) + gait.secondary[0] + (livePerf?.secondary[0] ?? tap?.secondary[0] ?? 0),
+      mixed.secondaryAmp * (0.68 + 0.32 * Math.sin(t * 1.72 + 1.1)) + gait.secondary[1] + (livePerf?.secondary[1] ?? tap?.secondary[1] ?? 0),
+      mixed.secondaryAmp * (0.64 + 0.36 * Math.sin(t * 2.05 + 1.7)) + gait.secondary[2] + (livePerf?.secondary[2] ?? tap?.secondary[2] ?? 0),
     ],
     wingPhase,
-    pinScale: tap?.pinScale ?? gait.pinScale,
+    pinScale: livePerf?.pinScale ?? tap?.pinScale ?? gait.pinScale,
   };
 
   deformVertices(runtime.rig, runtime.rest, runtime.weights, params, runtime.deformed);
@@ -666,7 +765,11 @@ function loop(nowMs: number) {
   lastTick = now;
   let anyVisible = false;
   for (const runtime of instances) {
-    if (!runtime.visible) continue;
+    if (!runtime.visible) {
+      runtime.gsapHandle?.pause();
+      continue;
+    }
+    runtime.gsapHandle?.resume();
     anyVisible = true;
     tickInstance(runtime, now, dt);
   }
@@ -683,7 +786,12 @@ function bindVisibility() {
   if (visibilityBound || typeof document === "undefined") return;
   visibilityBound = true;
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) ensureLoop();
+    if (document.hidden) {
+      for (const runtime of instances) runtime.gsapHandle?.pause();
+      return;
+    }
+    for (const runtime of instances) runtime.gsapHandle?.resume();
+    ensureLoop();
   });
 }
 
@@ -700,6 +808,22 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
   const [ready, setReady] = useState(false);
   const poseRef = useRef(pose);
   poseRef.current = pose;
+
+  useGSAP(
+    () => {
+      ensureGsapClient();
+      const mm = gsap.matchMedia();
+      mm.add(
+        {
+          reduceMotion: "(prefers-reduced-motion: reduce)",
+          allowMotion: "(prefers-reduced-motion: no-preference)",
+        },
+        () => undefined,
+      );
+      return () => mm.revert();
+    },
+    { scope: hostRef },
+  );
 
   useEffect(() => {
     const host = hostRef.current;
@@ -773,11 +897,19 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       roamStage,
       roam: createBotRoam(characterId, roamStage, poseRef.current, Math.floor(Math.random() * 1000)),
       tapBlink: 0,
+      gsapHandle: createBotGsapHandle(),
+      lastMode: "idle",
+      lastFacing: 1,
+      lastPose: poseRef.current,
+      xTo: null,
+      yTo: null,
+      shadowXTo: null,
     };
     runtimeRef.current = runtime;
     instances.add(runtime);
     bindVisibility();
     resizeRuntime(runtime);
+    const gsapCtx = gsap.context(() => undefined, host);
 
     const io = new IntersectionObserver(
       (entries) => {
@@ -802,11 +934,15 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       runtime.pointerY = 0;
     };
     const onClick = () => {
-      const now = performance.now() / 1000;
-      runtime.roam = beginBotTap(runtime.roam, now * 1000, pickTapReaction(characterId, runtime.roam.tapIndex).durationSec * 1000);
-      runtime.click.reaction = pickTapReaction(characterId, runtime.roam.tapIndex - 1);
-      runtime.click.active = true;
-      runtime.click.startedAt = now;
+      gsapCtx.add(() => {
+        const now = performance.now() / 1000;
+        const cue = pickTapCue(characterId, runtime.roam.tapIndex);
+        runtime.roam = beginBotTap(runtime.roam, now * 1000, cue.durationSec * 1000);
+        runtime.click.reaction = pickTapReaction(characterId, runtime.roam.tapIndex - 1);
+        runtime.click.active = true;
+        runtime.click.startedAt = now;
+        playCue(runtime, cue);
+      });
     };
     hoverHost.addEventListener("pointerenter", onMove);
     hoverHost.addEventListener("pointermove", onMove);
@@ -838,6 +974,8 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       hoverHost.removeEventListener("pointerleave", onLeave);
       hoverHost.removeEventListener("pointerdown", onClick);
       instances.delete(runtime);
+      runtime.gsapHandle?.kill();
+      gsapCtx.revert();
       runtimeRef.current = null;
       if (runtime.gl) {
         if (runtime.texture) runtime.gl.deleteTexture(runtime.texture);

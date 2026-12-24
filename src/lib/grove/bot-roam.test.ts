@@ -134,6 +134,32 @@ describe("bot roaming bounds and stages", () => {
     assert.equal(chip.y, 50);
   });
 
+  it("leans into an anticipation beat before departing a room waypoint", () => {
+    let actor = createBotRoam("bramble", "room", "idle", 1);
+    actor = { ...actor, mode: "idle", modeUntil: 0 };
+    actor = stepBotRoam(actor, 16, input({ now: 16, pose: "idle", random: () => 0.99 }));
+    assert.equal(actor.mode, "anticipate");
+    actor = stepBotRoam(actor, 16, input({ now: 40, pose: "idle", random: () => 0.99 }));
+    assert.equal(actor.mode, "anticipate");
+    actor = stepBotRoam(actor, 16, input({ now: 400, pose: "idle", random: () => 0.2 }));
+    assert.ok(actor.mode === "roam" || actor.mode === "turn");
+  });
+
+  it("pauses at a room landmark to inspect instead of immediately walking on", () => {
+    let actor = createBotRoam("ledger", "room", "idle", 2);
+    actor = {
+      ...actor,
+      mode: "roam",
+      x: 30,
+      y: 84,
+      targetX: 30,
+      targetY: 84,
+    };
+    actor = stepBotRoam(actor, 32, input({ now: 32, pose: "idle", random: () => 0.1 }));
+    assert.equal(actor.mode, "inspect");
+    assert.ok(actor.landmarkId);
+  });
+
   it("lets a tap interrupt a roam pause and then resume", () => {
     let actor = createBotRoam("ember", "room", "idle", 1);
     actor = { ...actor, mode: "idle", modeUntil: 5000 };

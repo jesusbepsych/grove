@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db.ts";
 import { setDispatchSqlForTests, upsertDispatches } from "./dispatch-store.server.ts";
+import { setGroveOwnerSqlForTests } from "./grove-owner.server.ts";
 import {
   LIVE_STATUS_STALE_RUN_MS,
   effectiveLiveStatus,
@@ -44,11 +45,14 @@ function toSql(pg: PGlite): Sql {
 
 async function withLiveDb(run: (pg: PGlite) => Promise<void>): Promise<void> {
   const pg = new PGlite();
+  await pg.exec(readFileSync(new URL("../../../migrations/0006_mailroom.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0007_bot_dispatches.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0008_bot_live_status.sql", import.meta.url), "utf8"));
+  await pg.exec(readFileSync(new URL("../../../migrations/0009_mail_dispatch_owner.sql", import.meta.url), "utf8"));
   const sql = toSql(pg);
   setDispatchSqlForTests(sql);
   setLiveStatusSqlForTests(sql);
+  setGroveOwnerSqlForTests(sql);
   const previous = process.env.GROVE_SYNC_SECRET;
   process.env.GROVE_SYNC_SECRET = SECRET;
   try {
@@ -58,6 +62,7 @@ async function withLiveDb(run: (pg: PGlite) => Promise<void>): Promise<void> {
     else process.env.GROVE_SYNC_SECRET = previous;
     setDispatchSqlForTests(null);
     setLiveStatusSqlForTests(null);
+    setGroveOwnerSqlForTests(null);
     await pg.close();
   }
 }

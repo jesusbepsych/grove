@@ -1,18 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { requireMailViewer } from "@/lib/grove/mail-viewer.server";
+import { requireMailOwner } from "@/lib/grove/mail-viewer.server";
 
 export const Route = createFileRoute("/api/mail/state")({
   server: {
     handlers: {
       GET: async ({ request }) => {
+        let userId: string;
         try {
-          await requireMailViewer(request);
+          userId = await requireMailOwner(request);
         } catch {
           return Response.json({ ok: false, error: "Unauthorized." }, { status: 401 });
         }
         try {
           const { readMailState } = await import("@/lib/grove/mail-store.server");
-          const state = await readMailState();
+          const state = await readMailState(userId);
           return Response.json({ ok: true, ...state }, { headers: { "cache-control": "no-store" } });
         } catch (error) {
           const message = error instanceof Error ? error.message : "Could not load mail.";

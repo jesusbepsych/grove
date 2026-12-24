@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { botCharacterSrc, resolveBotCharacter } from "@/lib/grove/bot-characters";
+import { landmarksFor } from "@/lib/grove/bot-choreography";
 import { roamStageForSize, type BotRoamStage } from "@/lib/grove/bot-roam";
 import { stageFor } from "@/lib/grove/model";
 import type { Bot, BotStatus, FigurePose } from "@/lib/grove/types";
@@ -49,6 +50,7 @@ export function Robot({
   }, [roam, room]);
 
   const roamStage = room ? "room" : (roam ?? measuredStage);
+  const landmarks = room ? landmarksFor("room", character.id) : [];
 
   return (
     <div
@@ -72,17 +74,35 @@ export function Robot({
       }}
     >
       {room ? <span className="robot-stage" aria-hidden="true" /> : null}
+      {room ? (
+        <span className="robot-landmarks" aria-hidden="true">
+          {landmarks.map((landmark) => (
+            <i key={landmark.id} data-landmark={landmark.id} style={{ left: `${landmark.x}%`, top: `${landmark.y}%` }} />
+          ))}
+        </span>
+      ) : null}
       {stage === "legend" ? <span className="robot-halo" aria-hidden="true" /> : null}
       <span className="robot-aura" aria-hidden="true" />
       <span className="robot-shadow" aria-hidden="true" />
       <span className="robot-actor">
-        <FluidBotCanvas
-          src={src}
-          characterId={character.id}
-          pose={pose}
-          personality={bot.personality}
-          roamStage={roamStage}
-        />
+        <span className="robot-flourish">
+          <FluidBotCanvas
+            src={src}
+            characterId={character.id}
+            pose={pose}
+            personality={bot.personality}
+            roamStage={roamStage}
+          />
+        </span>
+        <span className="robot-fx" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="robot-emote" data-open="0" aria-hidden="true" />
       </span>
       <span className="robot-motes" aria-hidden="true">
         <i />

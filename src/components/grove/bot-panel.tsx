@@ -1,6 +1,7 @@
 import { format, parseISO } from "date-fns";
 import { Clock } from "lucide-react";
 import { useEffect, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/cn";
 import {
   DAY_CODES,
@@ -49,6 +50,7 @@ export function BotPanel() {
   const setOpenBot = useGrove((state) => state.setOpenBot);
   const noteInteraction = useGrove((state) => state.noteInteraction);
   const live = useBotLiveStatus();
+  const reduce = useReducedMotion();
   const bot = withSampleBots(bots, showSampleRunning && botsSource !== "live", now).find((item) => item.id === openBotId && !item.discontinued);
   useEscape(Boolean(bot), () => setOpenBot(null));
 
@@ -68,15 +70,25 @@ export function BotPanel() {
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-ink/25" onClick={() => setOpenBot(null)}>
-      <aside
+      <motion.aside
         className="flex h-full w-full max-w-md flex-col overflow-y-auto bg-paper shadow-card"
         onClick={(event) => event.stopPropagation()}
         role="dialog"
         aria-label={`${bot.name} profile`}
+        initial={reduce ? false : { x: 32, opacity: 0.7 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 32 }}
       >
         <div className="flex items-start justify-between gap-3 px-5 pt-5">
           <div className="flex items-center gap-3">
-            <Robot bot={bot} now={now} status={status} roam="portrait" className="size-16" />
+            <motion.div
+              className="size-16"
+              initial={reduce ? false : { scale: 0.92, opacity: 0.7 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 26 }}
+            >
+              <Robot bot={bot} now={now} status={status} roam="portrait" className="size-16" />
+            </motion.div>
             <div>
               <h2 className="font-display text-3xl leading-none">{bot.name}</h2>
               {liveStatus?.status === "running" ? <LiveRunQuestTag status={liveStatus} nowMs={live.nowMs} /> : null}
@@ -158,7 +170,7 @@ export function BotPanel() {
           </ul>
         </div>
         {bot.sample || bot.live ? null : <Retire botId={bot.id} name={bot.name} baby={stage === "baby"} />}
-      </aside>
+      </motion.aside>
     </div>
   );
 }

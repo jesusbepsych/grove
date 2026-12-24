@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Clock, Heart, X } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BotDescriptor } from "@/components/grove/bot-descriptor";
 import { Retire, RoutineEditor } from "@/components/grove/bot-panel";
@@ -220,6 +221,7 @@ function RosterCard({
   const { pose, present } = usePresentedPose(base, liveRunning);
   const cardRef = useRef<HTMLLIElement>(null);
   const [pinnedHeight, setPinnedHeight] = useState<number | null>(null);
+  const reduceMotion = useReducedMotion();
   const showSampleCounts = useGrove((state) => state.showSampleCounts);
   const showSampleTimers = useGrove((state) => state.showSampleTimers);
   const live = bot.live === true;
@@ -406,14 +408,17 @@ function RosterCard({
       ) : (
         <>
           <div className="flex flex-col items-center px-3 pt-10 pb-4">
-            <button
+            <motion.button
               type="button"
               onClick={present}
               className="relative h-44 w-full overflow-hidden rounded-3xl transition-colors duration-300 hover:bg-mist/70"
               aria-label={`${bot.name}, ${pose}`}
+              whileHover={reduceMotion ? undefined : { y: -1 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.992 }}
+              transition={{ type: "spring", stiffness: 420, damping: 28 }}
             >
               <Robot bot={bot} now={now} status={pose} room className="absolute inset-0 h-full w-full" />
-            </button>
+            </motion.button>
             <div className="mt-3 w-full">
               <p className="flex flex-wrap items-center gap-2">
                 <button

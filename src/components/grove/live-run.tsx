@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { motion, useReducedMotion } from "motion/react";
 import { liveRunQuestLabel, type BotLiveStatusView } from "@/lib/grove/live-status";
 import { useBotLiveStatus } from "@/lib/grove/use-bot-live-status";
 import { cn } from "@/lib/cn";
@@ -14,25 +15,33 @@ export function LiveRunQuestTag({
   status: BotLiveStatusView;
   nowMs: number;
 }) {
+  const reduce = useReducedMotion();
   return (
-    <span
+    <motion.span
       className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-mist px-2 py-0.5 text-[10px] font-medium text-teal-deep"
       data-live-quest=""
+      initial={reduce ? false : { opacity: 0, y: 4, scale: 0.94 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 28 }}
     >
       <LiveRunBeacon />
       <span className="truncate">{liveRunQuestLabel(status, nowMs)}</span>
-    </span>
+    </motion.span>
   );
 }
 
 export function DispatchArrivedBadge() {
+  const reduce = useReducedMotion();
   return (
-    <span
+    <motion.span
       className="dispatch-arrived-badge inline-flex items-center rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay"
       data-dispatch-arrived=""
+      initial={reduce ? false : { opacity: 0, scale: 0.86 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 24 }}
     >
       Dispatch arrived
-    </span>
+    </motion.span>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
 import { useMemo, useState } from "react";
-import { withSampleBots } from "@/lib/grove/model";
+import { calendarSearchHasHits, searchCalendarItems } from "@/lib/grove/calendar-search";
 import { useGrove } from "@/lib/grove/store";
 import { eventsFor } from "./shell";
 import { useNow } from "./clock";
@@ -28,26 +28,17 @@ export function SearchDialog() {
 
   const needle = query.trim().toLowerCase();
   const results = useMemo(() => {
-    if (!needle || !now) return { jots: [], routines: [], events: [] };
-    const bots = withSampleBots(storedBots, showSampleRunning && botsSource !== "live", now);
-    const events = eventsFor(now, remote, remoteEvents, showSample, calendarMode);
-    return {
-      jots: jots.filter((jot) => jot.title.toLowerCase().includes(needle)).slice(0, 6),
-      routines: bots
-        .filter((bot) => !bot.discontinued)
-        .flatMap((bot) =>
-          bot.routines
-            .filter(
-              (routine) =>
-                routine.title.toLowerCase().includes(needle) ||
-                bot.name.toLowerCase().includes(needle),
-            )
-            .map((routine) => ({ bot, routine })),
-        )
-        .slice(0, 6),
-      events: events.filter((event) => event.title.toLowerCase().includes(needle)).slice(0, 6),
-    };
-  }, [needle, now, jots, storedBots, showSampleRunning, botsSource, remote, remoteEvents, showSample, calendarMode]);
+    if (!now) return { jots: [], routines: [], events: [] };
+    return searchCalendarItems({
+      query,
+      now,
+      jots,
+      bots: storedBots,
+      events: eventsFor(now, remote, remoteEvents, showSample, calendarMode),
+      showSampleRunning,
+      botsSource,
+    });
+  }, [query, now, jots, storedBots, showSampleRunning, botsSource, remote, remoteEvents, showSample, calendarMode]);
 
   if (!open) return null;
 
@@ -110,7 +101,7 @@ export function SearchDialog() {
               </button>
             ))}
           </ResultGroup>
-          {needle && !results.jots.length && !results.routines.length && !results.events.length ? (
+          {needle && !calendarSearchHasHits(results) ? (
             <p className="px-3 text-sm text-mute">Nothing matches that.</p>
           ) : null}
         </div>

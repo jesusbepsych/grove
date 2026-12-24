@@ -109,6 +109,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   const today = dayKey(now);
   const railTouched = useRef(false);
   const filtersButtonRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!useGrove.getState().selected) {
@@ -160,7 +161,7 @@ export function CalendarBoard({ now }: { now: Date }) {
         setEditor({ mode: "create", date: selected || today });
       } else if (event.key === "/") {
         event.preventDefault();
-        useGrove.getState().setSearchOpen(true);
+        searchInputRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -195,19 +196,23 @@ export function CalendarBoard({ now }: { now: Date }) {
           <CalendarHeader
             now={now}
             focus={focus}
-            today={today}
             view={view}
             filtersOpen={filtersOpen}
             filterCount={calendarFilterCount(sources)}
             filtersButtonRef={filtersButtonRef}
+            searchInputRef={searchInputRef}
             onView={setView}
             onPrev={() => shift(-1)}
             onNext={() => shift(1)}
             onToday={() => {
               setCursor(today);
               setSelected(today);
+              railTouched.current = true;
+              setRailOpen(true);
+              requestAnimationFrame(() => {
+                document.getElementById("day-rail")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+              });
             }}
-            onSearch={() => useGrove.getState().setSearchOpen(true)}
             onToggleFilters={() => setFiltersOpen((open) => !open)}
             onNewEvent={() => setEditor({ mode: "create", date: selected || today })}
           />

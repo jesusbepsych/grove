@@ -1,0 +1,813 @@
+import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
+import {
+  STATE_CROSSFADE_SEC,
+  TINY_ICON_PX,
+  buildMesh,
+  containFrame,
+  criticallyDampedSpring,
+  deformPoint,
+  deformVertices,
+  followDelay,
+  getBotRig,
+  gridSizeForRenderedPx,
+  mapDeformedToPixels,
+  mixPoseParams,
+  nextBlinkDelay,
+  poseParamsFor,
+  precomputeWeights,
+  samplePointWeights,
+  uvToCanvas,
+  workingSquint,
+  type BotPose,
+  type BotRig,
+  type ContainFrame,
+  type DeformParams,
+  type MeshGrid,
+  type PoseParams,
+  type RigWeights,
+  type SpringState,
+} from "@/lib/grove/bot-rigs";
+
+type FluidBotCanvasProps = {
+  src: string;
+  characterId: string;
+  pose: BotPose;
+  className?: string;
+  personality?: string;
+};
+
+type LoadedSprite = {
+  image: HTMLImageElement;
+  width: number;
+  height: number;
+};
+
+type BlinkState = {
+  amount: number;
+  nextAt: number;
+  closing: boolean;
+  holdUntil: number;
+  doubleBlink: boolean;
+};
+
+type ClickState = {
+  startedAt: number;
+  active: boolean;
+};
+
+type InstanceRuntime = {
+  canvas: HTMLCanvasElement;
+  overlay: HTMLCanvasElement;
+  host: HTMLElement;
+  rig: BotRig;
+  pose: BotPose;
+  fromPose: BotPose;
+  blend: number;
+  personality: string;
+  sprite: LoadedSprite | null;
+  mesh: MeshGrid | null;
+  weights: RigWeights | null;
+  grid: 14 | 20;
+  rest: Float32Array;
+  deformed: Float32Array;
+  pixels: Float32Array;
+  visible: boolean;
+  reducedMotion: boolean;
+  dpr: number;
+  cssW: number;
+  cssH: number;
+  gl: WebGL2RenderingContext | null;
+  program: WebGLProgram | null;
+  buffers: { pos: WebGLBuffer; uv: WebGLBuffer; idx: WebGLBuffer } | null;
+  texture: WebGLTexture | null;
+  headAngle: SpringState;
+  headTarget: number;
+  lookX: SpringState;
+  lookY: SpringState;
+  torsoLookX: SpringState;
+  squash: SpringState;
+  hop: SpringState;
+  pointerX: number;
+  pointerY: number;
+  hovering: boolean;
+  blink: BlinkState;
+  click: ClickState;
+  poseParams: PoseParams;
+};
+
+const imageCache = new Map<string, Promise<LoadedSprite>>();
+const instances = new Set<InstanceRuntime>();
+let rafHandle = 0;
+let lastTick = 0;
+let visibilityBound = false;
+
+function loadSprite(src: string): Promise<LoadedSprite> {
+  const cached = imageCache.get(src);
+  if (cached) return cached;
+  const pending = new Promise<LoadedSprite>((resolve, reject) => {
+    const image = new Image();
+    image.decoding = "async";
+    image.onload = () => resolve({ image, width: image.naturalWidth, height: image.naturalHeight });
+    image.onerror = () => reject(new Error(`Failed to load ${src}`));
+    image.src = src;
+  });
+  imageCache.set(src, pending);
+  return pending;
+}
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function deviceDpr() {
+  return Math.min(typeof window === "undefined" ? 1 : window.devicePixelRatio || 1, 2);
+}
+
+function personalityScale(personality: string | undefined) {
+  if (personality === "energetic") return 1.22;
+  if (personality === "calm") return 0.78;
+  if (personality === "precise") return 0.9;
+  return 1;
+}
+
+function compileShader(gl: WebGL2RenderingContext, type: number, source: string) {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
+}
+
+function createProgram(gl: WebGL2RenderingContext) {
+  const vs = compileShader(
+    gl,
+    gl.VERTEX_SHADER,
+    `#version 300 es
+    in vec2 a_pos;
+    in vec2 a_uv;
+    uniform vec2 u_resolution;
+    out vec2 v_uv;
+    void main() {
+      vec2 clip = (a_pos / u_resolution) * 2.0 - 1.0;
+      gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+      v_uv = a_uv;
+    }`,
+  );
+  const fs = compileShader(
+    gl,
+    gl.FRAGMENT_SHADER,
+    `#version 300 es
+    precision mediump float;
+    in vec2 v_uv;
+    uniform sampler2D u_tex;
+    out vec4 outColor;
+    void main() {
+      outColor = texture(u_tex, v_uv);
+    }`,
+  );
+  if (!vs || !fs) return null;
+  const program = gl.createProgram();
+  if (!program) return null;
+  gl.attachShader(program, vs);
+  gl.attachShader(program, fs);
+  gl.linkProgram(program);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return null;
+  }
+  return program;
+}
+
+function ensureGl(runtime: InstanceRuntime) {
+  if (runtime.gl && runtime.program) return true;
+  const gl = runtime.canvas.getContext("webgl2", {
+    alpha: true,
+    premultipliedAlpha: true,
+    antialias: true,
+    preserveDrawingBuffer: false,
+  });
+  if (!gl) return false;
+  const program = createProgram(gl);
+  if (!program) return false;
+  const pos = gl.createBuffer();
+  const uv = gl.createBuffer();
+  const idx = gl.createBuffer();
+  if (!pos || !uv || !idx) return false;
+  runtime.gl = gl;
+  runtime.program = program;
+  runtime.buffers = { pos, uv, idx };
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  return true;
+}
+
+function uploadTexture(runtime: InstanceRuntime) {
+  const gl = runtime.gl;
+  const sprite = runtime.sprite;
+  if (!gl || !sprite) return;
+  if (!runtime.texture) runtime.texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, runtime.texture);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sprite.image);
+}
+
+function bindMesh(runtime: InstanceRuntime) {
+  const gl = runtime.gl;
+  const mesh = runtime.mesh;
+  const buffers = runtime.buffers;
+  if (!gl || !mesh || !buffers) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers.uv);
+  gl.bufferData(gl.ARRAY_BUFFER, mesh.uvs, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.idx);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+}
+
+function drawWebGl(runtime: InstanceRuntime) {
+  const gl = runtime.gl;
+  const program = runtime.program;
+  const buffers = runtime.buffers;
+  const mesh = runtime.mesh;
+  if (!gl || !program || !buffers || !mesh || !runtime.texture) return false;
+  const width = runtime.canvas.width;
+  const height = runtime.canvas.height;
+  gl.viewport(0, 0, width, height);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(program);
+  const posLoc = gl.getAttribLocation(program, "a_pos");
+  const uvLoc = gl.getAttribLocation(program, "a_uv");
+  const resLoc = gl.getUniformLocation(program, "u_resolution");
+  gl.uniform2f(resLoc, width, height);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers.pos);
+  gl.bufferData(gl.ARRAY_BUFFER, runtime.pixels, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(posLoc);
+  gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers.uv);
+  gl.enableVertexAttribArray(uvLoc);
+  gl.vertexAttribPointer(uvLoc, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.idx);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, runtime.texture);
+  gl.drawElements(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_SHORT, 0);
+  return true;
+}
+
+function expandPoint(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, px: number, py: number) {
+  const mx = (ax + bx + cx) / 3;
+  const my = (ay + by + cy) / 3;
+  const dx = px - mx;
+  const dy = py - my;
+  const len = Math.hypot(dx, dy) || 1;
+  return { x: px + (dx / len) * 0.5, y: py + (dy / len) * 0.5 };
+}
+
+function drawTexturedTriangle(
+  ctx: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  sx0: number,
+  sy0: number,
+  sx1: number,
+  sy1: number,
+  sx2: number,
+  sy2: number,
+  dx0: number,
+  dy0: number,
+  dx1: number,
+  dy1: number,
+  dx2: number,
+  dy2: number,
+) {
+  const e0 = expandPoint(dx0, dy0, dx1, dy1, dx2, dy2, dx0, dy0);
+  const e1 = expandPoint(dx0, dy0, dx1, dy1, dx2, dy2, dx1, dy1);
+  const e2 = expandPoint(dx0, dy0, dx1, dy1, dx2, dy2, dx2, dy2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(e0.x, e0.y);
+  ctx.lineTo(e1.x, e1.y);
+  ctx.lineTo(e2.x, e2.y);
+  ctx.closePath();
+  ctx.clip();
+  const denom = sx0 * (sy1 - sy2) + sx1 * (sy2 - sy0) + sx2 * (sy0 - sy1);
+  if (Math.abs(denom) < 1e-6) {
+    ctx.restore();
+    return;
+  }
+  const m11 = (dx0 * (sy1 - sy2) + dx1 * (sy2 - sy0) + dx2 * (sy0 - sy1)) / denom;
+  const m12 = (dy0 * (sy1 - sy2) + dy1 * (sy2 - sy0) + dy2 * (sy0 - sy1)) / denom;
+  const m21 = (dx0 * (sx2 - sx1) + dx1 * (sx0 - sx2) + dx2 * (sx1 - sx0)) / denom;
+  const m22 = (dy0 * (sx2 - sx1) + dy1 * (sx0 - sx2) + dy2 * (sx1 - sx0)) / denom;
+  const dx = (dx0 * (sx1 * sy2 - sx2 * sy1) + dx1 * (sx2 * sy0 - sx0 * sy2) + dx2 * (sx0 * sy1 - sx1 * sy0)) / denom;
+  const dy = (dy0 * (sx1 * sy2 - sx2 * sy1) + dy1 * (sx2 * sy0 - sx0 * sy2) + dy2 * (sx0 * sy1 - sx1 * sy0)) / denom;
+  ctx.transform(m11, m12, m21, m22, dx, dy);
+  ctx.drawImage(image, 0, 0);
+  ctx.restore();
+}
+
+function drawMesh2d(runtime: InstanceRuntime, ctx: CanvasRenderingContext2D, frame: ContainFrame) {
+  const mesh = runtime.mesh;
+  const sprite = runtime.sprite;
+  if (!mesh || !sprite) return;
+  const { indices, uvs } = mesh;
+  const pixels = runtime.pixels;
+  for (let i = 0; i < indices.length; i += 3) {
+    const ia = indices[i]!;
+    const ib = indices[i + 1]!;
+    const ic = indices[i + 2]!;
+    drawTexturedTriangle(
+      ctx,
+      sprite.image,
+      uvs[ia * 2]! * sprite.width,
+      uvs[ia * 2 + 1]! * sprite.height,
+      uvs[ib * 2]! * sprite.width,
+      uvs[ib * 2 + 1]! * sprite.height,
+      uvs[ic * 2]! * sprite.width,
+      uvs[ic * 2 + 1]! * sprite.height,
+      pixels[ia * 2]!,
+      pixels[ia * 2 + 1]!,
+      pixels[ib * 2]!,
+      pixels[ib * 2 + 1]!,
+      pixels[ic * 2]!,
+      pixels[ic * 2 + 1]!,
+    );
+  }
+  void frame;
+}
+
+function deformedEye(runtime: InstanceRuntime, eye: BotRig["eyes"]["left"], params: DeformParams, frame: ContainFrame) {
+  const weights = samplePointWeights(runtime.rig, eye.cx, eye.cy);
+  const point = deformPoint(runtime.rig, eye.cx, eye.cy, weights, params);
+  const canvas = uvToCanvas(point.u, point.v, frame);
+  return {
+    x: canvas.x,
+    y: canvas.y,
+    rx: eye.rx * frame.drawW,
+    ry: eye.ry * frame.drawH,
+    angle: (eye.angleDeg * Math.PI) / 180 + params.headAngle * weights.head,
+  };
+}
+
+function drawEyelid(
+  ctx: CanvasRenderingContext2D,
+  eye: { x: number; y: number; rx: number; ry: number; angle: number },
+  blink: number,
+  lidColor: string,
+  lashColor: string,
+) {
+  if (blink <= 0.02) return;
+  ctx.save();
+  ctx.translate(eye.x, eye.y);
+  ctx.rotate(eye.angle);
+  const lidRy = Math.max(0.6, eye.ry * Math.min(1.15, 0.25 + blink * 0.95));
+  const gradient = ctx.createRadialGradient(0, 0, Math.max(0.2, eye.rx * 0.15), 0, 0, Math.max(eye.rx, lidRy) * 1.15);
+  gradient.addColorStop(0, lidColor);
+  gradient.addColorStop(0.72, lidColor);
+  gradient.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.globalAlpha = Math.min(1, 0.35 + blink * 0.75);
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, eye.rx * 1.12, lidRy, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (blink > 0.55) {
+    ctx.globalAlpha = Math.min(1, (blink - 0.55) / 0.35);
+    ctx.strokeStyle = lashColor;
+    ctx.lineWidth = Math.max(0.8, eye.ry * 0.18);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.ellipse(0, eye.ry * 0.08, eye.rx * 1.05, Math.max(0.7, lidRy * 0.42), 0, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawGlasses(
+  runtime: InstanceRuntime,
+  ctx: CanvasRenderingContext2D,
+  params: DeformParams,
+  frame: ContainFrame,
+) {
+  const rings = runtime.rig.eyes.glassesRings;
+  const sprite = runtime.sprite;
+  if (!runtime.rig.eyes.preserveGlasses || !rings || !sprite) return;
+  ctx.save();
+  ctx.beginPath();
+  for (const ring of rings) {
+    const weights = samplePointWeights(runtime.rig, ring.cx, ring.cy);
+    const center = deformPoint(runtime.rig, ring.cx, ring.cy, weights, params);
+    const canvas = uvToCanvas(center.u, center.v, frame);
+    const radius = ring.r * ((frame.drawW + frame.drawH) / 2);
+    const width = Math.max(1.1, ring.w * ((frame.drawW + frame.drawH) / 2) * 2.4);
+    ctx.moveTo(canvas.x + radius + width, canvas.y);
+    ctx.arc(canvas.x, canvas.y, radius + width, 0, Math.PI * 2);
+    ctx.moveTo(canvas.x + Math.max(0.4, radius - width), canvas.y);
+    ctx.arc(canvas.x, canvas.y, Math.max(0.4, radius - width), 0, Math.PI * 2, true);
+  }
+  ctx.clip("evenodd");
+  drawMesh2d(runtime, ctx, frame);
+  ctx.restore();
+}
+
+function updateBlink(runtime: InstanceRuntime, now: number, dt: number, breath: number) {
+  const pose = runtime.pose;
+  if (pose === "sleeping") {
+    runtime.blink.amount = 1 + Math.sin(now * 0.7) * 0.02 * (0.5 + 0.5 * breath);
+    return runtime.blink.amount;
+  }
+  if (pose === "working") {
+    const squint = workingSquint(now);
+    if (now >= runtime.blink.nextAt && !runtime.blink.closing) {
+      runtime.blink.closing = true;
+      runtime.blink.holdUntil = now + 0.08;
+    }
+    if (runtime.blink.closing) {
+      runtime.blink.amount = Math.min(1, runtime.blink.amount + dt * 10);
+      if (runtime.blink.amount >= 0.98 && now >= runtime.blink.holdUntil) runtime.blink.closing = false;
+    } else if (runtime.blink.amount > squint) {
+      runtime.blink.amount = Math.max(squint, runtime.blink.amount - dt * 8);
+      if (runtime.blink.amount <= squint + 0.01) runtime.blink.nextAt = now + 3.4 + Math.random() * 2.8;
+    } else {
+      runtime.blink.amount = squint;
+    }
+    return runtime.blink.amount;
+  }
+  if (now >= runtime.blink.nextAt && !runtime.blink.closing && runtime.blink.amount < 0.05) {
+    runtime.blink.closing = true;
+    runtime.blink.holdUntil = now + 0.07;
+    runtime.blink.doubleBlink = Math.random() < 0.18;
+  }
+  if (runtime.blink.closing) {
+    runtime.blink.amount = Math.min(1, runtime.blink.amount + dt * 12);
+    if (runtime.blink.amount >= 0.99 && now >= runtime.blink.holdUntil) runtime.blink.closing = false;
+  } else if (runtime.blink.amount > 0) {
+    runtime.blink.amount = Math.max(0, runtime.blink.amount - dt * 10);
+    if (runtime.blink.amount <= 0.001) {
+      if (runtime.blink.doubleBlink) {
+        runtime.blink.doubleBlink = false;
+        runtime.blink.nextAt = now + 0.12;
+      } else {
+        runtime.blink.nextAt = now + nextBlinkDelay();
+      }
+    }
+  }
+  return runtime.blink.amount;
+}
+
+function clickEnvelope(runtime: InstanceRuntime, now: number) {
+  if (!runtime.click.active) return { squash: 1, hop: 0 };
+  const t = now - runtime.click.startedAt;
+  if (t < 0.08) return { squash: 0.94, hop: 0 };
+  if (t < 0.2) return { squash: 1.06, hop: runtime.rig.hovering ? 0.028 : 0.012 };
+  if (t > 0.7) {
+    runtime.click.active = false;
+    return { squash: 1, hop: 0 };
+  }
+  return { squash: 1, hop: 0 };
+}
+
+function updateShadow(runtime: InstanceRuntime, hop: number) {
+  const robot = runtime.host.closest(".robot");
+  const shadow = robot?.querySelector<HTMLElement>(".robot-shadow");
+  if (!shadow) return;
+  const lift = Math.max(0, hop) * 180;
+  const scale = Math.max(0.62, 1 - lift * 0.045);
+  const opacity = Math.max(0.08, 0.22 - lift * 0.018);
+  shadow.style.transform = `translateX(-50%) scale(${scale.toFixed(3)}, ${(0.72 + scale * 0.28).toFixed(3)})`;
+  shadow.style.opacity = opacity.toFixed(3);
+}
+
+function ensureMesh(runtime: InstanceRuntime, size: number) {
+  const grid = gridSizeForRenderedPx(size);
+  if (runtime.mesh && runtime.grid === grid && runtime.weights) return;
+  runtime.grid = grid;
+  runtime.mesh = buildMesh(grid);
+  runtime.weights = precomputeWeights(runtime.rig, runtime.mesh.uvs);
+  runtime.rest = runtime.mesh.uvs;
+  runtime.deformed = new Float32Array(runtime.mesh.uvs.length);
+  runtime.pixels = new Float32Array(runtime.mesh.uvs.length);
+  if (runtime.gl) bindMesh(runtime);
+}
+
+function resizeRuntime(runtime: InstanceRuntime) {
+  const rect = runtime.host.getBoundingClientRect();
+  const cssW = Math.max(1, rect.width);
+  const cssH = Math.max(1, rect.height);
+  const dpr = deviceDpr();
+  runtime.cssW = cssW;
+  runtime.cssH = cssH;
+  runtime.dpr = dpr;
+  const pixelW = Math.max(1, Math.round(cssW * dpr));
+  const pixelH = Math.max(1, Math.round(cssH * dpr));
+  if (runtime.canvas.width !== pixelW || runtime.canvas.height !== pixelH) {
+    runtime.canvas.width = pixelW;
+    runtime.canvas.height = pixelH;
+    runtime.overlay.width = pixelW;
+    runtime.overlay.height = pixelH;
+  }
+  runtime.canvas.style.width = `${cssW}px`;
+  runtime.canvas.style.height = `${cssH}px`;
+  runtime.overlay.style.width = `${cssW}px`;
+  runtime.overlay.style.height = `${cssH}px`;
+  ensureMesh(runtime, Math.min(cssW, cssH));
+}
+
+function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
+  if (!runtime.visible || runtime.reducedMotion || !runtime.sprite || !runtime.mesh || !runtime.weights) return;
+  resizeRuntime(runtime);
+  if (runtime.blend < 1) runtime.blend = Math.min(1, runtime.blend + dt / STATE_CROSSFADE_SEC);
+  const mixed = mixPoseParams(poseParamsFor(runtime.fromPose), poseParamsFor(runtime.pose), runtime.blend);
+  runtime.poseParams = mixed;
+  const pace = personalityScale(runtime.personality);
+  const t = now * pace;
+  const breath = Math.sin((t / mixed.breathPeriod) * Math.PI * 2) * mixed.breathAmp;
+  const sway = Math.sin((t / mixed.swayPeriod) * Math.PI * 2) * mixed.swayAmp;
+  const wingPhase = t * (runtime.rig.hovering ? 7.4 : runtime.pose === "working" ? 5.2 : 3.4);
+  const click = clickEnvelope(runtime, now);
+  criticallyDampedSpring(runtime.squash, click.squash, dt, 16);
+  const hoverLift = runtime.rig.hovering
+    ? 0.016 + Math.sin(t * 2.1) * 0.01 + Math.max(0, -Math.cos(wingPhase)) * 0.012
+    : mixed.hopAmp * Math.max(0, Math.sin(t * 3.1));
+  criticallyDampedSpring(runtime.hop, hoverLift + click.hop, dt, 14);
+
+  const lookTargetX = runtime.hovering ? Math.max(-0.01, Math.min(0.01, runtime.pointerX * 0.01)) : 0;
+  const lookTargetY = runtime.hovering ? Math.max(-0.01, Math.min(0.01, runtime.pointerY * 0.01)) : 0;
+  const headLook = runtime.hovering ? Math.max(-0.052, Math.min(0.052, runtime.pointerX * 0.052)) : 0;
+  runtime.headTarget = followDelay(runtime.headTarget, sway * 0.55 + headLook, dt);
+  criticallyDampedSpring(runtime.headAngle, runtime.headTarget, dt, 14);
+  criticallyDampedSpring(runtime.lookX, lookTargetX, dt, 12);
+  criticallyDampedSpring(runtime.lookY, lookTargetY, dt, 12);
+  criticallyDampedSpring(runtime.torsoLookX, lookTargetX * 0.4, dt, 10);
+
+  const params: DeformParams = {
+    time: t,
+    breath,
+    sway: sway + runtime.torsoLookX.value * 1.6,
+    headAngle: runtime.headAngle.value,
+    lookX: runtime.lookX.value,
+    lookY: runtime.lookY.value,
+    squashY: runtime.squash.value,
+    hop: runtime.hop.value,
+    secondary: [
+      mixed.secondaryAmp * (0.72 + 0.28 * Math.sin(t * 1.35 + 0.2)),
+      mixed.secondaryAmp * (0.68 + 0.32 * Math.sin(t * 1.72 + 1.1)),
+      mixed.secondaryAmp * (0.64 + 0.36 * Math.sin(t * 2.05 + 1.7)),
+    ],
+    wingPhase,
+  };
+
+  deformVertices(runtime.rig, runtime.rest, runtime.weights, params, runtime.deformed);
+  const frame = containFrame(runtime.canvas.width, runtime.canvas.height, runtime.sprite.width, runtime.sprite.height);
+  mapDeformedToPixels(runtime.deformed, frame, runtime.pixels);
+
+  const usedGl = ensureGl(runtime) && runtime.texture ? drawWebGl(runtime) : false;
+  if (!usedGl) {
+    const ctx = runtime.canvas.getContext("2d");
+    if (ctx) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, runtime.canvas.width, runtime.canvas.height);
+      drawMesh2d(runtime, ctx, frame);
+    }
+  }
+
+  const overlay = runtime.overlay.getContext("2d");
+  if (overlay) {
+    overlay.setTransform(1, 0, 0, 1, 0, 0);
+    overlay.clearRect(0, 0, runtime.overlay.width, runtime.overlay.height);
+    const blink = updateBlink(runtime, now, dt, breath);
+    drawEyelid(overlay, deformedEye(runtime, runtime.rig.eyes.left, params, frame), blink, runtime.rig.eyes.lidColor, runtime.rig.eyes.lashColor);
+    drawEyelid(overlay, deformedEye(runtime, runtime.rig.eyes.right, params, frame), blink, runtime.rig.eyes.lidColor, runtime.rig.eyes.lashColor);
+    if (blink > 0.2) drawGlasses(runtime, overlay, params, frame);
+  }
+  updateShadow(runtime, runtime.hop.value);
+}
+
+function loop(nowMs: number) {
+  rafHandle = 0;
+  if (typeof document !== "undefined" && document.hidden) return;
+  const now = nowMs / 1000;
+  const dt = Math.min(0.05, lastTick ? now - lastTick : 0.016);
+  lastTick = now;
+  let anyVisible = false;
+  for (const runtime of instances) {
+    if (!runtime.visible) continue;
+    anyVisible = true;
+    tickInstance(runtime, now, dt);
+  }
+  if (anyVisible) rafHandle = requestAnimationFrame(loop);
+}
+
+function ensureLoop() {
+  if (rafHandle || typeof requestAnimationFrame === "undefined") return;
+  if (typeof document !== "undefined" && document.hidden) return;
+  rafHandle = requestAnimationFrame(loop);
+}
+
+function bindVisibility() {
+  if (visibilityBound || typeof document === "undefined") return;
+  visibilityBound = true;
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) ensureLoop();
+  });
+}
+
+function StaticSprite({ src, className }: { src: string; className?: string }) {
+  return <img className={cn("robot-sprite", className)} src={src} alt="" draggable={false} decoding="async" suppressHydrationWarning />;
+}
+
+export function FluidBotCanvas({ src, characterId, pose, className, personality }: FluidBotCanvasProps) {
+  const hostRef = useRef<HTMLSpanElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overlayRef = useRef<HTMLCanvasElement>(null);
+  const runtimeRef = useRef<InstanceRuntime | null>(null);
+  const [mode, setMode] = useState<"static" | "fluid">("static");
+  const [ready, setReady] = useState(false);
+  const poseRef = useRef(pose);
+  poseRef.current = pose;
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const reduced = prefersReducedMotion();
+    const measure = () => {
+      const rect = host.getBoundingClientRect();
+      const size = Math.min(rect.width, rect.height);
+      setMode(!reduced && size >= TINY_ICON_PX ? "fluid" : "static");
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onMedia = () => measure();
+    media.addEventListener("change", onMedia);
+    return () => {
+      observer.disconnect();
+      media.removeEventListener("change", onMedia);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (mode !== "fluid") {
+      setReady(false);
+      return;
+    }
+    const host = hostRef.current;
+    const canvas = canvasRef.current;
+    const overlay = overlayRef.current;
+    if (!host || !canvas || !overlay) return;
+    const rig = getBotRig(characterId);
+    const runtime: InstanceRuntime = {
+      canvas,
+      overlay,
+      host,
+      rig,
+      pose: poseRef.current,
+      fromPose: poseRef.current,
+      blend: 1,
+      personality: personality ?? "curious",
+      sprite: null,
+      mesh: null,
+      weights: null,
+      grid: 14,
+      rest: new Float32Array(0),
+      deformed: new Float32Array(0),
+      pixels: new Float32Array(0),
+      visible: true,
+      reducedMotion: prefersReducedMotion(),
+      dpr: deviceDpr(),
+      cssW: 1,
+      cssH: 1,
+      gl: null,
+      program: null,
+      buffers: null,
+      texture: null,
+      headAngle: { value: 0, velocity: 0 },
+      headTarget: 0,
+      lookX: { value: 0, velocity: 0 },
+      lookY: { value: 0, velocity: 0 },
+      torsoLookX: { value: 0, velocity: 0 },
+      squash: { value: 1, velocity: 0 },
+      hop: { value: 0, velocity: 0 },
+      pointerX: 0,
+      pointerY: 0,
+      hovering: false,
+      blink: { amount: poseRef.current === "sleeping" ? 1 : 0, nextAt: 1.2 + Math.random() * 2, closing: false, holdUntil: 0, doubleBlink: false },
+      click: { startedAt: 0, active: false },
+      poseParams: poseParamsFor(poseRef.current),
+    };
+    runtimeRef.current = runtime;
+    instances.add(runtime);
+    bindVisibility();
+    resizeRuntime(runtime);
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        runtime.visible = entries.some((entry) => entry.isIntersecting);
+        if (runtime.visible) ensureLoop();
+      },
+      { rootMargin: "40px" },
+    );
+    io.observe(host);
+
+    const hoverHost = host.closest("button, a, [data-bot-avatar], .roster-strip-card, .robot") ?? host;
+    const onMove = (event: Event) => {
+      const pointer = event as PointerEvent;
+      const rect = host.getBoundingClientRect();
+      runtime.pointerX = ((pointer.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+      runtime.pointerY = ((pointer.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+      runtime.hovering = true;
+    };
+    const onLeave = () => {
+      runtime.hovering = false;
+      runtime.pointerX = 0;
+      runtime.pointerY = 0;
+    };
+    const onClick = () => {
+      runtime.click.active = true;
+      runtime.click.startedAt = performance.now() / 1000;
+    };
+    hoverHost.addEventListener("pointerenter", onMove);
+    hoverHost.addEventListener("pointermove", onMove);
+    hoverHost.addEventListener("pointerleave", onLeave);
+    hoverHost.addEventListener("pointerdown", onClick);
+
+    let cancelled = false;
+    loadSprite(src)
+      .then((sprite) => {
+        if (cancelled) return;
+        runtime.sprite = sprite;
+        if (ensureGl(runtime)) {
+          uploadTexture(runtime);
+          bindMesh(runtime);
+        }
+        setReady(true);
+        ensureLoop();
+      })
+      .catch(() => {
+        runtime.visible = false;
+      });
+
+    ensureLoop();
+    return () => {
+      cancelled = true;
+      io.disconnect();
+      hoverHost.removeEventListener("pointerenter", onMove);
+      hoverHost.removeEventListener("pointermove", onMove);
+      hoverHost.removeEventListener("pointerleave", onLeave);
+      hoverHost.removeEventListener("pointerdown", onClick);
+      instances.delete(runtime);
+      runtimeRef.current = null;
+      if (runtime.gl) {
+        if (runtime.texture) runtime.gl.deleteTexture(runtime.texture);
+        if (runtime.program) runtime.gl.deleteProgram(runtime.program);
+        if (runtime.buffers) {
+          runtime.gl.deleteBuffer(runtime.buffers.pos);
+          runtime.gl.deleteBuffer(runtime.buffers.uv);
+          runtime.gl.deleteBuffer(runtime.buffers.idx);
+        }
+      }
+    };
+  }, [mode, src, characterId, personality]);
+
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    if (!runtime) return;
+    if (runtime.pose !== pose) {
+      runtime.fromPose = runtime.pose;
+      runtime.pose = pose;
+      runtime.blend = 0;
+    }
+  }, [pose]);
+
+  return (
+    <span ref={hostRef} className={cn("fluid-bot", className)} data-fluid-bot={characterId} data-fluid-mode={mode}>
+      {mode === "static" || !ready ? <StaticSprite src={src} /> : null}
+      {mode === "fluid" ? (
+        <>
+          <canvas
+            ref={canvasRef}
+            className="robot-sprite fluid-bot-mesh"
+            aria-hidden="true"
+            style={{ opacity: ready ? 1 : 0 }}
+          />
+          <canvas
+            ref={overlayRef}
+            className="robot-sprite fluid-bot-overlay"
+            aria-hidden="true"
+            style={{ opacity: ready ? 1 : 0 }}
+          />
+        </>
+      ) : null}
+    </span>
+  );
+}

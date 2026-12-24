@@ -51,6 +51,19 @@ import {
   type BotRoamMode,
   type BotRoamStage,
 } from "@/lib/grove/bot-roam";
+import {
+  alignedWalkDrawRect,
+  botWalkClipFor,
+  botWalkSheetSrc,
+  crossfadeToward,
+  roamSpeedRatio,
+  shouldPlayWalkSheet,
+  spriteFrameIndex,
+  spriteFrameSourceRect,
+  walkPlaybackFps,
+  walkSheetLocalFlip,
+  type BotSpriteClipConfig,
+} from "@/lib/grove/bot-spritesheets";
 import { createBotGsapHandle, readPerfSample, type BotGsapHandle, type BotStageTargets } from "./bot-gsap-runtime";
 import { ensureGsapClient, gsap } from "./gsap-setup";
 
@@ -86,6 +99,7 @@ type ClickState = {
 type InstanceRuntime = {
   canvas: HTMLCanvasElement;
   overlay: HTMLCanvasElement;
+  walkCanvas: HTMLCanvasElement | null;
   host: HTMLElement;
   rig: BotRig;
   pose: BotPose;
@@ -93,6 +107,12 @@ type InstanceRuntime = {
   blend: number;
   personality: string;
   sprite: LoadedSprite | null;
+  walkClip: BotSpriteClipConfig | null;
+  walkSprite: LoadedSprite | null;
+  walkPhase: number;
+  walkBlend: number;
+  lastRoamX: number;
+  lastRoamY: number;
   mesh: MeshGrid | null;
   weights: RigWeights | null;
   grid: 14 | 20;
@@ -587,7 +607,8 @@ function applyRoamPresentation(runtime: InstanceRuntime) {
     const roomW = robot.clientWidth || 1;
     const roomH = robot.clientHeight || 1;
     const xPx = (actor.x / 100) * roomW;
-    const yPx = profile.aerial ? (actor.y / 100) * roomH - roomH * 0.5 : -actor.hopLift * roomH * 0.08;
+    const strideLift = runtime.walkBlend > 0.55 ? 0 : actor.hopLift;
+    const yPx = profile.aerial ? (actor.y / 100) * roomH - roomH * 0.5 : -strideLift * roomH * 0.08;
     if (!runtime.xTo && runtime.gsapHandle) {
       runtime.xTo = gsap.quickTo(actorEl, "x", { duration: 0.18, ease: "power2.out" });
       runtime.yTo = gsap.quickTo(actorEl, "y", { duration: 0.18, ease: "power2.out" });
@@ -605,8 +626,9 @@ function applyRoamPresentation(runtime: InstanceRuntime) {
     robot.style.setProperty("--bot-dy", "0px");
   } else {
     const dx = (actor.x - 50) * (runtime.roamStage === "portrait" ? 0.72 : 0.58);
+    const strideLift = runtime.walkBlend > 0.55 ? 0 : actor.hopLift;
     const dy =
-      -actor.hopLift * runtime.cssH * 0.12 +
+      -strideLift * runtime.cssH * 0.12 +
       (profile.aerial ? (50 - actor.y) * 0.28 : 0);
     robot.style.setProperty("--bot-dx", `${dx.toFixed(2)}px`);
     robot.style.setProperty("--bot-dy", `${dy.toFixed(2)}px`);
@@ -617,7 +639,8 @@ function updateShadow(runtime: InstanceRuntime, hop: number) {
   const robot = runtime.host.closest(".robot");
   const shadow = robot?.querySelector<HTMLElement>(".robot-shadow");
   if (!shadow) return;
-  const lift = Math.max(0, hop) * 180 + runtime.roam.hopLift * 18;
+  const strideLift = runtime.walkBlend > 0.55 ? 0 : runtime.roam.hopLift;
+  const lift = Math.max(0, hop) * 180 + strideLift * 18;
   const scale = Math.max(0.62, 1 - lift * 0.045);
   const opacity = Math.max(0.08, 0.22 - lift * 0.018);
   const perf = runtime.gsapHandle?.perf;
@@ -665,12 +688,60 @@ function resizeRuntime(runtime: InstanceRuntime) {
     runtime.canvas.height = pixelH;
     runtime.overlay.width = pixelW;
     runtime.overlay.height = pixelH;
+    if (runtime.walkCanvas) {
+      runtime.walkCanvas.width = pixelW;
+      runtime.walkCanvas.height = pixelH;
+    }
   }
   runtime.canvas.style.width = `${cssW}px`;
   runtime.canvas.style.height = `${cssH}px`;
   runtime.overlay.style.width = `${cssW}px`;
   runtime.overlay.style.height = `${cssH}px`;
+  if (runtime.walkCanvas) {
+    runtime.walkCanvas.style.width = `${cssW}px`;
+    runtime.walkCanvas.style.height = `${cssH}px`;
+  }
   ensureMesh(runtime, Math.min(cssW, cssH));
+}
+
+function drawWalkSheet(runtime: InstanceRuntime) {
+  const canvas = runtime.walkCanvas;
+  const sprite = runtime.walkSprite;
+  const clip = runtime.walkClip;
+  if (!canvas || !sprite || !clip) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const frame = spriteFrameIndex(runtime.walkPhase, 1, clip.frames);
+  const source = spriteFrameSourceRect(clip, frame);
+  const dest = alignedWalkDrawRect({
+    canvasW: runtime.cssW,
+    canvasH: runtime.cssH,
+    characterId: runtime.roam.characterId,
+    clip,
+  });
+  const dpr = runtime.dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, runtime.cssW, runtime.cssH);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  const flip = walkSheetLocalFlip(clip.naturalFacing);
+  ctx.save();
+  if (flip < 0) {
+    ctx.translate(runtime.cssW, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(sprite.image, source.sx, source.sy, source.sw, source.sh, dest.dx, dest.dy, dest.dw, dest.dh);
+  ctx.restore();
+  runtime.host.dataset.walkFrame = String(frame);
+}
+
+function applyWalkCrossfade(runtime: InstanceRuntime) {
+  const walkOpacity = runtime.walkBlend;
+  const rigOpacity = 1 - runtime.walkBlend;
+  runtime.canvas.style.opacity = String(rigOpacity);
+  runtime.overlay.style.opacity = String(rigOpacity);
+  if (runtime.walkCanvas) runtime.walkCanvas.style.opacity = String(walkOpacity);
+  runtime.host.dataset.spriteLocomotion = walkOpacity > 0.5 ? "walk" : "rig";
 }
 
 function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
@@ -686,8 +757,39 @@ function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
     reducedMotion: runtime.reducedMotion,
     now: now * 1000,
   });
+  const travel = Math.hypot(runtime.roam.x - runtime.lastRoamX, runtime.roam.y - runtime.lastRoamY);
+  runtime.lastRoamX = runtime.roam.x;
+  runtime.lastRoamY = runtime.roam.y;
+  const playWalk = shouldPlayWalkSheet({
+    characterId: runtime.roam.characterId,
+    mode: runtime.roam.mode,
+    sheetLoaded: Boolean(runtime.walkSprite && runtime.walkClip),
+    reducedMotion: runtime.reducedMotion,
+    roamStage: runtime.roamStage,
+    sizePx: Math.min(runtime.cssW, runtime.cssH),
+    fluid: true,
+  });
+  runtime.walkBlend = crossfadeToward(runtime.walkBlend, playWalk ? 1 : 0, dt);
+  if (playWalk && runtime.walkClip) {
+    const profileSpeed = gaitProfileFor(runtime.roam.characterId).speed;
+    const fps = walkPlaybackFps(runtime.walkClip.fps, roamSpeedRatio(travel, dt, profileSpeed));
+    runtime.walkPhase += dt * fps;
+    drawWalkSheet(runtime);
+  } else if (runtime.walkCanvas && runtime.walkBlend <= 0.001) {
+    const walkCtx = runtime.walkCanvas.getContext("2d");
+    walkCtx?.setTransform(1, 0, 0, 1, 0, 0);
+    walkCtx?.clearRect(0, 0, runtime.walkCanvas.width, runtime.walkCanvas.height);
+    runtime.host.dataset.walkFrame = "";
+  } else if (runtime.walkBlend > 0 && runtime.walkSprite) {
+    drawWalkSheet(runtime);
+  }
+  applyWalkCrossfade(runtime);
   applyRoamPresentation(runtime);
   syncChoreography(runtime);
+  if (runtime.walkBlend >= 0.995) {
+    updateShadow(runtime, 0);
+    return;
+  }
   const profile = gaitProfileFor(runtime.roam.characterId);
   const moving = runtime.roam.mode === "roam" || runtime.roam.mode === "sleep";
   const gait = sampleGaitMotion(profile.gait, runtime.roam.gaitPhase, runtime.roam.hopLift, runtime.roam.climb, moving);
@@ -803,7 +905,10 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
   const hostRef = useRef<HTMLSpanElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
+  const walkCanvasRef = useRef<HTMLCanvasElement>(null);
   const runtimeRef = useRef<InstanceRuntime | null>(null);
+  const walkClip = botWalkClipFor(characterId);
+  const walkSrc = botWalkSheetSrc(characterId);
   const [mode, setMode] = useState<"static" | "fluid">("static");
   const [ready, setReady] = useState(false);
   const poseRef = useRef(pose);
@@ -854,11 +959,13 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
     const host = hostRef.current;
     const canvas = canvasRef.current;
     const overlay = overlayRef.current;
+    const walkCanvas = walkCanvasRef.current;
     if (!host || !canvas || !overlay) return;
     const rig = getBotRig(characterId);
     const runtime: InstanceRuntime = {
       canvas,
       overlay,
+      walkCanvas,
       host,
       rig,
       pose: poseRef.current,
@@ -866,6 +973,12 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       blend: 1,
       personality: personality ?? "curious",
       sprite: null,
+      walkClip: walkClip ?? null,
+      walkSprite: null,
+      walkPhase: 0,
+      walkBlend: 0,
+      lastRoamX: 50,
+      lastRoamY: 50,
       mesh: null,
       weights: null,
       grid: 14,
@@ -905,6 +1018,8 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       yTo: null,
       shadowXTo: null,
     };
+    runtime.lastRoamX = runtime.roam.x;
+    runtime.lastRoamY = runtime.roam.y;
     runtimeRef.current = runtime;
     instances.add(runtime);
     bindVisibility();
@@ -950,6 +1065,7 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
     hoverHost.addEventListener("pointerdown", onClick);
 
     let cancelled = false;
+    host.dataset.walkSheet = walkSrc ? "loading" : "none";
     loadSprite(src)
       .then((sprite) => {
         if (cancelled) return;
@@ -964,6 +1080,18 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       .catch(() => {
         runtime.visible = false;
       });
+    if (walkSrc) {
+      loadSprite(walkSrc)
+        .then((sprite) => {
+          if (cancelled) return;
+          runtime.walkSprite = sprite;
+          host.dataset.walkSheet = "ready";
+          ensureLoop();
+        })
+        .catch(() => {
+          host.dataset.walkSheet = "failed";
+        });
+    }
 
     ensureLoop();
     return () => {
@@ -987,7 +1115,7 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
         }
       }
     };
-  }, [mode, src, characterId, personality, roamStage]);
+  }, [mode, src, characterId, personality, roamStage, walkClip, walkSrc]);
 
   useEffect(() => {
     const runtime = runtimeRef.current;
@@ -1003,6 +1131,12 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
     }
   }, [pose]);
 
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    if (!runtime || !ready) return;
+    applyWalkCrossfade(runtime);
+  });
+
   return (
     <span
       ref={hostRef}
@@ -1010,6 +1144,7 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       data-fluid-bot={characterId}
       data-fluid-mode={mode}
       data-roam-stage={roamStage}
+      data-sprite-locomotion="rig"
     >
       {mode === "static" || !ready ? <StaticSprite src={src} /> : null}
       {mode === "fluid" ? (
@@ -1026,6 +1161,14 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
             aria-hidden="true"
             style={{ opacity: ready ? 1 : 0 }}
           />
+          {walkClip ? (
+            <canvas
+              ref={walkCanvasRef}
+              className="robot-sprite fluid-bot-walk"
+              aria-hidden="true"
+              style={{ opacity: 0 }}
+            />
+          ) : null}
         </>
       ) : null}
     </span>

@@ -104,6 +104,9 @@ describe("illustrated bot characters", () => {
     const styles = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
     assert.match(robot, /resolveBotCharacter/);
     assert.match(robot, /FluidBotCanvas/);
+    const fluid = readFileSync(new URL("../../components/grove/fluid-bot-canvas.tsx", import.meta.url), "utf8");
+    assert.match(fluid, /botWalkClipFor/);
+    assert.match(fluid, /fluid-bot-walk/);
     assert.match(robot, /robot-actor/);
     assert.match(robot, /robot-flourish/);
     assert.match(robot, /robot-landmarks/);

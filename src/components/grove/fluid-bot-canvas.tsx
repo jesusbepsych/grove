@@ -14,13 +14,17 @@ import {
   mapDeformedToPixels,
   mixPoseParams,
   nextBlinkDelay,
+  pickTapReaction,
   poseParamsFor,
   precomputeWeights,
+  sampleGaitMotion,
   samplePointWeights,
+  sampleTapReaction,
   uvToCanvas,
   workingSquint,
   type BotPose,
   type BotRig,
+  type BotTapReaction,
   type ContainFrame,
   type DeformParams,
   type MeshGrid,
@@ -28,6 +32,15 @@ import {
   type RigWeights,
   type SpringState,
 } from "@/lib/grove/bot-rigs";
+import {
+  beginBotTap,
+  createBotRoam,
+  gaitProfileFor,
+  settleBotRoam,
+  stepBotRoam,
+  type BotRoamActor,
+  type BotRoamStage,
+} from "@/lib/grove/bot-roam";
 
 type FluidBotCanvasProps = {
   src: string;
@@ -35,6 +48,7 @@ type FluidBotCanvasProps = {
   pose: BotPose;
   className?: string;
   personality?: string;
+  roamStage?: BotRoamStage;
 };
 
 type LoadedSprite = {
@@ -54,6 +68,7 @@ type BlinkState = {
 type ClickState = {
   startedAt: number;
   active: boolean;
+  reaction: BotTapReaction | null;
 };
 
 type InstanceRuntime = {
@@ -94,6 +109,9 @@ type InstanceRuntime = {
   blink: BlinkState;
   click: ClickState;
   poseParams: PoseParams;
+  roamStage: BotRoamStage;
+  roam: BotRoamActor;
+  tapBlink: number;
 };
 
 const imageCache = new Map<string, Promise<LoadedSprite>>();
@@ -464,25 +482,61 @@ function updateBlink(runtime: InstanceRuntime, now: number, dt: number, breath: 
   return runtime.blink.amount;
 }
 
-function clickEnvelope(runtime: InstanceRuntime, now: number) {
-  if (!runtime.click.active) return { squash: 1, hop: 0 };
-  const t = now - runtime.click.startedAt;
-  if (t < 0.08) return { squash: 0.94, hop: 0 };
-  if (t < 0.2) return { squash: 1.06, hop: runtime.rig.hovering ? 0.028 : 0.012 };
-  if (t > 0.7) {
+function currentTapSample(runtime: InstanceRuntime, now: number) {
+  if (!runtime.click.active || !runtime.click.reaction) return null;
+  const elapsed = now - runtime.click.startedAt;
+  if (elapsed >= runtime.click.reaction.durationSec) {
     runtime.click.active = false;
-    return { squash: 1, hop: 0 };
+    runtime.tapBlink = 0;
+    return null;
   }
-  return { squash: 1, hop: 0 };
+  return sampleTapReaction(runtime.click.reaction, elapsed);
+}
+
+function applyRoamPresentation(runtime: InstanceRuntime) {
+  const robot = runtime.host.closest<HTMLElement>(".robot");
+  if (!robot) return;
+  const actor = runtime.roam;
+  const profile = gaitProfileFor(actor.characterId);
+  robot.dataset.roam = runtime.roamStage;
+  robot.dataset.botX = actor.x.toFixed(2);
+  robot.dataset.botY = actor.y.toFixed(2);
+  robot.dataset.facing = actor.facing === 1 ? "right" : "left";
+  robot.dataset.gait = profile.gait;
+  robot.dataset.roamMode = actor.mode;
+  robot.dataset.tap = runtime.click.reaction?.id ?? "";
+  robot.style.setProperty("--bot-facing", String(actor.facing));
+  robot.style.setProperty("--bot-lift", actor.hopLift.toFixed(3));
+  if (runtime.roamStage === "room") {
+    robot.style.setProperty("--bot-x", `${actor.x.toFixed(2)}%`);
+    robot.style.setProperty("--bot-y", `${actor.y.toFixed(2)}%`);
+    robot.style.setProperty("--bot-bottom", profile.aerial ? "auto" : "8%");
+    robot.style.setProperty("--bot-dx", "0px");
+    robot.style.setProperty("--bot-dy", "0px");
+    robot.dataset.aerial = profile.aerial ? "1" : "0";
+  } else if (runtime.roamStage === "chip") {
+    robot.style.setProperty("--bot-dx", "0px");
+    robot.style.setProperty("--bot-dy", "0px");
+  } else {
+    const dx = (actor.x - 50) * (runtime.roamStage === "portrait" ? 0.72 : 0.58);
+    const dy =
+      -actor.hopLift * runtime.cssH * 0.12 +
+      (profile.aerial ? (50 - actor.y) * 0.28 : 0);
+    robot.style.setProperty("--bot-dx", `${dx.toFixed(2)}px`);
+    robot.style.setProperty("--bot-dy", `${dy.toFixed(2)}px`);
+  }
 }
 
 function updateShadow(runtime: InstanceRuntime, hop: number) {
   const robot = runtime.host.closest(".robot");
   const shadow = robot?.querySelector<HTMLElement>(".robot-shadow");
   if (!shadow) return;
-  const lift = Math.max(0, hop) * 180;
+  const lift = Math.max(0, hop) * 180 + runtime.roam.hopLift * 18;
   const scale = Math.max(0.62, 1 - lift * 0.045);
   const opacity = Math.max(0.08, 0.22 - lift * 0.018);
+  if (runtime.roamStage === "room") {
+    shadow.style.left = `${runtime.roam.x.toFixed(2)}%`;
+  }
   shadow.style.transform = `translateX(-50%) scale(${scale.toFixed(3)}, ${(0.72 + scale * 0.28).toFixed(3)})`;
   shadow.style.opacity = opacity.toFixed(3);
 }
@@ -530,24 +584,35 @@ function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
   runtime.poseParams = mixed;
   const pace = personalityScale(runtime.personality);
   const t = now * pace;
+  runtime.roam = stepBotRoam(runtime.roam, dt * 1000, {
+    pose: runtime.pose,
+    reducedMotion: runtime.reducedMotion,
+    now: now * 1000,
+  });
+  applyRoamPresentation(runtime);
+  const profile = gaitProfileFor(runtime.roam.characterId);
+  const moving = runtime.roam.mode === "roam" || runtime.roam.mode === "sleep";
+  const gait = sampleGaitMotion(profile.gait, runtime.roam.gaitPhase, runtime.roam.hopLift, runtime.roam.climb, moving);
+  const tap = currentTapSample(runtime, now);
   const breath = Math.sin((t / mixed.breathPeriod) * Math.PI * 2) * mixed.breathAmp;
-  const sway = Math.sin((t / mixed.swayPeriod) * Math.PI * 2) * mixed.swayAmp;
-  const wingPhase = t * (runtime.rig.hovering ? 7.4 : runtime.pose === "working" ? 5.2 : 3.4);
-  const click = clickEnvelope(runtime, now);
-  criticallyDampedSpring(runtime.squash, click.squash, dt, 16);
+  const sway = Math.sin((t / mixed.swayPeriod) * Math.PI * 2) * mixed.swayAmp + (moving ? profile.strideLean * runtime.roam.facing : 0);
+  const wingPhase =
+    t * (runtime.rig.hovering ? 7.4 : runtime.pose === "working" ? 5.2 : 3.4) * (1 + (gait.wingBoost + (tap?.wingBoost ?? 0)) * 0.18);
+  criticallyDampedSpring(runtime.squash, tap?.squashY ?? gait.squashY, dt, 16);
   const hoverLift = runtime.rig.hovering
     ? 0.016 + Math.sin(t * 2.1) * 0.01 + Math.max(0, -Math.cos(wingPhase)) * 0.012
     : mixed.hopAmp * Math.max(0, Math.sin(t * 3.1));
-  criticallyDampedSpring(runtime.hop, hoverLift + click.hop, dt, 14);
+  criticallyDampedSpring(runtime.hop, hoverLift + gait.hop + (tap?.hop ?? 0) + runtime.roam.hopLift * profile.stepBob, dt, 14);
 
-  const lookTargetX = runtime.hovering ? Math.max(-0.01, Math.min(0.01, runtime.pointerX * 0.01)) : 0;
-  const lookTargetY = runtime.hovering ? Math.max(-0.01, Math.min(0.01, runtime.pointerY * 0.01)) : 0;
+  const lookTargetX = (runtime.hovering ? Math.max(-0.01, Math.min(0.01, runtime.pointerX * 0.01)) : 0) + (tap?.lookX ?? 0);
+  const lookTargetY = (runtime.hovering ? Math.max(-0.01, Math.min(0.01, runtime.pointerY * 0.01)) : 0) + (tap?.lookY ?? 0);
   const headLook = runtime.hovering ? Math.max(-0.052, Math.min(0.052, runtime.pointerX * 0.052)) : 0;
-  runtime.headTarget = followDelay(runtime.headTarget, sway * 0.55 + headLook, dt);
+  runtime.headTarget = followDelay(runtime.headTarget, sway * 0.55 + headLook + gait.headAngle + (tap?.headAngle ?? 0), dt);
   criticallyDampedSpring(runtime.headAngle, runtime.headTarget, dt, 14);
   criticallyDampedSpring(runtime.lookX, lookTargetX, dt, 12);
   criticallyDampedSpring(runtime.lookY, lookTargetY, dt, 12);
   criticallyDampedSpring(runtime.torsoLookX, lookTargetX * 0.4, dt, 10);
+  runtime.tapBlink = tap?.blink ?? 0;
 
   const params: DeformParams = {
     time: t,
@@ -559,11 +624,12 @@ function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
     squashY: runtime.squash.value,
     hop: runtime.hop.value,
     secondary: [
-      mixed.secondaryAmp * (0.72 + 0.28 * Math.sin(t * 1.35 + 0.2)),
-      mixed.secondaryAmp * (0.68 + 0.32 * Math.sin(t * 1.72 + 1.1)),
-      mixed.secondaryAmp * (0.64 + 0.36 * Math.sin(t * 2.05 + 1.7)),
+      mixed.secondaryAmp * (0.72 + 0.28 * Math.sin(t * 1.35 + 0.2)) + gait.secondary[0] + (tap?.secondary[0] ?? 0),
+      mixed.secondaryAmp * (0.68 + 0.32 * Math.sin(t * 1.72 + 1.1)) + gait.secondary[1] + (tap?.secondary[1] ?? 0),
+      mixed.secondaryAmp * (0.64 + 0.36 * Math.sin(t * 2.05 + 1.7)) + gait.secondary[2] + (tap?.secondary[2] ?? 0),
     ],
     wingPhase,
+    pinScale: tap?.pinScale ?? gait.pinScale,
   };
 
   deformVertices(runtime.rig, runtime.rest, runtime.weights, params, runtime.deformed);
@@ -584,7 +650,7 @@ function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
   if (overlay) {
     overlay.setTransform(1, 0, 0, 1, 0, 0);
     overlay.clearRect(0, 0, runtime.overlay.width, runtime.overlay.height);
-    const blink = updateBlink(runtime, now, dt, breath);
+    const blink = Math.max(updateBlink(runtime, now, dt, breath), runtime.tapBlink);
     drawEyelid(overlay, deformedEye(runtime, runtime.rig.eyes.left, params, frame), blink, runtime.rig.eyes.lidColor, runtime.rig.eyes.lashColor);
     drawEyelid(overlay, deformedEye(runtime, runtime.rig.eyes.right, params, frame), blink, runtime.rig.eyes.lidColor, runtime.rig.eyes.lashColor);
     if (blink > 0.2) drawGlasses(runtime, overlay, params, frame);
@@ -625,7 +691,7 @@ function StaticSprite({ src, className }: { src: string; className?: string }) {
   return <img className={cn("robot-sprite", className)} src={src} alt="" draggable={false} decoding="async" suppressHydrationWarning />;
 }
 
-export function FluidBotCanvas({ src, characterId, pose, className, personality }: FluidBotCanvasProps) {
+export function FluidBotCanvas({ src, characterId, pose, className, personality, roamStage = "chip" }: FluidBotCanvasProps) {
   const hostRef = useRef<HTMLSpanElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
@@ -702,8 +768,11 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality 
       pointerY: 0,
       hovering: false,
       blink: { amount: poseRef.current === "sleeping" ? 1 : 0, nextAt: 1.2 + Math.random() * 2, closing: false, holdUntil: 0, doubleBlink: false },
-      click: { startedAt: 0, active: false },
+      click: { startedAt: 0, active: false, reaction: null },
       poseParams: poseParamsFor(poseRef.current),
+      roamStage,
+      roam: createBotRoam(characterId, roamStage, poseRef.current, Math.floor(Math.random() * 1000)),
+      tapBlink: 0,
     };
     runtimeRef.current = runtime;
     instances.add(runtime);
@@ -733,8 +802,11 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality 
       runtime.pointerY = 0;
     };
     const onClick = () => {
+      const now = performance.now() / 1000;
+      runtime.roam = beginBotTap(runtime.roam, now * 1000, pickTapReaction(characterId, runtime.roam.tapIndex).durationSec * 1000);
+      runtime.click.reaction = pickTapReaction(characterId, runtime.roam.tapIndex - 1);
       runtime.click.active = true;
-      runtime.click.startedAt = performance.now() / 1000;
+      runtime.click.startedAt = now;
     };
     hoverHost.addEventListener("pointerenter", onMove);
     hoverHost.addEventListener("pointermove", onMove);
@@ -777,7 +849,7 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality 
         }
       }
     };
-  }, [mode, src, characterId, personality]);
+  }, [mode, src, characterId, personality, roamStage]);
 
   useEffect(() => {
     const runtime = runtimeRef.current;
@@ -786,11 +858,21 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality 
       runtime.fromPose = runtime.pose;
       runtime.pose = pose;
       runtime.blend = 0;
+      runtime.roam = { ...runtime.roam, pose };
+      if (runtime.reducedMotion) {
+        runtime.roam = settleBotRoam(runtime.roam, { pose, reducedMotion: true, now: performance.now() });
+      }
     }
   }, [pose]);
 
   return (
-    <span ref={hostRef} className={cn("fluid-bot", className)} data-fluid-bot={characterId} data-fluid-mode={mode}>
+    <span
+      ref={hostRef}
+      className={cn("fluid-bot", className)}
+      data-fluid-bot={characterId}
+      data-fluid-mode={mode}
+      data-roam-stage={roamStage}
+    >
       {mode === "static" || !ready ? <StaticSprite src={src} /> : null}
       {mode === "fluid" ? (
         <>

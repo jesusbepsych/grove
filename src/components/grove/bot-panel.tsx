@@ -76,7 +76,7 @@ export function BotPanel() {
       >
         <div className="flex items-start justify-between gap-3 px-5 pt-5">
           <div className="flex items-center gap-3">
-            <Robot bot={bot} now={now} status={status} className="size-16" />
+            <Robot bot={bot} now={now} status={status} roam="portrait" className="size-16" />
             <div>
               <h2 className="font-display text-3xl leading-none">{bot.name}</h2>
               {liveStatus?.status === "running" ? <LiveRunQuestTag status={liveStatus} nowMs={live.nowMs} /> : null}

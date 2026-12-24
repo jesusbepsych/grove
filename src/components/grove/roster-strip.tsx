@@ -154,7 +154,7 @@ export function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
               data-live-running={liveRunning ? "true" : "false"}
             >
               <span className="relative">
-                <Robot bot={bot} now={now} status={poseWithLiveRun(statusFor(bot, now), liveRunning)} className="size-12" />
+                <Robot bot={bot} now={now} status={poseWithLiveRun(statusFor(bot, now), liveRunning)} roam="strip" className="size-12" />
                 {liveRunning ? <LiveRunBeacon className="absolute -right-0.5 -top-0.5" /> : null}
               </span>
               <span className="mt-1 max-w-full truncate text-sm">{bot.name}</span>

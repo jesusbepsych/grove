@@ -316,7 +316,7 @@ function RosterCard({
           <div className="shrink-0 px-3 pt-10 pb-2" data-pinned-header="">
             <div className="flex items-center gap-3">
               <div className="size-14 shrink-0 overflow-visible rounded-2xl bg-mist/60" data-portrait="56">
-                <Robot bot={bot} now={now} status={pose} className="h-14 w-14" />
+                <Robot bot={bot} now={now} status={pose} roam="portrait" className="h-14 w-14" />
               </div>
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2">

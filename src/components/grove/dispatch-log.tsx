@@ -267,7 +267,7 @@ export function DispatchCodex({
               className="size-14 shrink-0 overflow-visible rounded-2xl bg-mist/70 ring-1 ring-teal/20"
               data-dispatch-emblem=""
             >
-              <Robot bot={bot} now={now} status={pose} className="h-14 w-14" />
+              <Robot bot={bot} now={now} status={pose} roam="portrait" className="h-14 w-14" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[11px] uppercase tracking-[0.18em] text-mute">Field Dispatch Codex</p>

@@ -10,7 +10,11 @@ import {
   poseDeformParams,
   precomputeWeights,
   rotateAroundPivot,
+  sampleGaitMotion,
   samplePointWeights,
+  sampleTapReaction,
+  tapReactionSignature,
+  tapReactionsFor,
   type BotPose,
 } from "./bot-rigs.ts";
 
@@ -162,5 +166,41 @@ describe("aspect-corrected head rotation", () => {
         assert.ok(uvShear > 1e-4, `${id} rotation stayed in uncorrected UV space`);
       }
     }
+  });
+});
+
+describe("personality tap reactions and gaits", () => {
+  it("gives every bot two distinct tap reactions that are not shared across the cast", () => {
+    const signatures = new Set<string>();
+    for (const id of BOT_CHARACTER_IDS) {
+      const pair = tapReactionsFor(id);
+      assert.equal(pair.length, 2);
+      assert.notEqual(pair[0].id, pair[1].id);
+      assert.notEqual(tapReactionSignature(pair[0]), tapReactionSignature(pair[1]));
+      signatures.add(tapReactionSignature(pair[0]));
+      signatures.add(tapReactionSignature(pair[1]));
+      const peak = sampleTapReaction(pair[0], pair[0].durationSec * 0.4);
+      assert.ok(peak.squashY !== 1 || peak.hop !== 0 || peak.headAngle !== 0 || peak.secondary.some((value) => value > 0.2));
+    }
+    assert.equal(signatures.size, BOT_CHARACTER_IDS.length * 2);
+    assert.equal(tapReactionsFor("bramble")[0].id, "lantern-salute");
+    assert.equal(tapReactionsFor("snip")[0].id, "twin-shear");
+    assert.equal(tapReactionsFor("ember")[0].id, "action-clap");
+    assert.equal(tapReactionsFor("ledger")[0].id, "owl-swivel");
+    assert.equal(tapReactionsFor("pippin")[0].id, "spring-leap");
+    assert.equal(tapReactionsFor("moss")[0].id, "wing-burst");
+    assert.equal(tapReactionsFor("tallow")[0].id, "bell-stomp");
+  });
+
+  it("samples character gaits with locomotion squash, hop, and loosened foot pins", () => {
+    const march = sampleGaitMotion("march", 0.25, 0.4, 0, true);
+    const leap = sampleGaitMotion("frog-leap", 0.4, 0.9, 0, true);
+    const aerial = sampleGaitMotion("aerial", 0.3, 0.2, 1, true);
+    const idle = sampleGaitMotion("march", 0.25, 0, 0, false);
+    assert.ok(march.hop > idle.hop);
+    assert.ok(leap.hop > march.hop);
+    assert.ok(aerial.wingBoost > 1);
+    assert.ok(march.pinScale < 1);
+    assert.equal(idle.pinScale, 1);
   });
 });

@@ -84,8 +84,9 @@
 
 .robot[data-room="1"][data-stage="baby"] .robot-actor,
 .robot[data-room="1"][data-stage="toddler"] .robot-actor {
-  width: min(78%, 10.5rem);
-  height: 80%;
+  width: min(42%, 6.4rem);
+  height: 68%;
+  margin-left: calc(min(42%, 6.4rem) / -2);
 }
 
 .robot-stage,
@@ -141,10 +142,39 @@
   overflow: visible;
 }
 
+.robot[data-room="1"] {
+  display: block;
+}
+
 .robot[data-room="1"] .robot-actor {
-  width: min(88%, 12.5rem);
-  height: 90%;
-  margin-bottom: 4%;
+  position: absolute;
+  left: var(--bot-x, 50%);
+  bottom: var(--bot-bottom, 8%);
+  width: min(46%, 7.6rem);
+  height: 74%;
+  margin-left: calc(min(46%, 7.6rem) / -2);
+  margin-bottom: 0;
+  transform: scaleX(var(--bot-facing, 1)) translateY(calc(var(--bot-lift, 0) * -16%));
+  transform-origin: center bottom;
+}
+
+.robot[data-room="1"][data-aerial="1"] .robot-actor {
+  top: var(--bot-y, 42%);
+  bottom: auto;
+  height: 62%;
+  transform: translateY(-50%) scaleX(var(--bot-facing, 1));
+  transform-origin: center center;
+}
+
+.robot[data-roam="strip"] .robot-actor,
+.robot[data-roam="portrait"] .robot-actor {
+  transform: translate3d(var(--bot-dx, 0px), var(--bot-dy, 0px), 0) scaleX(var(--bot-facing, 1));
+  transform-origin: center bottom;
+}
+
+.robot[data-roam="strip"],
+.robot[data-roam="portrait"] {
+  overflow: visible;
 }
 
 .robot-sprite {
@@ -189,8 +219,14 @@
 }
 
 .robot[data-room="1"] .robot-shadow {
-  bottom: 7%;
-  width: 42%;
+  left: var(--bot-x, 50%);
+  bottom: 6%;
+  width: 28%;
+}
+
+.robot[data-room="1"][data-aerial="1"] .robot-shadow {
+  bottom: 10%;
+  opacity: 0.16;
 }
 
 .robot-aura {
@@ -760,6 +796,10 @@
   cursor: grab;
   scrollbar-width: none;
   -ms-overflow-style: none;
+}
+
+.roster-strip-card {
+  overflow: visible;
 }
 
 .roster-strip[data-overflow="false"] {
@@ -1514,6 +1554,17 @@
   .robot .robot-actor,
   .robot .robot-shadow {
     transform: none !important;
+  }
+
+  .robot[data-room="1"] .robot-actor {
+    left: 50%;
+    bottom: 8%;
+    margin-left: calc(min(46%, 7.6rem) / -2);
+  }
+
+  .robot[data-room="1"][data-aerial="1"] .robot-actor {
+    top: 42%;
+    bottom: auto;
   }
 
   .mail-search-pulse {

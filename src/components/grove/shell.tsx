@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useMatches } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   addDays,
@@ -25,6 +25,7 @@ import {
 } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
 import type { CalendarSyncMode, GEvent, RemoteKind, ViewMode, WeekStart } from "@/lib/grove/types";
+import { navItemActive, presentedPathname } from "@/lib/grove/presented-path";
 import { useGrokBots } from "@/lib/grove/use-grok-bots";
 import { useNow } from "./clock";
 import { DensityChip, DensityScene } from "./density";
@@ -40,7 +41,7 @@ const NAV = [
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
-  const path = useRouterState({ select: (state) => state.location.pathname });
+  const path = useMatches({ select: (matches) => presentedPathname(matches) });
   const onCalendar = path === "/";
   const density = useDensityReading();
   useGrokBots();
@@ -54,7 +55,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </Link>
         <nav className="mt-8 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
           {NAV.map((item) => {
-            const active = item.to === "/" ? path === "/" : path.startsWith(item.to);
+            const active = navItemActive(path, item.to);
             const Icon = item.icon;
             return (
               <Link
@@ -91,7 +92,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-paper md:hidden">
         {NAV.map((item) => {
-          const active = item.to === "/" ? path === "/" : path.startsWith(item.to);
+          const active = navItemActive(path, item.to);
           const Icon = item.icon;
           return (
             <Link

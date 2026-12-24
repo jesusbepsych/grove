@@ -49,20 +49,35 @@ export const WALK_SHEET_CROSSFADE_SEC = 0.18;
 export const WALK_FPS_MIN_RATIO = 0.78;
 export const WALK_FPS_MAX_RATIO = 1.28;
 
+const WALK_FRAME_SIZE = 320;
 const BRAMBLE_WALK_BASELINE_Y = 306;
 const BRAMBLE_WALK_CONTENT_TOP_Y = 51;
+const EMBER_WALK_BASELINE_Y = 306;
+const EMBER_WALK_CONTENT_TOP_Y = 16;
 
 export const BOT_SPRITE_SHEETS: Partial<Record<BotCharacterId, BotSpriteSheetConfig>> = {
   bramble: {
     walk: {
       src: "/bots/bramble-walk-sheet.webp",
       frames: 12,
-      frameWidth: 320,
-      frameHeight: 320,
+      frameWidth: WALK_FRAME_SIZE,
+      frameHeight: WALK_FRAME_SIZE,
       fps: 9,
-      baselineYRatio: BRAMBLE_WALK_BASELINE_Y / 320,
+      baselineYRatio: BRAMBLE_WALK_BASELINE_Y / WALK_FRAME_SIZE,
       naturalFacing: "right",
-      contentTopRatio: BRAMBLE_WALK_CONTENT_TOP_Y / 320,
+      contentTopRatio: BRAMBLE_WALK_CONTENT_TOP_Y / WALK_FRAME_SIZE,
+    },
+  },
+  ember: {
+    walk: {
+      src: "/bots/ember-walk-sheet.webp",
+      frames: 12,
+      frameWidth: WALK_FRAME_SIZE,
+      frameHeight: WALK_FRAME_SIZE,
+      fps: 12,
+      baselineYRatio: EMBER_WALK_BASELINE_Y / WALK_FRAME_SIZE,
+      naturalFacing: "right",
+      contentTopRatio: EMBER_WALK_CONTENT_TOP_Y / WALK_FRAME_SIZE,
     },
   },
 };

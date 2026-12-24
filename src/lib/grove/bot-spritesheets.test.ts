@@ -41,39 +41,56 @@ function decision(partial: Partial<WalkSheetDecisionInput> = {}): WalkSheetDecis
   };
 }
 
+function assertWalkSheetAsset(file: string, hash: string) {
+  const bytes = readFileSync(join(root, "public/bots", file));
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  assert.equal(digest, hash);
+  assert.equal(bytes.subarray(0, 4).toString("ascii"), "RIFF");
+  assert.equal(bytes.subarray(8, 12).toString("ascii"), "WEBP");
+  const width = 1 + bytes[24]! + (bytes[25]! << 8) + (bytes[26]! << 16);
+  const height = 1 + bytes[27]! + (bytes[28]! << 8) + (bytes[29]! << 16);
+  assert.equal(width, 3840);
+  assert.equal(height, 320);
+}
+
 describe("bot sprite-sheet registry", () => {
-  it("configures only Bramble's approved 12-frame walk sheet", () => {
-    const walk = botWalkClipFor("bramble");
-    assert.ok(walk);
-    assert.equal(walk.src, "/bots/bramble-walk-sheet.webp");
-    assert.equal(walk.frames, 12);
-    assert.equal(walk.frameWidth, 320);
-    assert.equal(walk.frameHeight, 320);
-    assert.equal(walk.fps, 9);
-    assert.equal(walk.naturalFacing, "right");
-    assert.ok(walk.baselineYRatio > 0.95 && walk.baselineYRatio < 0.96);
+  it("configures Bramble and Ember's approved 12-frame walk sheets", () => {
+    const bramble = botWalkClipFor("bramble");
+    assert.ok(bramble);
+    assert.equal(bramble.src, "/bots/bramble-walk-sheet.webp");
+    assert.equal(bramble.frames, 12);
+    assert.equal(bramble.frameWidth, 320);
+    assert.equal(bramble.frameHeight, 320);
+    assert.equal(bramble.fps, 9);
+    assert.equal(bramble.naturalFacing, "right");
+    assert.ok(bramble.baselineYRatio > 0.95 && bramble.baselineYRatio < 0.96);
     assert.equal(botWalkSheetSrc("bramble", { baseUrl: "/" }), "/bots/bramble-walk-sheet.webp");
     assert.equal(botWalkSheetSrc("bramble", { baseUrl: "/grove/" }), "/grove/bots/bramble-walk-sheet.webp");
 
+    const ember = botWalkClipFor("ember");
+    assert.ok(ember);
+    assert.equal(ember.src, "/bots/ember-walk-sheet.webp");
+    assert.equal(ember.frames, 12);
+    assert.equal(ember.frameWidth, 320);
+    assert.equal(ember.frameHeight, 320);
+    assert.equal(ember.fps, 12);
+    assert.equal(ember.naturalFacing, "right");
+    assert.ok(ember.baselineYRatio > 0.95 && ember.baselineYRatio < 0.96);
+    assert.equal(botWalkSheetSrc("ember", { baseUrl: "/" }), "/bots/ember-walk-sheet.webp");
+    assert.equal(botWalkSheetSrc("ember", { baseUrl: "/grove/" }), "/grove/bots/ember-walk-sheet.webp");
+
     for (const id of BOT_CHARACTER_IDS) {
-      if (id === "bramble") continue;
+      if (id === "bramble" || id === "ember") continue;
       assert.equal(botSpriteSheetFor(id), undefined);
       assert.equal(botWalkClipFor(id), undefined);
       assert.equal(botWalkSheetSrc(id), null);
     }
-    assert.deepEqual(Object.keys(BOT_SPRITE_SHEETS), ["bramble"]);
+    assert.deepEqual(Object.keys(BOT_SPRITE_SHEETS), ["bramble", "ember"]);
   });
 
-  it("keeps the approved transparent walk sheet on disk at 3840×320", () => {
-    const bytes = readFileSync(join(root, "public/bots/bramble-walk-sheet.webp"));
-    const digest = createHash("sha256").update(bytes).digest("hex");
-    assert.equal(digest, "4c36ee17f553ba37e61982ca16c6120eac808e7d9b8a12e4043ee7d9e4386204");
-    assert.equal(bytes.subarray(0, 4).toString("ascii"), "RIFF");
-    assert.equal(bytes.subarray(8, 12).toString("ascii"), "WEBP");
-    const width = 1 + bytes[24]! + (bytes[25]! << 8) + (bytes[26]! << 16);
-    const height = 1 + bytes[27]! + (bytes[28]! << 8) + (bytes[29]! << 16);
-    assert.equal(width, 3840);
-    assert.equal(height, 320);
+  it("keeps the approved transparent walk sheets on disk at 3840×320", () => {
+    assertWalkSheetAsset("bramble-walk-sheet.webp", "4c36ee17f553ba37e61982ca16c6120eac808e7d9b8a12e4043ee7d9e4386204");
+    assertWalkSheetAsset("ember-walk-sheet.webp", "29f2577e2b2d08a9c47811e9720468bb4aa0b0083f36ed77e6fd339970c78e3f");
   });
 });
 
@@ -118,26 +135,30 @@ describe("sprite-sheet frame math", () => {
     assert.equal(walkSheetLocalFlip("left"), -1);
   });
 
-  it("aligns Bramble's walk feet and visual height to the idle contain frame", () => {
-    const clip = botWalkClipFor("bramble")!;
-    const rig = getBotRig("bramble");
-    const canvas = 200;
-    const idle = containFrame(canvas, canvas, rig.width, rig.height);
-    const walk = alignedWalkDrawRect({ canvasW: canvas, canvasH: canvas, characterId: "bramble", clip });
-    const idleFootY = idle.drawY + (rig.groundY ?? rig.bbox.maxY) * idle.drawH;
-    const walkFootY = walk.dy + clip.baselineYRatio * walk.dh;
-    const idleCharH = (rig.bbox.maxY - rig.bbox.minY) * idle.drawH;
-    const walkCharH = (clip.baselineYRatio - (clip.contentTopRatio ?? 0)) * walk.dh;
-    assert.ok(Math.abs(walkFootY - idleFootY) < 0.01);
-    assert.ok(Math.abs(walkCharH - idleCharH) < 0.01);
-    assert.ok(Math.abs(walk.dx + walk.dw / 2 - canvas / 2) < 0.01);
+  it("aligns Bramble and Ember walk feet and visual height to each idle contain frame", () => {
+    for (const characterId of ["bramble", "ember"] as const) {
+      const clip = botWalkClipFor(characterId)!;
+      const rig = getBotRig(characterId);
+      const canvas = 200;
+      const idle = containFrame(canvas, canvas, rig.width, rig.height);
+      const walk = alignedWalkDrawRect({ canvasW: canvas, canvasH: canvas, characterId, clip });
+      const idleFootY = idle.drawY + (rig.groundY ?? rig.bbox.maxY) * idle.drawH;
+      const walkFootY = walk.dy + clip.baselineYRatio * walk.dh;
+      const idleCharH = (rig.bbox.maxY - rig.bbox.minY) * idle.drawH;
+      const walkCharH = (clip.baselineYRatio - (clip.contentTopRatio ?? 0)) * walk.dh;
+      assert.ok(Math.abs(walkFootY - idleFootY) < 0.01, characterId);
+      assert.ok(Math.abs(walkCharH - idleCharH) < 0.01, characterId);
+      assert.ok(Math.abs(walk.dx + walk.dw / 2 - canvas / 2) < 0.01, characterId);
+    }
   });
 });
 
 describe("sprite-sheet fallback", () => {
-  it("plays Bramble's walk sheet only while roaming with a loaded sheet", () => {
+  it("plays Bramble and Ember walk sheets only while roaming with a loaded sheet", () => {
     assert.equal(shouldPlayWalkSheet(decision()), true);
     assert.equal(walkSheetFallbackReason(decision()), null);
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "ember" })), true);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "ember" })), null);
   });
 
   it("falls back to FluidBotCanvas while loading, idle, tiny, reduced-motion, or unconfigured", () => {
@@ -153,7 +174,9 @@ describe("sprite-sheet fallback", () => {
     assert.equal(shouldPlayWalkSheet(decision({ roamStage: "chip", sizePx: 24 })), false);
     assert.equal(shouldPlayWalkSheet(decision({ fluid: false })), false);
     assert.equal(shouldPlayWalkSheet(decision({ characterId: "snip" })), false);
-    assert.equal(walkSheetFallbackReason(decision({ characterId: "ember" })), "unconfigured");
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "snip" })), "unconfigured");
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "ember", sheetLoaded: false })), false);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "ember", sheetLoaded: false })), "loading");
   });
 
   it("crossfades walk-sheet opacity without overshooting", () => {

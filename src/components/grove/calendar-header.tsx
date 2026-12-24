@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronDown, Filter, Plus, Search } from "lucide-react";
+import { CalendarDays, ChevronDown, Filter, Plus } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -16,11 +16,12 @@ import {
   stepperShiftLabels,
   SYNC_DOT_COLORS,
   syncDotState,
+  TODAY_SUMMARY_LABEL,
 } from "@/lib/grove/calendar-header";
-import { dayKey } from "@/lib/grove/model";
 import { useGrove } from "@/lib/grove/store";
 import type { ViewMode } from "@/lib/grove/types";
 import { useManualCalendarSync } from "@/lib/grove/use-manual-calendar-sync";
+import { CalendarSearch } from "./calendar-search";
 
 const VIEW_LABEL: Record<ViewMode, string> = {
   day: "Day",
@@ -31,31 +32,29 @@ const VIEW_LABEL: Record<ViewMode, string> = {
 export function CalendarHeader({
   now,
   focus,
-  today,
   view,
   filtersOpen,
   filterCount,
   filtersButtonRef,
+  searchInputRef,
   onView,
   onPrev,
   onNext,
   onToday,
-  onSearch,
   onToggleFilters,
   onNewEvent,
 }: {
   now: Date;
   focus: Date;
-  today: string;
   view: ViewMode;
   filtersOpen: boolean;
   filterCount: number;
   filtersButtonRef: RefObject<HTMLButtonElement | null>;
+  searchInputRef: RefObject<HTMLInputElement | null>;
   onView: (view: ViewMode) => void;
   onPrev: () => void;
   onNext: () => void;
   onToday: () => void;
-  onSearch: () => void;
   onToggleFilters: () => void;
   onNewEvent: () => void;
 }) {
@@ -65,8 +64,6 @@ export function CalendarHeader({
   const mid = width >= 900 && width < 1200;
   const collapsedView = width < 1200;
   const labels = stepperShiftLabels(view);
-  const onTodayAlready = dayKey(focus) === today;
-  const searchOnTitle = narrow && !compact;
 
   const stepper = (
     <div className="cal-stepper" role="group" aria-label="Date navigation">
@@ -76,13 +73,10 @@ export function CalendarHeader({
       <button
         type="button"
         className="cal-stepper-today"
-        aria-current="date"
-        aria-disabled={onTodayAlready}
-        onClick={() => {
-          if (!onTodayAlready) onToday();
-        }}
+        aria-label={TODAY_SUMMARY_LABEL}
+        onClick={onToday}
       >
-        Today
+        {TODAY_SUMMARY_LABEL}
       </button>
       <button type="button" className="cal-stepper-next" aria-label={labels.next} onClick={onNext}>
         ›
@@ -90,39 +84,40 @@ export function CalendarHeader({
     </div>
   );
 
-  const searchButton = (
-    <button type="button" className="cal-icon-btn" aria-label="Search events" onClick={onSearch}>
-      <Search className="cal-icon" aria-hidden="true" />
-    </button>
-  );
-
   return (
     <header className="cal-header">
       <div className="title-row">
         <h1>{calendarHeaderTitle(focus)}</h1>
         {compact ? null : stepper}
-        {searchOnTitle ? <span className="cal-title-search">{searchButton}</span> : null}
       </div>
       <CalendarSyncStatus now={now} />
       <div className="toolbar" role="toolbar" aria-label="Calendar controls">
         {compact ? stepper : null}
         <ViewControl view={view} collapsed={collapsedView} iconOnly={compact} onView={onView} />
-        {compact ? null : <hr className="divider" />}
-        {searchOnTitle ? null : searchButton}
         <button
           ref={filtersButtonRef}
           type="button"
-          className={cn("cal-filters", (mid || narrow) && "cal-filters-icon", filtersOpen && "is-open", filterCount > 0 && "is-active")}
+          className={cn(
+            "cal-filters",
+            (mid || narrow) && "cal-filters-icon",
+            filtersOpen && "is-open",
+            filterCount > 0 && "is-active",
+          )}
           aria-expanded={filtersOpen}
           aria-controls="filter-panel"
           aria-label={filterCount > 0 ? `Filters, ${filterCount} applied` : "Filters"}
           title={mid || narrow ? "Filters" : undefined}
           onClick={onToggleFilters}
         >
-          <Filter className="cal-icon" aria-hidden="true" fill={filterCount > 0 ? "currentColor" : "none"} />
+          <Filter
+            className="cal-icon"
+            aria-hidden="true"
+            fill={filterCount > 0 ? "currentColor" : "none"}
+          />
           {mid || narrow ? null : <span>Filters</span>}
           {filterCount > 0 ? <span className="cal-filter-badge">{filterCount}</span> : null}
         </button>
+        <CalendarSearch now={now} inputRef={searchInputRef} />
         <span className="spacer" />
         <button
           type="button"
@@ -213,7 +208,11 @@ function ViewControl({
           title={`View, ${VIEW_LABEL[view]}`}
           onClick={() => setOpen((value) => !value)}
         >
-          {iconOnly ? <CalendarDays className="cal-icon" aria-hidden="true" /> : <span>{VIEW_LABEL[view]}</span>}
+          {iconOnly ? (
+            <CalendarDays className="cal-icon" aria-hidden="true" />
+          ) : (
+            <span>{VIEW_LABEL[view]}</span>
+          )}
           {iconOnly ? null : <ChevronDown className="cal-caret" aria-hidden="true" />}
         </button>
         {open ? (
@@ -271,7 +270,9 @@ function CalendarSyncStatus({ now }: { now: Date }) {
   const lastSyncedAt = useGrove((state) => state.lastSyncedAt);
   const pendingSyncCount = useGrove((state) => state.pendingSyncCount);
   const manual = useManualCalendarSync();
-  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
+  const [online, setOnline] = useState(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine,
+  );
 
   useEffect(() => {
     const syncOnline = () => setOnline(navigator.onLine);
@@ -320,7 +321,9 @@ function CalendarSyncStatus({ now }: { now: Date }) {
 }
 
 function useViewportWidth() {
-  const [width, setWidth] = useState(() => (typeof window === "undefined" ? 1440 : window.innerWidth));
+  const [width, setWidth] = useState(() =>
+    typeof window === "undefined" ? 1440 : window.innerWidth,
+  );
   useEffect(() => {
     const update = () => setWidth(window.innerWidth);
     update();

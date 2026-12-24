@@ -617,6 +617,20 @@
   grid-template-columns: minmax(0, 1fr) minmax(11.5rem, min(15rem, 22%));
 }
 
+@media (max-width: 1023px) {
+  .grove-home-calendar:has(.grove-board[data-rail="open"]) {
+    height: auto;
+    min-height: 28rem;
+    overflow: visible;
+  }
+
+  .grove-board[data-rail="open"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    height: auto;
+  }
+}
+
 .mail-stage {
   position: relative;
   isolation: isolate;
@@ -1251,9 +1265,10 @@
 .cal-stepper {
   display: inline-flex;
   align-items: stretch;
-  width: 96px;
+  width: auto;
   height: 28px;
-  flex: 0 0 96px;
+  flex: 0 0 auto;
+  max-width: 100%;
   border: 1px solid #dcdcdc;
   border-radius: 14px;
   overflow: hidden;
@@ -1281,10 +1296,12 @@
 }
 
 .cal-stepper-today {
-  width: 44px;
-  flex: 0 0 44px;
+  width: auto;
+  flex: 0 0 auto;
+  padding: 0 10px;
   border-left: 1px solid #ececec;
   border-right: 1px solid #ececec;
+  white-space: nowrap;
 }
 
 .cal-stepper button:disabled,
@@ -1314,9 +1331,11 @@
 
 .cal-header .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0;
-  height: 32px;
+  gap: 8px;
+  min-height: 32px;
+  height: auto;
   margin: 12px 0;
   min-width: 0;
 }
@@ -1395,12 +1414,13 @@
 .cal-filters {
   position: relative;
   gap: 6px;
-  margin-left: 4px;
+  margin-left: 0;
   padding: 0 10px;
   border-radius: 16px;
   color: #2b2b2b;
   font-size: 12px;
   font-weight: 500;
+  flex: 0 0 auto;
 }
 
 .cal-filters.is-open,
@@ -1460,8 +1480,125 @@
   border-radius: 999px;
 }
 
-.cal-title-search {
-  margin-left: auto;
+.cal-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 168px;
+  min-width: min(100%, 148px);
+  max-width: 320px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border: 1px solid #dcdcdc;
+  border-radius: 16px;
+  background: #fff;
+  color: #2b2b2b;
+}
+
+.cal-search:focus-within {
+  border-color: #0f766e;
+}
+
+.cal-search-icon {
+  flex: 0 0 16px;
+  color: #6b6b6b;
+}
+
+.cal-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 32px;
+  outline: none;
+}
+
+.cal-search-input::-webkit-search-decoration,
+.cal-search-input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.cal-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b6b6b;
+}
+
+.cal-search-clear:hover {
+  background: #f6f6f6;
+}
+
+.cal-search-results {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: min(320px, calc(100vw - 32px));
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--shadow-card);
+}
+
+.cal-search-group + .cal-search-group {
+  margin-top: 8px;
+}
+
+.cal-search-group-title {
+  margin: 0;
+  padding: 0 8px;
+  color: #8a8a8a;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cal-search-hit {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+}
+
+.cal-search-hit:hover {
+  background: #f2f7f6;
+}
+
+.cal-search-hit-title {
+  display: block;
+  color: #2b2b2b;
+  font-size: 13px;
+}
+
+.cal-search-hit-meta {
+  display: block;
+  color: #8a8a8a;
+  font-size: 11px;
+}
+
+.cal-search-empty {
+  margin: 0;
+  padding: 8px;
+  color: #8a8a8a;
+  font-size: 13px;
 }
 
 .cal-view-menu {
@@ -1525,7 +1662,7 @@
 
 @media (max-width: 639px) {
   .cal-header .toolbar {
-    gap: 4px;
+    gap: 6px;
   }
 
   .cal-header .toolbar .cal-stepper {
@@ -1539,5 +1676,19 @@
 
   .cal-filters {
     margin-left: 0;
+  }
+
+  .cal-search {
+    flex: 1 1 100%;
+    max-width: none;
+    order: 5;
+  }
+
+  .cal-header .spacer {
+    display: none;
+  }
+
+  .cal-primary {
+    margin-left: auto;
   }
 }

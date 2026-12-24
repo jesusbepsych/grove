@@ -13,6 +13,9 @@ export function dayInfoTitle(date: Date): string {
 
 export const CALENDAR_VIEWS = ["day", "week", "month"] as const;
 
+/** Header control that opens today’s Day Summary card. */
+export const TODAY_SUMMARY_LABEL = "Today’s Summary";
+
 export type SyncDotState = "fresh" | "recent" | "stale" | "offline";
 
 export const SYNC_DOT_COLORS: Record<SyncDotState, string> = {

@@ -54,6 +54,10 @@ const BRAMBLE_WALK_BASELINE_Y = 306;
 const BRAMBLE_WALK_CONTENT_TOP_Y = 51;
 const EMBER_WALK_BASELINE_Y = 306;
 const EMBER_WALK_CONTENT_TOP_Y = 16;
+const PIPPIN_WALK_BASELINE_Y = 306;
+const PIPPIN_WALK_CONTENT_TOP_Y = 28;
+const SNIP_WALK_BASELINE_Y = 306;
+const SNIP_WALK_CONTENT_TOP_Y = 43;
 
 export const BOT_SPRITE_SHEETS: Partial<Record<BotCharacterId, BotSpriteSheetConfig>> = {
   bramble: {
@@ -78,6 +82,30 @@ export const BOT_SPRITE_SHEETS: Partial<Record<BotCharacterId, BotSpriteSheetCon
       baselineYRatio: EMBER_WALK_BASELINE_Y / WALK_FRAME_SIZE,
       naturalFacing: "right",
       contentTopRatio: EMBER_WALK_CONTENT_TOP_Y / WALK_FRAME_SIZE,
+    },
+  },
+  pippin: {
+    walk: {
+      src: "/bots/pippin-walk-sheet.webp",
+      frames: 12,
+      frameWidth: WALK_FRAME_SIZE,
+      frameHeight: WALK_FRAME_SIZE,
+      fps: 12,
+      baselineYRatio: PIPPIN_WALK_BASELINE_Y / WALK_FRAME_SIZE,
+      naturalFacing: "left",
+      contentTopRatio: PIPPIN_WALK_CONTENT_TOP_Y / WALK_FRAME_SIZE,
+    },
+  },
+  snip: {
+    walk: {
+      src: "/bots/snip-walk-sheet.webp",
+      frames: 12,
+      frameWidth: WALK_FRAME_SIZE,
+      frameHeight: WALK_FRAME_SIZE,
+      fps: 12,
+      baselineYRatio: SNIP_WALK_BASELINE_Y / WALK_FRAME_SIZE,
+      naturalFacing: "right",
+      contentTopRatio: SNIP_WALK_CONTENT_TOP_Y / WALK_FRAME_SIZE,
     },
   },
 };

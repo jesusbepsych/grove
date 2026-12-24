@@ -144,6 +144,19 @@ describe("mail sync payload", () => {
     assert.throws(() => readMailSyncPush({ messages: [{ accountEmail: "nope", externalId: "x" }] }), /Unknown|missing/);
   });
 
+  it("accepts an empty messages array and a pull-only inspect payload", () => {
+    const empty = readMailSyncPush({ messages: [] });
+    assert.deepEqual(empty.messages, []);
+    assert.deepEqual(empty.accounts, []);
+    assert.deepEqual(empty.appliedActionIds, []);
+    assert.equal(empty.pullOnly, undefined);
+
+    const pullOnly = readMailSyncPush({ pullOnly: true });
+    assert.equal(pullOnly.pullOnly, true);
+    assert.deepEqual(pullOnly.messages, []);
+    assert.deepEqual(pullOnly.appliedActionIds, []);
+  });
+
   it("accepts a matching bearer secret and HMAC signature", () => {
     const secret = "grove-secret";
     const rawBody = JSON.stringify({ messages: [] });
@@ -235,6 +248,21 @@ describe("mail store", () => {
     });
     state = await store.readMailState();
     assert.equal(state.messages.find((message) => message.externalId === "g-1")?.isUnread, false);
+
+    const inspected = await store.applyMailSync({
+      accounts: [],
+      messages: [],
+      appliedActionIds: [],
+      pullOnly: true,
+    });
+    assert.equal(inspected.pendingActions.some((action) => action.id === queued.action.id), true);
+
+    const emptyPush = await store.applyMailSync({
+      accounts: [],
+      messages: [],
+      appliedActionIds: [],
+    });
+    assert.equal(emptyPush.pendingActions.some((action) => action.id === queued.action.id), true);
 
     const applied = await store.applyMailSync({
       accounts: [],

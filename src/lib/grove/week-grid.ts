@@ -21,11 +21,12 @@ export type BotAvatarLayout = {
   overflowCount: number;
 };
 
-export function weekGridMetrics(gridWidth: number, gutterPx = TIME_GUTTER_PX): WeekGridMetrics {
+export function weekGridMetrics(gridWidth: number, gutterPx = TIME_GUTTER_PX, dayCount = DAY_COLUMN_COUNT): WeekGridMetrics {
   const safeGrid = Number.isFinite(gridWidth) ? Math.max(0, gridWidth) : 0;
   const gutter = Number.isFinite(gutterPx) ? Math.max(0, gutterPx) : TIME_GUTTER_PX;
   const daysWidth = Math.max(0, safeGrid - gutter);
-  const columnWidth = daysWidth / DAY_COLUMN_COUNT;
+  const columns = Number.isFinite(dayCount) && dayCount > 0 ? Math.floor(dayCount) : DAY_COLUMN_COUNT;
+  const columnWidth = daysWidth / columns;
   const blockWidth = Math.max(0, columnWidth - BLOCK_EDGE_GUTTER_PX * 2);
   return {
     gridWidth: safeGrid,

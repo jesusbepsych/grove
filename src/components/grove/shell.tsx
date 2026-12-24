@@ -201,13 +201,17 @@ export function visibleCalendarRange(
 ): { timeMin: string; timeMax: string } {
   const anchor = cursor ? parseISO(cursor) : now;
   const visibleStart =
-    view === "week"
-      ? startOfWeek(anchor, { weekStartsOn })
-      : startOfWeek(startOfMonth(anchor), { weekStartsOn });
+    view === "day"
+      ? startOfDay(anchor)
+      : view === "week"
+        ? startOfWeek(anchor, { weekStartsOn })
+        : startOfWeek(startOfMonth(anchor), { weekStartsOn });
   const visibleEnd =
-    view === "week"
-      ? addDays(startOfWeek(anchor, { weekStartsOn }), 7)
-      : addDays(endOfWeek(endOfMonth(anchor), { weekStartsOn }), 1);
+    view === "day"
+      ? addDays(startOfDay(anchor), 1)
+      : view === "week"
+        ? addDays(startOfWeek(anchor, { weekStartsOn }), 7)
+        : addDays(endOfWeek(endOfMonth(anchor), { weekStartsOn }), 1);
   const timeMin = addDays(min([startOfDay(now), visibleStart]), -1);
   const timeMax = addDays(max([addDays(startOfDay(now), 28), visibleEnd]), 1);
   return { timeMin: timeMin.toISOString(), timeMax: timeMax.toISOString() };

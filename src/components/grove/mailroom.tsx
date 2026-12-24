@@ -1,5 +1,5 @@
 import { formatDistanceToNowStrict, parseISO } from "date-fns";
-import { Archive, CalendarPlus, Mail, MailOpen, MoreHorizontal, NotebookPen, RefreshCw, Reply, Star } from "lucide-react";
+import { CalendarPlus, Mail, MailOpen, MoreHorizontal, NotebookPen, RefreshCw, Reply, Star, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { isStaticPagesRuntime } from "@/lib/grove/google-calendar";
@@ -238,6 +238,14 @@ export function Mailroom({
           {openMessage ? (
             <MailActionBar
               message={openMessage}
+              onCloseInbox={() => {
+                setSelectedEmail(null);
+                setOpenMessageId(null);
+                setFilter("all");
+                setQuery("");
+                setReplyOpen(false);
+                setSearchPulse((current) => settleMailSearchPulse(current));
+              }}
               onTriage={(actionType) => void triage(openMessage, actionType)}
               onJot={() => {
                 addJot(jotTitleFromMail(openMessage), selectedDay, "none");
@@ -254,7 +262,7 @@ export function Mailroom({
           ) : null}
 
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Mail filters">
-            {MAIL_FILTERS.map((item) => (
+            {MAIL_FILTERS.filter((item) => item !== "archived").map((item) => (
               <button
                 key={item}
                 type="button"
@@ -353,12 +361,14 @@ export function Mailroom({
 
 function MailActionBar({
   message,
+  onCloseInbox,
   onTriage,
   onJot,
   onCalendar,
   onReply,
 }: {
   message: MailMessage;
+  onCloseInbox: () => void;
   onTriage: (actionType: MailAction["actionType"]) => void;
   onJot: () => void;
   onCalendar: () => void;
@@ -389,6 +399,16 @@ function MailActionBar({
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2" data-mail-actions="true">
+      <button
+        type="button"
+        className="mail-close-inbox inline-flex size-8 min-h-8 min-w-8 items-center justify-center rounded-full text-[#dc2626] hover:bg-red-50"
+        aria-label="Close inbox"
+        title="Close inbox"
+        data-mail-close-inbox="true"
+        onClick={onCloseInbox}
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
       <Button
         variant="quiet"
         data-mail-mark-read="true"
@@ -420,11 +440,6 @@ function MailActionBar({
               label={message.isStarred ? "Unstar" : "Star"}
               icon={<Star className={cn("size-4", message.isStarred && "fill-clay text-clay")} />}
               onClick={() => run(() => onTriage(message.isStarred ? "unstar" : "star"))}
-            />
-            <MailMenuItem
-              label={message.isArchived ? "Unarchive" : "Archive"}
-              icon={<Archive className="size-4" />}
-              onClick={() => run(() => onTriage(message.isArchived ? "unarchive" : "archive"))}
             />
             <MailMenuItem label="Turn into Jot" icon={<NotebookPen className="size-4" />} onClick={() => run(onJot)} />
             <MailMenuItem label="Send to Calendar" icon={<CalendarPlus className="size-4" />} onClick={() => run(onCalendar)} />

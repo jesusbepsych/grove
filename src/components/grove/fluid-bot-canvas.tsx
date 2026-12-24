@@ -1121,6 +1121,11 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       instances.delete(runtime);
       runtime.gsapHandle?.kill();
       gsapCtx.revert();
+      if (!instances.size && rafHandle) {
+        cancelAnimationFrame(rafHandle);
+        rafHandle = 0;
+        lastTick = 0;
+      }
       runtimeRef.current = null;
       if (runtime.gl) {
         if (runtime.texture) runtime.gl.deleteTexture(runtime.texture);

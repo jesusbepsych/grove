@@ -1,12 +1,13 @@
-import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Link, Outlet, Scripts, useRouter } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { ClockProvider } from "@/components/grove/clock";
 import { LiveStatusProvider } from "@/lib/grove/use-bot-live-status";
 import { GroveMotionProvider } from "@/components/grove/bot-motion-ui";
 import { Shell } from "@/components/grove/shell";
+import { installImmediateRouteCommit, type ImmediateCommitRouter } from "@/lib/grove/immediate-route-commit";
 import appCss from "../styles.css?url";
 
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path.replace(/^\//, "")}`;
@@ -39,6 +40,15 @@ export const Route = createRootRoute({
   notFoundComponent: NotFound,
 });
 
+function ImmediateRouteCommit() {
+  const router = useRouter();
+  // Transitioner reassigns startTransition while rendering, so reinstall after each paint.
+  useLayoutEffect(() => {
+    installImmediateRouteCommit(router as ImmediateCommitRouter);
+  });
+  return null;
+}
+
 function RootComponent() {
   const [client] = useState(
     () =>
@@ -53,6 +63,7 @@ function RootComponent() {
       </head>
       <body>
         <PreviewHostBridge />
+        <ImmediateRouteCommit />
         <AuthProvider>
           <QueryClientProvider client={client}>
             <ClockProvider>

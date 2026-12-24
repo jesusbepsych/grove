@@ -51,6 +51,7 @@ export type WalkSheetDecisionInput = {
 export const WALK_SHEET_CROSSFADE_SEC = 0.18;
 export const WALK_FPS_MIN_RATIO = 0.78;
 export const WALK_FPS_MAX_RATIO = 1.28;
+export const HOVER_WALK_OVERFLOW_RATIO = 0.22;
 
 const WALK_FRAME_SIZE = 320;
 const BRAMBLE_WALK_BASELINE_Y = 306;
@@ -288,15 +289,10 @@ export function alignHoverClipToIdle(
 ): SpriteDrawRect {
   const contentTop = clip.contentTopRatio ?? 0;
   const contentBottom = clip.contentBottomRatio ?? clip.baselineYRatio;
-  const contentLeft = clip.contentLeftRatio ?? 0;
-  const contentRight = clip.contentRightRatio ?? 1;
   const clipContentH = Math.max(0.05, contentBottom - contentTop);
-  const clipContentW = Math.max(0.05, contentRight - contentLeft);
   const idleCharH = Math.max(1, (idleBBox.maxY - idleBBox.minY) * idle.drawH);
-  const idleCharW = Math.max(1, (idleBBox.maxX - idleBBox.minX) * idle.drawW);
-  const scale = Math.min(idleCharH / (clipContentH * clip.frameHeight), idleCharW / (clipContentW * clip.frameWidth));
-  const dh = clip.frameHeight * scale;
-  const dw = clip.frameWidth * scale;
+  const dh = idleCharH / clipContentH;
+  const dw = dh * (clip.frameWidth / clip.frameHeight);
   const idleCenterY = idle.drawY + ((idleBBox.minY + idleBBox.maxY) / 2) * idle.drawH;
   const contentCenterY = (contentTop + contentBottom) / 2;
   return {
@@ -305,6 +301,10 @@ export function alignHoverClipToIdle(
     dw,
     dh,
   };
+}
+
+export function hoverWalkOverflowPad(cssW: number, cssH: number): number {
+  return Math.max(8, Math.ceil(Math.min(cssW, cssH) * HOVER_WALK_OVERFLOW_RATIO));
 }
 
 export function crossfadeToward(current: number, target: number, dtSec: number, durationSec = WALK_SHEET_CROSSFADE_SEC): number {

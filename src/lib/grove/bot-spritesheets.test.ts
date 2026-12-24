@@ -300,21 +300,20 @@ describe("sprite-sheet frame math", () => {
     assert.ok(Math.abs(contentCenterY - idleCenterY) < 0.05);
     assert.ok(contentTop >= 0, "flight content stays inside the canvas top");
     assert.ok(contentBot <= canvas, "flight content stays inside the canvas bottom");
-    assert.ok(contentLeft >= 0, "flight wings stay inside the canvas left");
-    assert.ok(contentRight <= canvas, "flight wings stay inside the canvas right");
-    assert.ok(contentBot < idleBot - 1, "hover alignment does not snap Moss onto the idle ground line");
-    assert.ok(Math.abs(contentBot - idleBot) > 1);
-    assert.ok(Math.abs(groundedWouldPinY - idleBot) > 1);
-    assert.ok(contentRight - contentLeft <= idleRight - idleLeft + 0.05);
-    assert.ok(contentBot - contentTop <= idleBot - idleTop + 0.05);
+    assert.ok(Math.abs(contentBot - contentTop - (idleBot - idleTop)) < 0.05, "flight height matches idle hover height");
+    assert.ok(contentBot < idleBot + 0.05);
+    assert.ok(Math.abs(groundedWouldPinY - idleBot) > 1, "hover alignment does not reuse a y=305 ground pin");
+    assert.ok(contentRight - contentLeft > idleRight - idleLeft, "wide wingbeats extend past the idle silhouette");
 
     for (const size of [72, 96, 128, 176]) {
       const sized = alignedWalkDrawRect({ canvasW: size, canvasH: size, characterId: "moss", clip });
+      const pad = Math.max(8, Math.ceil(size * 0.22));
       const top = sized.dy + (clip.contentTopRatio ?? 0) * sized.dh;
       const bot = sized.dy + (clip.contentBottomRatio ?? clip.baselineYRatio) * sized.dh;
       const left = sized.dx + (clip.contentLeftRatio ?? 0) * sized.dw;
       const right = sized.dx + (clip.contentRightRatio ?? 1) * sized.dw;
-      assert.ok(top >= 0 && bot <= size && left >= 0 && right <= size, `moss flight clips at ${size}px`);
+      assert.ok(top >= 0 && bot <= size, `moss flight clips vertically at ${size}px`);
+      assert.ok(left >= -pad && right <= size + pad, `moss wings clip past hover overflow at ${size}px`);
     }
   });
 });

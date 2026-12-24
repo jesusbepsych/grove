@@ -58,6 +58,10 @@ const PIPPIN_WALK_BASELINE_Y = 306;
 const PIPPIN_WALK_CONTENT_TOP_Y = 28;
 const SNIP_WALK_BASELINE_Y = 306;
 const SNIP_WALK_CONTENT_TOP_Y = 43;
+const LEDGER_WALK_BASELINE_Y = 305;
+const LEDGER_WALK_CONTENT_TOP_Y = 25;
+const TALLOW_WALK_BASELINE_Y = 305;
+const TALLOW_WALK_CONTENT_TOP_Y = 24;
 
 export const BOT_SPRITE_SHEETS: Partial<Record<BotCharacterId, BotSpriteSheetConfig>> = {
   bramble: {
@@ -106,6 +110,30 @@ export const BOT_SPRITE_SHEETS: Partial<Record<BotCharacterId, BotSpriteSheetCon
       baselineYRatio: SNIP_WALK_BASELINE_Y / WALK_FRAME_SIZE,
       naturalFacing: "right",
       contentTopRatio: SNIP_WALK_CONTENT_TOP_Y / WALK_FRAME_SIZE,
+    },
+  },
+  ledger: {
+    walk: {
+      src: "/bots/ledger-walk-sheet.webp",
+      frames: 12,
+      frameWidth: WALK_FRAME_SIZE,
+      frameHeight: WALK_FRAME_SIZE,
+      fps: 12,
+      baselineYRatio: LEDGER_WALK_BASELINE_Y / WALK_FRAME_SIZE,
+      naturalFacing: "left",
+      contentTopRatio: LEDGER_WALK_CONTENT_TOP_Y / WALK_FRAME_SIZE,
+    },
+  },
+  tallow: {
+    walk: {
+      src: "/bots/tallow-walk-sheet.webp",
+      frames: 12,
+      frameWidth: WALK_FRAME_SIZE,
+      frameHeight: WALK_FRAME_SIZE,
+      fps: 10,
+      baselineYRatio: TALLOW_WALK_BASELINE_Y / WALK_FRAME_SIZE,
+      naturalFacing: "left",
+      contentTopRatio: TALLOW_WALK_CONTENT_TOP_Y / WALK_FRAME_SIZE,
     },
   },
 };

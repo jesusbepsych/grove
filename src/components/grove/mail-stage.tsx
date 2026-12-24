@@ -196,7 +196,8 @@ export function MailStage({
               unreadCount={unread}
               facing={actor.facing}
               walking={walking}
-              className="mail-courier-figure"
+              reducedMotion={reducedMotion}
+              indoor={actor.indoor}
               label=""
             />
             <span className="mail-courier-pill">

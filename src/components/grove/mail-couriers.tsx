@@ -1,6 +1,15 @@
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import type { CourierPose, MailPersona } from "@/lib/grove/mail";
+import {
+  alignedMailWalkDrawRect,
+  mailSpriteFrameIndex,
+  mailSpriteFrameSourceRect,
+  mailWalkClipFor,
+  mailWalkSheetFlip,
+  mailWalkSheetSrc,
+  shouldPlayMailWalkSheet,
+} from "@/lib/grove/mail-spritesheets";
 
 const CAST: Record<
   MailPersona,
@@ -40,6 +49,8 @@ export function MailCourier({
   label,
   facing = 1,
   walking = false,
+  reducedMotion = false,
+  indoor = false,
 }: {
   persona: MailPersona;
   pose: CourierPose;
@@ -48,41 +59,147 @@ export function MailCourier({
   label: string;
   facing?: 1 | -1;
   walking?: boolean;
+  reducedMotion?: boolean;
+  indoor?: boolean;
 }) {
   const uid = useId().replace(/:/g, "");
   const ink = CAST[persona];
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
+  const phaseRef = useRef(0);
+  const clip = mailWalkClipFor(persona);
+  const walkSrc = mailWalkSheetSrc(persona);
+  const [sheetLoaded, setSheetLoaded] = useState(false);
+  const playWalk = shouldPlayMailWalkSheet({
+    persona,
+    walking,
+    sheetLoaded,
+    reducedMotion,
+    indoor,
+    pose,
+  });
+
+  useEffect(() => {
+    if (!walkSrc) return;
+    let cancelled = false;
+    const image = new Image();
+    image.decoding = "async";
+    image.onload = () => {
+      if (cancelled) return;
+      imageRef.current = image;
+      setSheetLoaded(true);
+    };
+    image.onerror = () => {
+      if (cancelled) return;
+      imageRef.current = null;
+      setSheetLoaded(false);
+    };
+    image.src = walkSrc;
+    return () => {
+      cancelled = true;
+    };
+  }, [walkSrc]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap || !clip) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const draw = (elapsedSec: number) => {
+      const cssW = Math.max(1, wrap.clientWidth);
+      const cssH = Math.max(1, wrap.clientHeight);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelW = Math.max(1, Math.round(cssW * dpr));
+      const pixelH = Math.max(1, Math.round(cssH * dpr));
+      if (canvas.width !== pixelW || canvas.height !== pixelH) {
+        canvas.width = pixelW;
+        canvas.height = pixelH;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cssW, cssH);
+      const image = imageRef.current;
+      if (!playWalk || !image) {
+        canvas.dataset.walkFrame = "";
+        return;
+      }
+      const frame = mailSpriteFrameIndex(elapsedSec, clip.fps, clip.frames);
+      const source = mailSpriteFrameSourceRect(clip, frame);
+      const dest = alignedMailWalkDrawRect({ cssW, cssH, persona, clip });
+      const flip = mailWalkSheetFlip(facing, clip.naturalFacing);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.save();
+      if (flip < 0) {
+        ctx.translate(cssW, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(image, source.sx, source.sy, source.sw, source.sh, dest.dx, dest.dy, dest.dw, dest.dh);
+      ctx.restore();
+      canvas.dataset.walkFrame = String(frame);
+    };
+
+    if (!playWalk) {
+      phaseRef.current = 0;
+      draw(0);
+      return;
+    }
+
+    let frame = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      phaseRef.current += Math.max(0, (now - last) / 1000);
+      last = now;
+      draw(phaseRef.current);
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [clip, facing, persona, playWalk]);
+
   return (
-    <svg
-      viewBox="0 0 160 188"
-      className={cn("mail-courier", className)}
-      data-persona={persona}
-      data-pose={pose}
-      data-facing={facing === 1 ? "right" : "left"}
-      data-walking={walking ? "true" : "false"}
-      role="img"
-      aria-hidden={label ? undefined : true}
-      aria-label={label || undefined}
+    <span
+      ref={wrapRef}
+      className={cn("mail-courier-figure", className)}
+      data-walk-sheet={playWalk ? "playing" : sheetLoaded ? "ready" : walkSrc ? "loading" : "none"}
+      data-sprite-locomotion={playWalk ? "walk" : "svg"}
     >
-      <defs>
-        <linearGradient id={`${uid}-cloth`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor={ink.cloth} />
-          <stop offset="1" stopColor={ink.clothDeep} />
-        </linearGradient>
-      </defs>
-      <ellipse className="mail-shadow" cx="80" cy="176" rx="38" ry="6" fill="rgba(26,43,40,0.12)" />
-      <g transform={facing === -1 ? "translate(160 0) scale(-1 1)" : undefined}>
-        <g className="mail-actor">
-          {pose === "sleep" ? <SleepingFigure persona={persona} ink={ink} uid={uid} /> : <StandingFigure persona={persona} pose={pose} ink={ink} uid={uid} unreadCount={unreadCount} />}
+      <svg
+        viewBox="0 0 160 188"
+        className="mail-courier"
+        data-persona={persona}
+        data-pose={pose}
+        data-facing={facing === 1 ? "right" : "left"}
+        data-walking={walking ? "true" : "false"}
+        data-walk-sheet={playWalk ? "playing" : "svg"}
+        role="img"
+        aria-hidden={label ? undefined : true}
+        aria-label={label || undefined}
+      >
+        <defs>
+          <linearGradient id={`${uid}-cloth`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor={ink.cloth} />
+            <stop offset="1" stopColor={ink.clothDeep} />
+          </linearGradient>
+        </defs>
+        <ellipse className="mail-shadow" cx="80" cy="176" rx="38" ry="6" fill="rgba(26,43,40,0.12)" />
+        <g transform={facing === -1 ? "translate(160 0) scale(-1 1)" : undefined}>
+          <g className="mail-actor">
+            {pose === "sleep" ? <SleepingFigure persona={persona} ink={ink} uid={uid} /> : <StandingFigure persona={persona} pose={pose} ink={ink} uid={uid} unreadCount={unreadCount} />}
+          </g>
         </g>
-      </g>
-      {pose === "sleep" ? (
-        <g className="mail-zzz" fill="#5c6d69" fontFamily="Fraunces, Georgia, serif" fontSize="13">
-          <text x="112" y="58">z</text>
-          <text className="mail-zzz-b" x="124" y="46">z</text>
-          <text className="mail-zzz-c" x="136" y="34">Z</text>
-        </g>
-      ) : null}
-    </svg>
+        {pose === "sleep" ? (
+          <g className="mail-zzz" fill="#5c6d69" fontFamily="Fraunces, Georgia, serif" fontSize="13">
+            <text x="112" y="58">z</text>
+            <text className="mail-zzz-b" x="124" y="46">z</text>
+            <text className="mail-zzz-c" x="136" y="34">Z</text>
+          </g>
+        ) : null}
+      </svg>
+      {clip ? <canvas ref={canvasRef} className="mail-courier-walk" aria-hidden="true" /> : null}
+    </span>
   );
 }
 

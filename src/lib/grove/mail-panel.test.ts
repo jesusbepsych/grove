@@ -22,16 +22,20 @@ describe("mail panel layout", () => {
     const mailroom = readFileSync(new URL("../../components/grove/mailroom.tsx", import.meta.url), "utf8");
     const searchAt = mailroom.indexOf('data-mail-search="true"');
     const actionsAt = mailroom.indexOf('data-mail-actions="true"');
+    const closeAt = mailroom.indexOf('data-mail-close-inbox="true"');
     const markAt = mailroom.indexOf('data-mail-mark-read="true"');
     const moreAt = mailroom.indexOf('data-mail-more-actions="true"');
     const readerAt = mailroom.indexOf("data-mail-reader=");
 
     assert.ok(searchAt >= 0 && actionsAt > searchAt);
-    assert.ok(markAt > actionsAt);
+    assert.ok(closeAt > actionsAt);
+    assert.ok(markAt > closeAt);
     assert.ok(moreAt > markAt);
     assert.ok(readerAt > moreAt);
     assert.match(mailroom, /Mark as read/);
     assert.match(mailroom, /Mark as unread/);
+    assert.match(mailroom, /aria-label="Close inbox"/);
+    assert.match(mailroom, /title="Close inbox"/);
     assert.match(mailroom, /MoreHorizontal/);
     assert.match(mailroom, /aria-label="More mail actions"/);
     assert.match(mailroom, /data-mail-action-menu="true"/);
@@ -39,6 +43,9 @@ describe("mail panel layout", () => {
     assert.match(mailroom, /Send to Calendar/);
     assert.match(mailroom, /label="Reply"/);
     assert.match(mailroom, /useEscape\(menuOpen/);
+    assert.doesNotMatch(mailroom, /label=\{message\.isArchived \? "Unarchive" : "Archive"\}/);
+    assert.doesNotMatch(mailroom, />\s*Archive\s*</);
+    assert.doesNotMatch(mailroom, /Unarchive/);
 
     const reader = mailroom.slice(mailroom.indexOf("function MailReader"));
     assert.doesNotMatch(reader, /Mark as read|Turn into Jot|Send to Calendar|Unstar|Unarchive/);

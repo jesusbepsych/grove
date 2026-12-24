@@ -9,12 +9,12 @@ import {
   parseISO,
   startOfMonth,
   startOfWeek,
+  subDays,
   subMonths,
   subWeeks,
 } from "date-fns";
-import { calendarHeaderTitle, dayInfoTitle } from "@/lib/grove/calendar-header";
+import { calendarFilterCount, dayInfoTitle } from "@/lib/grove/calendar-header";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   dayKey,
@@ -75,12 +75,12 @@ import { EventOverflowChip } from "./event-overflow";
 import { TimedEventBlock } from "./timed-event-block";
 import { Robot } from "./robot";
 import { Roster } from "./roster-strip";
-import { CalendarSyncPill } from "./calendar-sync-pill";
+import { CalendarHeader } from "./calendar-header";
 import { HomeLiveRunChip } from "./live-run";
 import { EventEditor, type EditorState } from "./event-editor";
 import { Mailroom } from "./mailroom";
 import { eventsFor } from "./shell";
-import { Button, fieldClass } from "./ui";
+import { Button, fieldClass, useEscape } from "./ui";
 
 export function CalendarBoard({ now }: { now: Date }) {
   const view = useGrove((state) => state.view);
@@ -108,6 +108,7 @@ export function CalendarBoard({ now }: { now: Date }) {
   const [editor, setEditor] = useState<EditorState | null>(null);
   const today = dayKey(now);
   const railTouched = useRef(false);
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!useGrove.getState().selected) {
@@ -136,13 +137,49 @@ export function CalendarBoard({ now }: { now: Date }) {
 
   useEffect(() => {
     if (!filtersOpen) return;
-    document.getElementById("calendar-filters")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    document.getElementById("filter-panel")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [filtersOpen]);
 
+  useEscape(filtersOpen, () => {
+    setFiltersOpen(false);
+    filtersButtonRef.current?.focus();
+  });
+
+  useEffect(() => {
+    if (editor) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        if (target.isContentEditable) return;
+        const tag = target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      }
+      if (event.key === "n" || event.key === "N") {
+        event.preventDefault();
+        setEditor({ mode: "create", date: selected || today });
+      } else if (event.key === "/") {
+        event.preventDefault();
+        useGrove.getState().setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editor, selected, today]);
+
   const shift = (dir: -1 | 1) => {
-    const next = view === "week"
-      ? (dir < 0 ? subWeeks(focus, 1) : addWeeks(focus, 1))
-      : (dir < 0 ? subMonths(focus, 1) : addMonths(focus, 1));
+    const next =
+      view === "day"
+        ? dir < 0
+          ? subDays(focus, 1)
+          : addDays(focus, 1)
+        : view === "week"
+          ? dir < 0
+            ? subWeeks(focus, 1)
+            : addWeeks(focus, 1)
+          : dir < 0
+            ? subMonths(focus, 1)
+            : addMonths(focus, 1);
     setCursor(dayKey(next));
   };
 
@@ -155,62 +192,27 @@ export function CalendarBoard({ now }: { now: Date }) {
         <HomeLiveRunChip />
         <JotComposer selected={selected || today} />
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-paper p-3 shadow-card sm:p-4">
-          <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-2xl sm:text-3xl">
-              {calendarHeaderTitle(focus)}
-            </h2>
-            <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
-              <CalendarSyncPill />
-              <button
-                type="button"
-                className="h-11 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"
-                onClick={() => setEditor({ mode: "create", date: selected || today })}
-              >
-                New event
-              </button>
-              <button
-                type="button"
-                className="inline-flex size-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-mist"
-                onClick={() => useGrove.getState().setSearchOpen(true)}
-                aria-label="Search"
-              >
-                <Search className="size-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="h-11 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"
-                aria-expanded={filtersOpen}
-                onClick={() => setFiltersOpen((open) => !open)}
-              >
-                Filters
-              </button>
-              <button
-                type="button"
-                className="h-11 rounded-full px-3 text-sm text-teal-deep transition-colors hover:bg-mist"
-                aria-pressed={railOpen}
-                aria-controls="day-rail"
-                onClick={() => {
-                  railTouched.current = true;
-                  setRailOpen(!railOpen);
-                }}
-              >
-                {railOpen ? "Hide day" : "Day"}
-              </button>
-              <div className="flex items-center gap-1">
-                <Button variant="quiet" className="size-11 px-0" onClick={() => shift(-1)} aria-label="Previous">
-                  ‹
-                </Button>
-                <Button variant="quiet" className="h-11" onClick={() => { setCursor(today); setSelected(today); }}>
-                  Today
-                </Button>
-                <Button variant="quiet" className="size-11 px-0" onClick={() => shift(1)} aria-label="Next">
-                  ›
-                </Button>
-              </div>
-            </div>
-          </div>
+          <CalendarHeader
+            now={now}
+            focus={focus}
+            today={today}
+            view={view}
+            filtersOpen={filtersOpen}
+            filterCount={calendarFilterCount(sources)}
+            filtersButtonRef={filtersButtonRef}
+            onView={setView}
+            onPrev={() => shift(-1)}
+            onNext={() => shift(1)}
+            onToday={() => {
+              setCursor(today);
+              setSelected(today);
+            }}
+            onSearch={() => useGrove.getState().setSearchOpen(true)}
+            onToggleFilters={() => setFiltersOpen((open) => !open)}
+            onNewEvent={() => setEditor({ mode: "create", date: selected || today })}
+          />
           <div
-            id="calendar-filters"
+            id="filter-panel"
             className="fold relative z-20 shrink-0 scroll-mb-32"
             data-open={filtersOpen ? "true" : "false"}
             inert={filtersOpen ? undefined : true}
@@ -220,22 +222,18 @@ export function CalendarBoard({ now }: { now: Date }) {
                 <SourceToggle on={sources.bots} onClick={() => toggleSource("bots")} label="Bots" />
                 <SourceToggle on={sources.events} onClick={() => toggleSource("events")} label="Calendar" />
                 <SourceToggle on={sources.jots} onClick={() => toggleSource("jots")} label="Jots" />
-                <div className="flex rounded-full bg-cream p-1" role="group" aria-label="Calendar view">
-                  {(["week", "month"] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setView(mode)}
-                      className={cn(
-                        "h-9 rounded-full px-3 text-sm capitalize",
-                        view === mode ? "bg-teal text-paper" : "text-mute",
-                      )}
-                      aria-pressed={view === mode}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  aria-pressed={railOpen}
+                  aria-controls="day-rail"
+                  onClick={() => {
+                    railTouched.current = true;
+                    setRailOpen(!railOpen);
+                  }}
+                  className={cn("h-9 rounded-full px-3 text-sm", railOpen ? "bg-teal text-paper" : "bg-paper text-mute shadow-card")}
+                >
+                  Day panel
+                </button>
                 <span className="text-xs text-mute">
                   {calendarMode === "live" && remote === "google"
                     ? "Google Calendar"
@@ -253,8 +251,19 @@ export function CalendarBoard({ now }: { now: Date }) {
             </p>
           ) : null}
           <div className="min-h-0 flex-1 overflow-auto pb-3" data-calendar-scroll="true">
-          {view === "week" ? (
+          {view === "month" ? (
+            <MonthGrid
+              now={now}
+              focus={focus}
+              weekStartsOn={weekStartsOn}
+              selected={selected || today}
+              bots={sources.bots ? activeBots : []}
+              events={sources.events ? events : []}
+              jots={sources.jots ? jots : []}
+            />
+          ) : (
             <WeekGrid
+              dayCount={view === "day" ? 1 : 7}
               now={now}
               focus={focus}
               weekStartsOn={weekStartsOn}
@@ -264,16 +273,6 @@ export function CalendarBoard({ now }: { now: Date }) {
               jots={sources.jots ? jots : []}
               railOpen={railOpen}
               onEdit={(event) => setEditor({ mode: "edit", event })}
-            />
-          ) : (
-            <MonthGrid
-              now={now}
-              focus={focus}
-              weekStartsOn={weekStartsOn}
-              selected={selected || today}
-              bots={sources.bots ? activeBots : []}
-              events={sources.events ? events : []}
-              jots={sources.jots ? jots : []}
             />
           )}
           </div>
@@ -423,17 +422,23 @@ function MonthGrid(props: GridProps) {
   );
 }
 
+function gridColumns(dayCount: number) {
+  return `3.25rem repeat(${dayCount}, minmax(${dayCount === 1 ? "0" : "4.5rem"}, 1fr))`;
+}
+
 function WeekGrid(props: GridProps) {
-  const start = startOfWeek(props.focus, { weekStartsOn: props.weekStartsOn });
-  const days = Array.from({ length: 7 }, (_, index) => addDays(start, index));
-  const names = weekdayNames(props.weekStartsOn);
+  const dayCount = props.dayCount === 1 ? 1 : 7;
+  const start = dayCount === 1 ? props.focus : startOfWeek(props.focus, { weekStartsOn: props.weekStartsOn });
+  const days = Array.from({ length: dayCount }, (_, index) => addDays(start, index));
+  const names = dayCount === 1 ? [format(props.focus, "EEE")] : weekdayNames(props.weekStartsOn);
+  const columns = gridColumns(dayCount);
   const hours = Array.from({ length: END_HOUR - START_HOUR }, (_, index) => START_HOUR + index);
   const nowMinutes = props.now.getHours() * 60 + props.now.getMinutes();
   const nowVisible = nowMinutes >= START_HOUR * 60 && nowMinutes <= END_HOUR * 60;
   return (
-    <div className="min-h-0 overflow-x-auto" data-week-grid="true">
+    <div className="min-h-0 overflow-x-auto" data-week-grid="true" data-day-count={dayCount}>
       <div className="w-full">
-        <div className="grid grid-cols-[3.25rem_repeat(7,minmax(4.5rem,1fr))] border-b border-line/70">
+        <div className="grid border-b border-line/70" style={{ gridTemplateColumns: columns }}>
           <div />
           {days.map((date, index) => {
             const key = dayKey(date);
@@ -455,9 +460,9 @@ function WeekGrid(props: GridProps) {
           })}
         </div>
         <div
-          className="grid grid-cols-[3.25rem_repeat(7,minmax(4.5rem,1fr))] overflow-visible border-b border-line/70"
+          className="grid overflow-visible border-b border-line/70"
           data-all-day-row="true"
-          style={{ minHeight: allDayRowHeight(days, props.events, props.jots) }}
+          style={{ minHeight: allDayRowHeight(days, props.events, props.jots), gridTemplateColumns: columns }}
         >
           <div className="px-1 py-1 text-[11px] leading-6 text-mute">all day</div>
           {days.map((date) => {
@@ -496,6 +501,7 @@ function WeekGrid(props: GridProps) {
           jots={props.jots}
           railOpen={Boolean(props.railOpen)}
           onEdit={props.onEdit}
+          dayCount={dayCount}
         />
       </div>
     </div>
@@ -514,6 +520,7 @@ function WeekHours({
   jots,
   railOpen,
   onEdit,
+  dayCount,
 }: {
   days: Date[];
   hours: number[];
@@ -526,6 +533,7 @@ function WeekHours({
   jots: Jot[];
   railOpen: boolean;
   onEdit?: (event: GEvent) => void;
+  dayCount: number;
 }) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [metrics, setMetrics] = useState<WeekGridMetrics>(() => weekGridMetrics(0));
@@ -567,8 +575,8 @@ function WeekHours({
   return (
     <div
       ref={gridRef}
-      className="relative grid grid-cols-[3.25rem_repeat(7,minmax(4.5rem,1fr))]"
-      style={{ height: totalHourHeight(heights) }}
+      className="relative grid"
+      style={{ height: totalHourHeight(heights), gridTemplateColumns: gridColumns(dayCount) }}
       data-week-hours="true"
       data-column-width={metrics.columnWidth || undefined}
       data-block-width={metrics.blockWidth || undefined}
@@ -860,6 +868,7 @@ type GridProps = {
   jots: Jot[];
   railOpen?: boolean;
   onEdit?: (event: GEvent) => void;
+  dayCount?: 1 | 7;
 };
 
 function DayCell({

@@ -107,7 +107,7 @@ export type GEvent = {
 
 export type CalendarSyncMode = "live" | "sample";
 
-export type ViewMode = "week" | "month";
+export type ViewMode = "day" | "week" | "month";
 
 export type WeekStart = 0 | 1;
 

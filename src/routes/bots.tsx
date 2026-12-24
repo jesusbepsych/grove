@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Clock, Heart } from "lucide-react";
+import { Clock, Heart, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BotDescriptor } from "@/components/grove/bot-descriptor";
 import { Retire, RoutineEditor } from "@/components/grove/bot-panel";
@@ -371,10 +371,13 @@ function RosterCard({
                   type="button"
                   onClick={toggleSchedule}
                   aria-expanded={expanded}
-                  className="h-9 rounded-full px-3 text-xs text-teal-deep transition-colors hover:bg-mist"
+                  aria-label="Hide schedule"
+                  title="Hide schedule"
+                  className="inline-flex size-8 min-h-8 min-w-8 items-center justify-center rounded-full text-[#dc2626] transition-colors hover:bg-red-50"
                   data-schedule-toggle=""
+                  data-hide-schedule=""
                 >
-                  Hide schedule
+                  <X className="size-4" aria-hidden="true" />
                 </button>
               </div>
             </div>

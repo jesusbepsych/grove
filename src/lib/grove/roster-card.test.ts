@@ -35,7 +35,10 @@ describe("roster card source", () => {
     assert.match(botsPage, /scrollIntoView\(\{ behavior: "smooth", block: "nearest" \}\)/);
     assert.match(botsPage, /data-portrait="56"/);
     assert.match(botsPage, /data-next-row/);
-    assert.match(botsPage, /Hide schedule/);
+    assert.match(botsPage, /aria-label="Hide schedule"/);
+    assert.match(botsPage, /title="Hide schedule"/);
+    assert.match(botsPage, /data-hide-schedule=""/);
+    assert.doesNotMatch(botsPage, />\s*Hide schedule\s*</);
     assert.match(styles, /\.roster-schedule-scroll \{[\s\S]*flex: 1;[\s\S]*min-height: 0;[\s\S]*overflow-y: auto;/);
   });
 });

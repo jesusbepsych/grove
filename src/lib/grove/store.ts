@@ -423,6 +423,7 @@ export const useGrove = create<GroveState>()(
           botsSource: live ? "live" : "sample",
           liveSnapshot: current.liveSnapshot,
           railOpen: current.railOpen,
+          view: incoming.view === "day" || incoming.view === "week" || incoming.view === "month" ? incoming.view : current.view,
         } as typeof current;
       },
       partialize: (state) => ({

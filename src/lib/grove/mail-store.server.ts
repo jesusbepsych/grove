@@ -29,6 +29,11 @@ async function db(): Promise<Sql> {
   return getSql();
 }
 
+async function ownerIdForWrite(): Promise<string> {
+  const { currentGroveOwnerId } = await import("./grove-owner.server.ts");
+  return currentGroveOwnerId();
+}
+
 type AccountRow = {
   email: string;
   label: string;
@@ -137,14 +142,15 @@ function rowToAction(row: ActionRow): MailAction {
   };
 }
 
-export async function ensureMailAccounts(): Promise<void> {
+export async function ensureMailAccounts(userId?: string): Promise<void> {
   const sql = await db();
+  const ownerId = userId ?? (await ownerIdForWrite());
   for (const seed of MAIL_ACCOUNT_SEEDS) {
     await sql.query(
-      `insert into mail_accounts (email, label, persona, connected, unread_count, updated_at)
-       values ($1, $2, $3, false, 0, now())
+      `insert into mail_accounts (email, label, persona, connected, unread_count, updated_at, user_id)
+       values ($1, $2, $3, false, 0, now(), $4)
        on conflict (email) do nothing`,
-      [seed.email, seed.label, seed.persona],
+      [seed.email, seed.label, seed.persona, ownerId],
     );
   }
 }
@@ -161,22 +167,32 @@ async function recomputeUnread(accountEmail: string): Promise<number> {
   return unread;
 }
 
-export async function readMailState(): Promise<MailState> {
-  await ensureMailAccounts();
+export async function readMailState(userId?: string): Promise<MailState> {
+  if (userId) {
+    const { claimGroveOwner } = await import("./grove-owner.server.ts");
+    await claimGroveOwner(userId);
+  }
+  await ensureMailAccounts(userId);
   const sql = await db();
+  const ownerParams = userId ? [userId] : [];
   const accounts = await sql.query<AccountRow>(
-    "select email, label, persona, connected, last_synced_at, unread_count, updated_at from mail_accounts",
+    `select email, label, persona, connected, last_synced_at, unread_count, updated_at from mail_accounts${
+      userId ? " where user_id = $1" : ""
+    }`,
+    ownerParams,
   );
   accounts.sort((a, b) => MAIL_ACCOUNT_SEEDS.findIndex((seed) => seed.email === a.email) - MAIL_ACCOUNT_SEEDS.findIndex((seed) => seed.email === b.email));
   const messages = await sql.query<MessageRow>(
     `select id, account_email, external_id, thread_id, from_name, from_email, to_email, subject, snippet, body_text,
             received_at, is_unread, is_starred, is_archived, updated_at
-     from mail_messages
+     from mail_messages${userId ? " where user_id = $1" : ""}
      order by received_at desc`,
+    ownerParams,
   );
   const pending = await sql.query<ActionRow>(
     `select id, account_email, message_id, external_id, action_type, payload_json, status, created_at, applied_at
-     from mail_actions where status = 'pending' order by created_at asc`,
+     from mail_actions where status = 'pending'${userId ? " and user_id = $1" : ""} order by created_at asc`,
+    ownerParams,
   );
   const pendingActions = pending.map(rowToAction);
   return {
@@ -187,19 +203,27 @@ export async function readMailState(): Promise<MailState> {
   };
 }
 
-export async function queueMailAction(input: MailActionInput): Promise<{ action: MailAction; state: MailState }> {
-  await ensureMailAccounts();
+export async function queueMailAction(
+  input: MailActionInput,
+  userId?: string,
+): Promise<{ action: MailAction; state: MailState }> {
+  if (userId) {
+    const { claimGroveOwner } = await import("./grove-owner.server.ts");
+    await claimGroveOwner(userId);
+  }
+  await ensureMailAccounts(userId);
   const sql = await db();
   const accountEmail = normalizeMailEmail(input.accountEmail);
   if (!isKnownMailAccount(accountEmail)) throw new Error("Unknown mail account.");
+  const ownerId = userId ?? (await ownerIdForWrite());
 
   let message: MessageRow | undefined;
   if (input.messageId) {
     const rows = await sql.query<MessageRow>(
       `select id, account_email, external_id, thread_id, from_name, from_email, to_email, subject, snippet, body_text,
               received_at, is_unread, is_starred, is_archived, updated_at
-       from mail_messages where id = $1 and account_email = $2`,
-      [input.messageId, accountEmail],
+       from mail_messages where id = $1 and account_email = $2${userId ? " and user_id = $3" : ""}`,
+      userId ? [input.messageId, accountEmail, userId] : [input.messageId, accountEmail],
     );
     message = rows[0];
     if (!message) throw new Error("That letter is no longer here.");
@@ -210,16 +234,18 @@ export async function queueMailAction(input: MailActionInput): Promise<{ action:
     await sql.query(
       `update mail_messages
        set is_unread = $3, is_starred = $4, is_archived = $5, updated_at = now()
-       where id = $1 and account_email = $2`,
-      [message.id, accountEmail, next.isUnread, next.isStarred, next.isArchived],
+       where id = $1 and account_email = $2${userId ? " and user_id = $6" : ""}`,
+      userId
+        ? [message.id, accountEmail, next.isUnread, next.isStarred, next.isArchived, userId]
+        : [message.id, accountEmail, next.isUnread, next.isStarred, next.isArchived],
     );
     await recomputeUnread(accountEmail);
   }
 
   const actionId = crypto.randomUUID();
   await sql.query(
-    `insert into mail_actions (id, account_email, message_id, external_id, action_type, payload_json, status, created_at)
-     values ($1, $2, $3, $4, $5, $6, 'pending', now())`,
+    `insert into mail_actions (id, account_email, message_id, external_id, action_type, payload_json, status, created_at, user_id)
+     values ($1, $2, $3, $4, $5, $6, 'pending', now(), $7)`,
     [
       actionId,
       accountEmail,
@@ -227,10 +253,11 @@ export async function queueMailAction(input: MailActionInput): Promise<{ action:
       message?.external_id ?? null,
       input.actionType,
       JSON.stringify(input.payload ?? {}),
+      ownerId,
     ],
   );
 
-  const state = await readMailState();
+  const state = await readMailState(userId);
   const action = state.pendingActions.find((item) => item.id === actionId);
   if (!action) throw new Error("Could not queue that mail action.");
   if (!sqlForTests) {
@@ -266,6 +293,7 @@ async function pendingFlagsFor(accountEmail: string, messageId: string, current:
 
 export async function applyMailSync(push: MailSyncPush): Promise<{ ok: true; pendingActions: MailAction[] }> {
   await ensureMailAccounts();
+  const ownerId = await ownerIdForWrite();
   if (push.pullOnly) {
     const state = await readMailState();
     return { ok: true, pendingActions: state.pendingActions };
@@ -277,13 +305,14 @@ export async function applyMailSync(push: MailSyncPush): Promise<{ ok: true; pen
     const seed = seedForEmail(account.email);
     if (!seed) continue;
     await sql.query(
-      `insert into mail_accounts (email, label, persona, connected, last_synced_at, unread_count, updated_at)
-       values ($1, $2, $3, $4, $5, $6, now())
+      `insert into mail_accounts (email, label, persona, connected, last_synced_at, unread_count, updated_at, user_id)
+       values ($1, $2, $3, $4, $5, $6, now(), $7)
        on conflict (email) do update set
          label = excluded.label,
          persona = excluded.persona,
          connected = excluded.connected,
          last_synced_at = coalesce(excluded.last_synced_at, mail_accounts.last_synced_at, now()),
+         user_id = case when mail_accounts.user_id = '' then excluded.user_id else mail_accounts.user_id end,
          updated_at = now()`,
       [
         account.email,
@@ -292,6 +321,7 @@ export async function applyMailSync(push: MailSyncPush): Promise<{ ok: true; pen
         account.connected !== false,
         account.lastSyncedAt || syncedAt,
         account.unreadCount ?? 0,
+        ownerId,
       ],
     );
   }
@@ -316,8 +346,8 @@ export async function applyMailSync(push: MailSyncPush): Promise<{ ok: true; pen
     await sql.query(
       `insert into mail_messages (
          id, account_email, external_id, thread_id, from_name, from_email, to_email, subject, snippet, body_text,
-         received_at, is_unread, is_starred, is_archived, updated_at
-       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, now())
+         received_at, is_unread, is_starred, is_archived, updated_at, user_id
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, now(), $15)
        on conflict (id) do update set
          thread_id = excluded.thread_id,
          from_name = excluded.from_name,
@@ -330,6 +360,7 @@ export async function applyMailSync(push: MailSyncPush): Promise<{ ok: true; pen
          is_unread = excluded.is_unread,
          is_starred = excluded.is_starred,
          is_archived = excluded.is_archived,
+         user_id = case when mail_messages.user_id = '' then excluded.user_id else mail_messages.user_id end,
          updated_at = now()`,
       [
         id,
@@ -346,6 +377,7 @@ export async function applyMailSync(push: MailSyncPush): Promise<{ ok: true; pen
         isUnread,
         isStarred,
         isArchived,
+        ownerId,
       ],
     );
     await sql.query(

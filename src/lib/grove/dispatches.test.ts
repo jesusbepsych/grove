@@ -106,8 +106,13 @@ describe("dispatch payloads", () => {
 describe("dispatch store", () => {
   it("upserts idempotently, keeps a read flag, and marks one or all read", async () => {
     const pg = new PGlite();
+    await pg.exec(readFileSync(new URL("../../../migrations/0006_mailroom.sql", import.meta.url), "utf8"));
     await pg.exec(readFileSync(new URL("../../../migrations/0007_bot_dispatches.sql", import.meta.url), "utf8"));
-    setDispatchSqlForTests(toSql(pg));
+    await pg.exec(readFileSync(new URL("../../../migrations/0009_mail_dispatch_owner.sql", import.meta.url), "utf8"));
+    const sql = toSql(pg);
+    setDispatchSqlForTests(sql);
+    const { setGroveOwnerSqlForTests } = await import("./grove-owner.server.ts");
+    setGroveOwnerSqlForTests(sql);
     try {
       const first = await upsertDispatches([
         {
@@ -158,6 +163,7 @@ describe("dispatch store", () => {
       assert.equal(marked.unreadByBotId.pip ?? 0, 0);
     } finally {
       setDispatchSqlForTests(null);
+      setGroveOwnerSqlForTests(null);
       await pg.close();
     }
   });

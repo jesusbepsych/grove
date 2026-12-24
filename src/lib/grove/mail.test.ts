@@ -175,6 +175,8 @@ describe("mail store", () => {
     const { readFile } = await import("node:fs/promises");
     const pg = new PGlite();
     await pg.exec(await readFile(new URL("../../../migrations/0006_mailroom.sql", import.meta.url), "utf8"));
+    await pg.exec(await readFile(new URL("../../../migrations/0007_bot_dispatches.sql", import.meta.url), "utf8"));
+    await pg.exec(await readFile(new URL("../../../migrations/0009_mail_dispatch_owner.sql", import.meta.url), "utf8"));
     const sql = Object.assign(
       async () => {
         throw new Error("tagged SQL is unused in this test");
@@ -184,7 +186,9 @@ describe("mail store", () => {
       },
     );
     const store = await import("./mail-store.server.ts");
+    const owner = await import("./grove-owner.server.ts");
     store.setMailSqlForTests(sql as never);
+    owner.setGroveOwnerSqlForTests(sql as never);
 
     const seeded = await store.readMailState();
     assert.equal(seeded.accounts.length, 3);
@@ -272,6 +276,7 @@ describe("mail store", () => {
     assert.equal(applied.pendingActions.some((action) => action.id === queued.action.id), false);
 
     store.setMailSqlForTests(null);
+    owner.setGroveOwnerSqlForTests(null);
     await pg.close();
   });
 });

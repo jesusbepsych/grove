@@ -123,6 +123,7 @@ export type MailSyncPush = {
   accounts: MailSyncAccountInput[];
   messages: MailSyncMessageInput[];
   appliedActionIds: string[];
+  pullOnly?: boolean;
 };
 
 export type MailActionInput = {
@@ -280,7 +281,8 @@ export function readMailSyncPush(input: unknown): MailSyncPush {
   if (accounts.length > 20 || messages.length > 2000 || appliedActionIds.length > 500) {
     throw new Error("Sync payload is too large.");
   }
-  return { accounts, messages, appliedActionIds };
+  const pullOnly = body.pullOnly === true || body.pull_only === true;
+  return pullOnly ? { accounts, messages, appliedActionIds, pullOnly: true } : { accounts, messages, appliedActionIds };
 }
 
 function readSyncAccount(value: unknown): MailSyncAccountInput {

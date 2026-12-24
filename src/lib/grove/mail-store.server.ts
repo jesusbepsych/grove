@@ -233,6 +233,17 @@ export async function queueMailAction(input: MailActionInput): Promise<{ action:
   const state = await readMailState();
   const action = state.pendingActions.find((item) => item.id === actionId);
   if (!action) throw new Error("Could not queue that mail action.");
+  if (!sqlForTests) {
+    const { enqueueMailroomActionsWebhook } = await import("./mail-actions-trigger.server.ts");
+    enqueueMailroomActionsWebhook({
+      event: "mailroom_action",
+      actionType: action.actionType,
+      accountId: action.accountEmail,
+      messageId: action.messageId,
+      queuedAt: action.createdAt,
+      actionId: action.id,
+    });
+  }
   return { action, state };
 }
 
@@ -255,6 +266,10 @@ async function pendingFlagsFor(accountEmail: string, messageId: string, current:
 
 export async function applyMailSync(push: MailSyncPush): Promise<{ ok: true; pendingActions: MailAction[] }> {
   await ensureMailAccounts();
+  if (push.pullOnly) {
+    const state = await readMailState();
+    return { ok: true, pendingActions: state.pendingActions };
+  }
   const sql = await db();
   const syncedAt = new Date().toISOString();
 

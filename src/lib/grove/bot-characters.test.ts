@@ -15,13 +15,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const botsDir = join(root, "public/bots");
 
 const EXPECTED_HASHES: Record<string, string> = {
-  "bramble.webp": "e73aeb6ed78968ca067a81306fd0c6ddb9b7e664aa843ef5374accea44681af0",
-  "snip.webp": "fc9fccc009e9ae5aa8e2f96b96472b8f218f3f5b8a9d7a277bc53593fa997dbc",
-  "ember.webp": "5b00e7e4bdca6009ef80c3a2faea52443817cee4b86c8d1a231dc470a850fdfc",
-  "ledger.webp": "656afc13eb309d796b14365db3758a1e6884ceec4ee16fe029fe7fa6321e5d70",
-  "pippin.webp": "f802dc9deb05e7c2ccbbc3fc996275d958e984ff7b749ec6a16f8204d539016d",
-  "moss.webp": "0bc6a9b34bc061c4be8248d1a7f1010b4eb9c6e26081ef243d47cdb755d94928",
-  "tallow.webp": "5c62844957e957f8a328319af10de43ab6665b5ed086b55e578195226f4660dc",
+  "bramble.webp": "238a15fe743d163d4b0ade2bd0d22c757a6d33b7e192adcd73b7c57aff33ba60",
+  "snip.webp": "13fb14200218872425408527973b57fa9e9840c0822de856b479e61d742fc2c0",
+  "ember.webp": "fdf0ac67f38c289eb1ea2587752c739e10b657a63219b9bff67df572d0f22f09",
+  "ledger.webp": "fc78133c98f88c179ce2cdb714b6078c4eb6cae838f10129b9eeb548658e552a",
+  "pippin.webp": "2928bcbfaa04a2115f6f82b481938f88c62df8fc3d8838d843bc823f37edf70f",
+  "moss.webp": "7d6f535c563e9335210e5a760a38d5f90bb93e18192b3318768aadd868bcb538",
+  "tallow.webp": "53d6ba93f829de6344f709004782b5094213e655f0d2dd801ef904b1a183a667",
 };
 
 describe("illustrated bot characters", () => {
@@ -76,6 +76,7 @@ describe("illustrated bot characters", () => {
   it("keeps decoded WebP sprites and removes every base64 staging file", () => {
     const files = readdirSync(botsDir);
     assert.equal(files.some((file) => file.endsWith(".webp.b64") || file.endsWith(".b64")), false);
+    assert.equal(readdirSync(join(root, "public")).includes("bots-fierce"), false);
     for (const [file, hash] of Object.entries(EXPECTED_HASHES)) {
       assert.equal(files.includes(file), true);
       const digest = createHash("sha256").update(readFileSync(join(botsDir, file))).digest("hex");

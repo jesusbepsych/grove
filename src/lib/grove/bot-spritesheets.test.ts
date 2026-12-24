@@ -54,7 +54,7 @@ function assertWalkSheetAsset(file: string, hash: string) {
 }
 
 describe("bot sprite-sheet registry", () => {
-  it("configures Bramble, Ember, Pippin, Snip, Ledger, and Tallow's approved 12-frame walk sheets", () => {
+  it("configures all 7 Grove bots' approved 12-frame walk sheets", () => {
     const bramble = botWalkClipFor("bramble");
     assert.ok(bramble);
     assert.equal(bramble.src, "/bots/bramble-walk-sheet.webp");
@@ -129,13 +129,30 @@ describe("bot sprite-sheet registry", () => {
     assert.equal(botWalkSheetSrc("tallow", { baseUrl: "/" }), "/bots/tallow-walk-sheet.webp");
     assert.equal(botWalkSheetSrc("tallow", { baseUrl: "/grove/" }), "/grove/bots/tallow-walk-sheet.webp");
 
+    const moss = botWalkClipFor("moss");
+    assert.ok(moss);
+    assert.equal(moss.src, "/bots/moss-walk-sheet.webp");
+    assert.equal(moss.frames, 12);
+    assert.equal(moss.frameWidth, 320);
+    assert.equal(moss.frameHeight, 320);
+    assert.equal(moss.fps, 12);
+    assert.equal(moss.naturalFacing, "left");
+    assert.equal(moss.baselineYRatio, 298 / 320);
+    assert.equal(moss.contentTopRatio, 75 / 320);
+    assert.equal(moss.contentBottomRatio, 298 / 320);
+    assert.equal(moss.contentLeftRatio, 21 / 320);
+    assert.equal(moss.contentRightRatio, 297 / 320);
+    assert.ok(moss.baselineYRatio < 0.95, "Moss stays aerial instead of ground-pinned at y=305");
+    assert.equal(botWalkSheetSrc("moss", { baseUrl: "/" }), "/bots/moss-walk-sheet.webp");
+    assert.equal(botWalkSheetSrc("moss", { baseUrl: "/grove/" }), "/grove/bots/moss-walk-sheet.webp");
+
     for (const id of BOT_CHARACTER_IDS) {
-      if (id === "bramble" || id === "ember" || id === "pippin" || id === "snip" || id === "ledger" || id === "tallow") continue;
-      assert.equal(botSpriteSheetFor(id), undefined);
-      assert.equal(botWalkClipFor(id), undefined);
-      assert.equal(botWalkSheetSrc(id), null);
+      assert.ok(botSpriteSheetFor(id), id);
+      assert.ok(botWalkClipFor(id), id);
+      assert.ok(botWalkSheetSrc(id), id);
     }
-    assert.deepEqual(Object.keys(BOT_SPRITE_SHEETS), ["bramble", "ember", "pippin", "snip", "ledger", "tallow"]);
+    assert.deepEqual(Object.keys(BOT_SPRITE_SHEETS), ["bramble", "ember", "pippin", "snip", "ledger", "tallow", "moss"]);
+    assert.equal(BOT_CHARACTER_IDS.length, 7);
   });
 
   it("keeps the approved transparent walk sheets on disk at 3840×320", () => {
@@ -145,6 +162,7 @@ describe("bot sprite-sheet registry", () => {
     assertWalkSheetAsset("snip-walk-sheet.webp", "5dbccc7f1c380d31e283b30ac55ec1a2e605f21a86874cd11d5e0cd625589146");
     assertWalkSheetAsset("ledger-walk-sheet.webp", "d35bed6cf333cd29e7d39fc52ac6a4aed8c7cd792da850f35f021130aacdba5e");
     assertWalkSheetAsset("tallow-walk-sheet.webp", "389bf3420267c7b4e5217695c2d9ea9104c739863d74957868690bd52336a350");
+    assertWalkSheetAsset("moss-walk-sheet.webp", "b5b02173b142c5af5ddd2c6e3127e51ca94f2510c2efad8c20d72247dd5428b3");
   });
 });
 
@@ -178,7 +196,7 @@ describe("sprite-sheet frame math", () => {
     assert.deepEqual(rect, { sx: 1600, sy: 0, sw: 320, sh: 320 });
     assert.deepEqual(spriteFrameSourceRect(clip, 12), { sx: 0, sy: 0, sw: 320, sh: 320 });
 
-    for (const characterId of ["pippin", "snip", "ledger"] as const) {
+    for (const characterId of ["pippin", "snip", "ledger", "moss"] as const) {
       const walk = botWalkClipFor(characterId)!;
       let walkPhase = 0;
       walkPhase = advanceWalkPhase(walkPhase, 1 / 12, 12);
@@ -218,10 +236,12 @@ describe("sprite-sheet frame math", () => {
     const snip = botWalkClipFor("snip")!;
     const ledger = botWalkClipFor("ledger")!;
     const tallow = botWalkClipFor("tallow")!;
+    const moss = botWalkClipFor("moss")!;
     assert.equal(pippin.naturalFacing, "left");
     assert.equal(snip.naturalFacing, "right");
     assert.equal(ledger.naturalFacing, "left");
     assert.equal(tallow.naturalFacing, "left");
+    assert.equal(moss.naturalFacing, "left");
     assert.equal(walkSheetFlipX(pippin.naturalFacing, 1), -1);
     assert.equal(walkSheetFlipX(pippin.naturalFacing, -1), 1);
     assert.equal(walkSheetLocalFlip(pippin.naturalFacing), -1);
@@ -234,6 +254,9 @@ describe("sprite-sheet frame math", () => {
     assert.equal(walkSheetFlipX(tallow.naturalFacing, 1), -1);
     assert.equal(walkSheetFlipX(tallow.naturalFacing, -1), 1);
     assert.equal(walkSheetLocalFlip(tallow.naturalFacing), -1);
+    assert.equal(walkSheetFlipX(moss.naturalFacing, 1), -1);
+    assert.equal(walkSheetFlipX(moss.naturalFacing, -1), 1);
+    assert.equal(walkSheetLocalFlip(moss.naturalFacing), -1);
   });
 
   it("aligns configured walk feet and visual height to each idle contain frame", () => {
@@ -252,6 +275,47 @@ describe("sprite-sheet frame math", () => {
       assert.ok(Math.abs(walk.dx + walk.dw / 2 - canvas / 2) < 0.01, characterId);
     }
   });
+
+  it("aligns Moss's aerial flight sheet to the idle hover frame without ground-snap or clipping", () => {
+    const clip = botWalkClipFor("moss")!;
+    const rig = getBotRig("moss");
+    assert.equal(rig.hovering, true);
+    assert.equal(rig.groundY, null);
+    const canvas = 200;
+    const idle = containFrame(canvas, canvas, rig.width, rig.height);
+    const flight = alignedWalkDrawRect({ canvasW: canvas, canvasH: canvas, characterId: "moss", clip });
+    const idleTop = idle.drawY + rig.bbox.minY * idle.drawH;
+    const idleBot = idle.drawY + rig.bbox.maxY * idle.drawH;
+    const idleLeft = idle.drawX + rig.bbox.minX * idle.drawW;
+    const idleRight = idle.drawX + rig.bbox.maxX * idle.drawW;
+    const idleCenterY = (idleTop + idleBot) / 2;
+    const contentTop = flight.dy + (clip.contentTopRatio ?? 0) * flight.dh;
+    const contentBot = flight.dy + (clip.contentBottomRatio ?? clip.baselineYRatio) * flight.dh;
+    const contentLeft = flight.dx + (clip.contentLeftRatio ?? 0) * flight.dw;
+    const contentRight = flight.dx + (clip.contentRightRatio ?? 1) * flight.dw;
+    const contentCenterY = (contentTop + contentBot) / 2;
+    const groundedWouldPinY = flight.dy + (305 / 320) * flight.dh;
+
+    assert.ok(Math.abs(flight.dx + flight.dw / 2 - canvas / 2) < 0.01);
+    assert.ok(Math.abs(contentCenterY - idleCenterY) < 0.05);
+    assert.ok(contentTop >= 0, "flight content stays inside the canvas top");
+    assert.ok(contentBot <= canvas, "flight content stays inside the canvas bottom");
+    assert.ok(Math.abs(contentBot - contentTop - (idleBot - idleTop)) < 0.05, "flight height matches idle hover height");
+    assert.ok(contentBot < idleBot + 0.05);
+    assert.ok(Math.abs(groundedWouldPinY - idleBot) > 1, "hover alignment does not reuse a y=305 ground pin");
+    assert.ok(contentRight - contentLeft > idleRight - idleLeft, "wide wingbeats extend past the idle silhouette");
+
+    for (const size of [72, 96, 128, 176]) {
+      const sized = alignedWalkDrawRect({ canvasW: size, canvasH: size, characterId: "moss", clip });
+      const pad = Math.max(8, Math.ceil(size * 0.22));
+      const top = sized.dy + (clip.contentTopRatio ?? 0) * sized.dh;
+      const bot = sized.dy + (clip.contentBottomRatio ?? clip.baselineYRatio) * sized.dh;
+      const left = sized.dx + (clip.contentLeftRatio ?? 0) * sized.dw;
+      const right = sized.dx + (clip.contentRightRatio ?? 1) * sized.dw;
+      assert.ok(top >= 0 && bot <= size, `moss flight clips vertically at ${size}px`);
+      assert.ok(left >= -pad && right <= size + pad, `moss wings clip past hover overflow at ${size}px`);
+    }
+  });
 });
 
 describe("sprite-sheet fallback", () => {
@@ -268,6 +332,8 @@ describe("sprite-sheet fallback", () => {
     assert.equal(walkSheetFallbackReason(decision({ characterId: "ledger" })), null);
     assert.equal(shouldPlayWalkSheet(decision({ characterId: "tallow" })), true);
     assert.equal(walkSheetFallbackReason(decision({ characterId: "tallow" })), null);
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss" })), true);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "moss" })), null);
   });
 
   it("falls back to FluidBotCanvas while loading, idle, tiny, reduced-motion, or unconfigured", () => {
@@ -282,8 +348,6 @@ describe("sprite-sheet fallback", () => {
     assert.equal(walkSheetFallbackReason(decision({ reducedMotion: true })), "reduced-motion");
     assert.equal(shouldPlayWalkSheet(decision({ roamStage: "chip", sizePx: 24 })), false);
     assert.equal(shouldPlayWalkSheet(decision({ fluid: false })), false);
-    assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss" })), false);
-    assert.equal(walkSheetFallbackReason(decision({ characterId: "moss" })), "unconfigured");
     assert.equal(shouldPlayWalkSheet(decision({ characterId: "ember", sheetLoaded: false })), false);
     assert.equal(walkSheetFallbackReason(decision({ characterId: "ember", sheetLoaded: false })), "loading");
     assert.equal(shouldPlayWalkSheet(decision({ characterId: "pippin", sheetLoaded: false })), false);
@@ -308,6 +372,14 @@ describe("sprite-sheet fallback", () => {
     assert.equal(walkSheetFallbackReason(decision({ characterId: "ledger", roamStage: "chip", sizePx: 24 })), "tiny");
     assert.equal(shouldPlayWalkSheet(decision({ characterId: "tallow", roamStage: "chip", sizePx: 24 })), false);
     assert.equal(walkSheetFallbackReason(decision({ characterId: "tallow", roamStage: "chip", sizePx: 24 })), "tiny");
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", sheetLoaded: false })), false);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "moss", sheetLoaded: false })), "loading");
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", mode: "idle" })), false);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "moss", mode: "idle" })), "idle-rig");
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", reducedMotion: true })), false);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "moss", reducedMotion: true })), "reduced-motion");
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", roamStage: "chip", sizePx: 24 })), false);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "moss", roamStage: "chip", sizePx: 24 })), "tiny");
   });
 
   it("crossfades walk-sheet opacity without overshooting", () => {

@@ -56,6 +56,7 @@ import {
   botWalkClipFor,
   botWalkSheetSrc,
   crossfadeToward,
+  hoverWalkOverflowPad,
   roamSpeedRatio,
   shouldPlayWalkSheet,
   spriteFrameIndex,
@@ -100,6 +101,7 @@ type InstanceRuntime = {
   canvas: HTMLCanvasElement;
   overlay: HTMLCanvasElement;
   walkCanvas: HTMLCanvasElement | null;
+  walkPad: number;
   host: HTMLElement;
   rig: BotRig;
   pose: BotPose;
@@ -683,23 +685,35 @@ function resizeRuntime(runtime: InstanceRuntime) {
   runtime.dpr = dpr;
   const pixelW = Math.max(1, Math.round(cssW * dpr));
   const pixelH = Math.max(1, Math.round(cssH * dpr));
+  const walkPad = runtime.rig.hovering ? hoverWalkOverflowPad(cssW, cssH) : 0;
+  runtime.walkPad = walkPad;
+  const walkCssW = cssW + walkPad * 2;
+  const walkCssH = cssH + walkPad * 2;
+  const walkPixelW = Math.max(1, Math.round(walkCssW * dpr));
+  const walkPixelH = Math.max(1, Math.round(walkCssH * dpr));
   if (runtime.canvas.width !== pixelW || runtime.canvas.height !== pixelH) {
     runtime.canvas.width = pixelW;
     runtime.canvas.height = pixelH;
     runtime.overlay.width = pixelW;
     runtime.overlay.height = pixelH;
-    if (runtime.walkCanvas) {
-      runtime.walkCanvas.width = pixelW;
-      runtime.walkCanvas.height = pixelH;
-    }
+  }
+  if (runtime.walkCanvas && (runtime.walkCanvas.width !== walkPixelW || runtime.walkCanvas.height !== walkPixelH)) {
+    runtime.walkCanvas.width = walkPixelW;
+    runtime.walkCanvas.height = walkPixelH;
   }
   runtime.canvas.style.width = `${cssW}px`;
   runtime.canvas.style.height = `${cssH}px`;
   runtime.overlay.style.width = `${cssW}px`;
   runtime.overlay.style.height = `${cssH}px`;
   if (runtime.walkCanvas) {
-    runtime.walkCanvas.style.width = `${cssW}px`;
-    runtime.walkCanvas.style.height = `${cssH}px`;
+    runtime.walkCanvas.style.left = `${-walkPad}px`;
+    runtime.walkCanvas.style.top = `${-walkPad}px`;
+    runtime.walkCanvas.style.right = "auto";
+    runtime.walkCanvas.style.bottom = "auto";
+    runtime.walkCanvas.style.width = `${walkCssW}px`;
+    runtime.walkCanvas.style.height = `${walkCssH}px`;
+    runtime.walkCanvas.style.maxWidth = "none";
+    runtime.walkCanvas.style.maxHeight = "none";
   }
   ensureMesh(runtime, Math.min(cssW, cssH));
 }
@@ -720,12 +734,14 @@ function drawWalkSheet(runtime: InstanceRuntime) {
     clip,
   });
   const dpr = runtime.dpr;
+  const pad = runtime.walkPad;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, runtime.cssW, runtime.cssH);
+  ctx.clearRect(0, 0, runtime.cssW + pad * 2, runtime.cssH + pad * 2);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   const flip = walkSheetLocalFlip(clip.naturalFacing);
   ctx.save();
+  ctx.translate(pad, pad);
   if (flip < 0) {
     ctx.translate(runtime.cssW, 0);
     ctx.scale(-1, 1);
@@ -966,6 +982,7 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       canvas,
       overlay,
       walkCanvas,
+      walkPad: 0,
       host,
       rig,
       pose: poseRef.current,

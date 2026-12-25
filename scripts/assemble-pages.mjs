@@ -14,6 +14,7 @@ const out = resolve(root, ".output/public");
 const ROUTES = [
   ["/", "index.html"],
   ["/bots", "bots/index.html"],
+  ["/marketplace", "marketplace/index.html"],
   ["/memoire", "memoire/index.html"],
   ["/settings", "settings/index.html"],
 ];

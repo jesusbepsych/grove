@@ -11,7 +11,7 @@ import {
   startOfMonth,
   startOfWeek,
 } from "date-fns";
-import { BookOpen, Bot, CalendarDays, Search, Settings } from "lucide-react";
+import { BookOpen, Bot, CalendarDays, Search, Settings, Store } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { loadSyncedCalendar } from "@/lib/grove/calendar.functions";
@@ -34,10 +34,11 @@ import { SearchDialog } from "./search-dialog";
 import { useEscape } from "./ui";
 
 const NAV = [
-  { to: "/", label: "Calendar", icon: CalendarDays },
-  { to: "/bots", label: "Bot roster", icon: Bot },
-  { to: "/memoire", label: "Memoire", icon: BookOpen },
-  { to: "/settings", label: "Settings", icon: Settings },
+  { to: "/", label: "Calendar", short: "Cal", icon: CalendarDays },
+  { to: "/bots", label: "Bot roster", short: "Bots", icon: Bot },
+  { to: "/marketplace", label: "Marketplace", short: "Market", icon: Store },
+  { to: "/memoire", label: "Memoire", short: "Notes", icon: BookOpen },
+  { to: "/settings", label: "Settings", short: "More", icon: Settings },
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -104,7 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
               )}
             >
               <Icon className="size-5" aria-hidden="true" />
-              {item.label.split(" ")[0]}
+              {item.short}
             </Link>
           );
         })}

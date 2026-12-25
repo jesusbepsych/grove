@@ -24,7 +24,8 @@ export const BOARD_FOOT_INSET = 8;
 export const BOARD_OFFSET = 6;
 export const BOARD_FONT = 11;
 export const BOARD_GAP = 6;
-export const BOARD_ROTATION = 1.5;
+export const BOARD_ROTATION = 0.6;
+const BOARD_TILTS = [0.45, 0.6, 0.35, 0.55, 0.4] as const;
 export const ARROW_POINT = 7;
 export const SCENE_EDGE_INSET = 8;
 export const LONG_PRESS_MS = 400;
@@ -81,7 +82,7 @@ export function sceneDensity(width: number): SceneDensity {
 }
 
 export function boardRotation(index: number): number {
-  return index % 2 === 0 ? BOARD_ROTATION : -BOARD_ROTATION;
+  return BOARD_TILTS[index % BOARD_TILTS.length] ?? BOARD_ROTATION;
 }
 
 export function rotatedBoardBox(
@@ -96,8 +97,8 @@ export function rotatedBoardBox(
   };
 }
 
-export function boardSlotHeight(width = BOARD_WIDTH): number {
-  return Math.ceil(rotatedBoardBox(width).height);
+export function boardSlotHeight(width = BOARD_WIDTH, degrees = BOARD_ROTATION): number {
+  return Math.ceil(rotatedBoardBox(width, BOARD_HEIGHT, degrees).height);
 }
 
 export function boardPitch(width = BOARD_WIDTH): number {
@@ -106,7 +107,8 @@ export function boardPitch(width = BOARD_WIDTH): number {
 
 export function postHeight(boardCount: number, width = BOARD_WIDTH): number {
   const count = Math.max(1, boardCount);
-  const stack = BOARD_TOP_INSET + count * boardSlotHeight(width) + (count - 1) * BOARD_STACK_GAP + BOARD_FOOT_INSET;
+  const slots = Array.from({ length: count }, (_, index) => boardSlotHeight(width, boardRotation(index)));
+  const stack = BOARD_TOP_INSET + slots.reduce((sum, slot) => sum + slot, 0) + (count - 1) * BOARD_STACK_GAP + BOARD_FOOT_INSET;
   return Math.ceil(Math.max(POST_HEIGHT_COMPACT, stack));
 }
 

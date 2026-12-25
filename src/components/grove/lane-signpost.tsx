@@ -104,7 +104,6 @@ export function LaneSignpost() {
   );
   const stale = market.stale || market.status === "error";
   const boardWidth = boardWidthForScene(sceneWidth);
-  const slotHeight = boardSlotHeight(boardWidth);
   const leftPercent = signpostLeftPercent(sceneWidth, boardWidth);
 
   const openMarketplace = useCallback(
@@ -418,7 +417,7 @@ export function LaneSignpost() {
             key={boardKey(board)}
             board={board}
             index={index}
-            slotHeight={slotHeight}
+            slotHeight={boardSlotHeight(boardWidth, boardRotation(index))}
             width={boardWidth}
             stale={stale}
             exiting={ghost?.coin.coinId === (board.kind === "coin" || board.kind === "top" ? board.coin.coinId : "")}

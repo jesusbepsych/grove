@@ -160,17 +160,19 @@ describe("lane signpost labels and prices", () => {
     assert.ok(box.height > BOARD_HEIGHT);
     assert.ok(boardPitch() >= box.height + BOARD_STACK_GAP);
     assert.ok(boardPitch() >= box.height + 4);
-    assert.ok(postHeight(5) >= 8 + 5 * box.height + 4 * BOARD_STACK_GAP);
-    assert.ok(postHeight(4) >= 8 + 4 * box.height + 3 * BOARD_STACK_GAP);
+    const slots = [0, 1, 2, 3, 4].map((index) => Math.ceil(rotatedBoardBox(BOARD_WIDTH, BOARD_HEIGHT, boardRotation(index)).height));
+    assert.ok(postHeight(5) >= 8 + slots.reduce((sum, slot) => sum + slot, 0) + 4 * BOARD_STACK_GAP);
+    assert.ok(postHeight(4) >= 8 + slots.slice(0, 4).reduce((sum, slot) => sum + slot, 0) + 3 * BOARD_STACK_GAP);
     const phoneWidth = boardWidthForScene(334);
     assert.ok(phoneWidth >= 132);
     assert.ok(signpostLeftPercent(334, phoneWidth) < 62);
   });
 
-  it("alternates board rotation by index", () => {
-    assert.equal(boardRotation(0), 1.5);
-    assert.equal(boardRotation(1), -1.5);
-    assert.equal(boardRotation(2), 1.5);
+  it("keeps every board on the same slight tilt", () => {
+    for (let index = 0; index < 5; index += 1) {
+      assert.ok(boardRotation(index) > 0);
+      assert.ok(boardRotation(index) <= 0.6);
+    }
   });
 });
 

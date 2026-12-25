@@ -1,0 +1,244 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import type { CoinQuote, WatchlistCoin } from "./crypto.ts";
+import {
+  BOARD_HEIGHT,
+  BOARD_PITCH,
+  BOARD_PITCH_COMPACT,
+  BOARD_WIDTH,
+  LONG_PRESS_MS,
+  POST_HEIGHT,
+  POST_HEIGHT_COMPACT,
+  boardAriaLabel,
+  boardRotation,
+  coinBoardAriaLabel,
+  endLongPress,
+  fireLongPress,
+  formatBoardPrice,
+  moveLongPress,
+  nextBoardFocusId,
+  placeUnpinMenu,
+  postHeight,
+  sceneDensity,
+  signpostBoards,
+  spokenPrice,
+  startLongPress,
+} from "./lane-signpost.ts";
+
+function coin(id: string, symbol: string, pinnedHome = true): WatchlistCoin {
+  return {
+    coinId: id,
+    symbol,
+    name: symbol,
+    iconUrl: "",
+    sortOrder: 0,
+    pinnedHome,
+  };
+}
+
+function quote(id: string, price: number, change24h: number): CoinQuote {
+  return {
+    id,
+    symbol: id.toUpperCase(),
+    name: id,
+    image: "",
+    price,
+    change1h: 0,
+    change24h,
+    change7d: 0,
+    sparkline: [],
+    marketCap: null,
+    rank: null,
+    lastUpdated: null,
+  };
+}
+
+describe("lane signpost boards", () => {
+  it("renders a browse board when nothing is pinned", () => {
+    const boards = signpostBoards([], [], "full");
+    assert.deepEqual(boards, [{ kind: "browse" }]);
+    assert.equal(boardAriaLabel(boards[0]!), "Browse the market, open in Marketplace");
+  });
+
+  it("adds a More board for one or two pins", () => {
+    const one = signpostBoards([coin("venice-token", "VVV")], [quote("venice-token", 33.24, 2.07)], "full");
+    assert.equal(one.length, 2);
+    assert.equal(one[0]?.kind, "coin");
+    assert.equal(one[1]?.kind, "more");
+
+    const two = signpostBoards(
+      [coin("venice-token", "VVV"), coin("bitcoin", "BTC")],
+      [quote("venice-token", 33.24, 2.07), quote("bitcoin", 61234.5, 4)],
+      "full",
+    );
+    assert.equal(two.filter((board) => board.kind === "coin").length, 2);
+    assert.equal(two.at(-1)?.kind, "more");
+  });
+
+  it("shows five pinned coins in pin order and never more", () => {
+    const coins = ["a", "b", "c", "d", "e", "f"].map((id, index) => ({
+      ...coin(id, id.toUpperCase()),
+      sortOrder: index,
+    }));
+    const boards = signpostBoards(coins, [], "full");
+    assert.equal(boards.length, 5);
+    assert.deepEqual(
+      boards.map((board) => (board.kind === "coin" ? board.coin.coinId : board.kind)),
+      ["a", "b", "c", "d", "e"],
+    );
+  });
+
+  it("tightens to three boards plus +N under 900px and a top mover under 640px", () => {
+    const coins = [
+      coin("venice-token", "VVV"),
+      coin("bitcoin", "BTC"),
+      coin("uniswap", "UNI"),
+      coin("solana", "SOL"),
+      coin("ripple", "XRP"),
+    ];
+    const quotes = [
+      quote("venice-token", 33.24, 2.07),
+      quote("bitcoin", 61234.5, 4),
+      quote("uniswap", 8.1, -1),
+      quote("solana", 140, 6.5),
+      quote("ripple", 0.6, -0.4),
+    ];
+    assert.equal(sceneDensity(899), "compact");
+    assert.equal(postHeight("compact"), POST_HEIGHT_COMPACT);
+    const compact = signpostBoards(coins, quotes, "compact");
+    assert.equal(compact.length, 4);
+    assert.equal(compact[3]?.kind, "overflow");
+    if (compact[3]?.kind === "overflow") assert.equal(compact[3].hidden, 2);
+
+    assert.equal(sceneDensity(639), "mobile");
+    const mobile = signpostBoards(coins, quotes, "mobile");
+    assert.equal(mobile.length, 1);
+    assert.equal(mobile[0]?.kind, "top");
+    if (mobile[0]?.kind === "top") assert.equal(mobile[0].coin.coinId, "solana");
+  });
+
+  it("keeps a missing quote on the board with an em dash price", () => {
+    const boards = signpostBoards([coin("venice-token", "VVV")], [], "full");
+    assert.equal(boards[0]?.kind, "coin");
+    if (boards[0]?.kind === "coin") {
+      assert.equal(formatBoardPrice(boards[0].quote?.price ?? null), "—");
+    }
+  });
+});
+
+describe("lane signpost labels and prices", () => {
+  it("speaks price and direction in the board label", () => {
+    assert.equal(spokenPrice(33.24), "33 dollars 24");
+    assert.equal(
+      coinBoardAriaLabel("VVV", 33.24, 2.07),
+      "VVV, 33 dollars 24, up 2.07 percent, open in Marketplace",
+    );
+    assert.equal(
+      coinBoardAriaLabel("UNI", 8.1, -1),
+      "UNI, 8 dollars 10, down 1.00 percent, open in Marketplace",
+    );
+  });
+
+  it("keeps board geometry fixed when a price crosses $100", () => {
+    assert.equal(BOARD_WIDTH, 148);
+    assert.equal(BOARD_HEIGHT, 18);
+    assert.equal(formatBoardPrice(99.99), "$99.99");
+    assert.equal(formatBoardPrice(100), "$100.00");
+    assert.equal(formatBoardPrice(99.99).length <= 8, true);
+    assert.equal(formatBoardPrice(100).length <= 8, true);
+  });
+
+  it("alternates board rotation by index", () => {
+    assert.equal(boardRotation(0), 1.5);
+    assert.equal(boardRotation(1), -1.5);
+    assert.equal(boardRotation(2), 1.5);
+  });
+});
+
+describe("lane signpost interaction", () => {
+  it("fires a long-press at 400ms and suppresses the tap", () => {
+    let session = startLongPress(1, 10, 10, 0);
+    session = fireLongPress(session, LONG_PRESS_MS - 1);
+    assert.equal(session.fired, false);
+    session = fireLongPress(session, LONG_PRESS_MS);
+    assert.equal(session.fired, true);
+    assert.deepEqual(endLongPress(session), { openMenu: true, suppressClick: true, tap: false });
+  });
+
+  it("cancels a long-press after 8px of movement", () => {
+    let session = startLongPress(1, 10, 10, 0);
+    session = moveLongPress(session, 19, 10);
+    assert.equal(session.cancelled, true);
+    session = fireLongPress(session, LONG_PRESS_MS);
+    assert.equal(session.fired, false);
+    assert.equal(endLongPress(session).tap, false);
+  });
+
+  it("treats a short press as a tap", () => {
+    const session = startLongPress(1, 4, 4, 0);
+    assert.deepEqual(endLongPress(session), { openMenu: false, suppressClick: false, tap: true });
+  });
+
+  it("places the menu above the board and flips or clamps when it would clip", () => {
+    const scene = { left: 100, top: 80, width: 640, height: 360 };
+    const above = placeUnpinMenu({
+      board: { left: 420, top: 220, width: 96, height: 18 },
+      scene,
+      menu: { width: 160, height: 72 },
+    });
+    assert.equal(above.placement, "above");
+    assert.ok(above.top >= scene.top + 8);
+    assert.ok(above.left >= scene.left + 8);
+    assert.ok(above.left + above.width <= scene.left + scene.width - 8);
+
+    const flipped = placeUnpinMenu({
+      board: { left: 420, top: 88, width: 96, height: 18 },
+      scene,
+      menu: { width: 160, height: 72 },
+    });
+    assert.equal(flipped.placement, "below");
+
+    const clamped = placeUnpinMenu({
+      board: { left: 700, top: 220, width: 96, height: 18 },
+      scene,
+      menu: { width: 180, height: 72 },
+    });
+    assert.ok(clamped.left + clamped.width <= scene.left + scene.width - 8);
+  });
+
+  it("moves focus to the next board after an unpin", () => {
+    assert.equal(nextBoardFocusId(["vvv", "btc", "uni"], "btc"), "uni");
+    assert.equal(nextBoardFocusId(["vvv"], "vvv"), null);
+  });
+});
+
+describe("lane signpost scene contract", () => {
+  it("replaces the Home crypto card and leaves Marketplace, pins, and tab switching alone", () => {
+    const home = readFileSync(new URL("../../components/grove/calendar-board.tsx", import.meta.url), "utf8");
+    const stage = readFileSync(new URL("../../components/grove/mail-stage.tsx", import.meta.url), "utf8");
+    const signpost = readFileSync(new URL("../../components/grove/lane-signpost.tsx", import.meta.url), "utf8");
+    const marketplace = readFileSync(new URL("../../components/grove/marketplace.tsx", import.meta.url), "utf8");
+    const styles = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
+    const root = readFileSync(new URL("../../routes/__root.tsx", import.meta.url), "utf8");
+    const crypto = readFileSync(new URL("./crypto.ts", import.meta.url), "utf8");
+
+    assert.doesNotMatch(home, /CryptoHomeCard/);
+    assert.doesNotMatch(home, /crypto-home-card/);
+    assert.match(stage, /<LaneSignpost/);
+    assert.match(signpost, /aria-label="Pinned markets"/);
+    assert.match(signpost, /aria-haspopup=\{coinBoard \? "menu"/);
+    assert.match(signpost, /Unpinned \{undo\.coin\.symbol\}/);
+    assert.match(signpost, /Browse the market/);
+    assert.match(marketplace, /data-marketplace="true"/);
+    assert.match(crypto, /HOME_PIN_LIMIT = 5/);
+    assert.match(root, /installImmediateRouteCommit/);
+    assert.match(styles, /\.lane-signpost \{[\s\S]*left: 62%/);
+    assert.match(styles, /\.lane-signpost \{[\s\S]*bottom: 16%/);
+    assert.match(styles, /\.lane-signpost \{[\s\S]*z-index: 2/);
+    assert.match(styles, /\.lane-board-price \{[\s\S]*width: 7\.4ch/);
+    assert.equal(POST_HEIGHT, 120);
+    assert.equal(BOARD_PITCH, 22);
+    assert.equal(BOARD_PITCH_COMPACT, 18);
+  });
+});

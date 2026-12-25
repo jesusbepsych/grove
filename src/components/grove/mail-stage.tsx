@@ -15,6 +15,7 @@ import {
   type CourierActor,
   type MailScene,
 } from "@/lib/grove/mail-roam";
+import { LaneSignpost } from "./lane-signpost";
 import { MailCourier } from "./mail-couriers";
 import { MailNeighborhood } from "./mail-neighborhood";
 
@@ -106,6 +107,7 @@ export function MailStage({
       <div className="mail-stage-bg">
         <MailNeighborhood doors={scene.doors} />
       </div>
+      <LaneSignpost />
       {accounts.map((account) => {
         const occupant = actors.find((actor) => actor.id === account.email && actor.indoor);
         const selected = selectedEmail === account.email;

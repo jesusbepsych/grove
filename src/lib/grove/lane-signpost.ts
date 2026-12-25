@@ -96,14 +96,17 @@ export function rotatedBoardBox(
   };
 }
 
+export function boardSlotHeight(width = BOARD_WIDTH): number {
+  return Math.ceil(rotatedBoardBox(width).height);
+}
+
 export function boardPitch(width = BOARD_WIDTH): number {
-  return Math.ceil(rotatedBoardBox(width).height + BOARD_STACK_GAP);
+  return boardSlotHeight(width) + BOARD_STACK_GAP;
 }
 
 export function postHeight(boardCount: number, width = BOARD_WIDTH): number {
   const count = Math.max(1, boardCount);
-  const pitch = boardPitch(width);
-  const stack = BOARD_TOP_INSET + (count - 1) * pitch + rotatedBoardBox(width).height + BOARD_FOOT_INSET;
+  const stack = BOARD_TOP_INSET + count * boardSlotHeight(width) + (count - 1) * BOARD_STACK_GAP + BOARD_FOOT_INSET;
   return Math.ceil(Math.max(POST_HEIGHT_COMPACT, stack));
 }
 

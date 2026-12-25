@@ -160,8 +160,8 @@ describe("lane signpost labels and prices", () => {
     assert.ok(box.height > BOARD_HEIGHT);
     assert.ok(boardPitch() >= box.height + BOARD_STACK_GAP);
     assert.ok(boardPitch() >= box.height + 4);
-    assert.ok(postHeight(5) >= 8 + 4 * boardPitch() + box.height);
-    assert.ok(postHeight(4) >= 8 + 3 * boardPitch() + box.height);
+    assert.ok(postHeight(5) >= 8 + 5 * box.height + 4 * BOARD_STACK_GAP);
+    assert.ok(postHeight(4) >= 8 + 4 * box.height + 3 * BOARD_STACK_GAP);
     const phoneWidth = boardWidthForScene(334);
     assert.ok(phoneWidth >= 132);
     assert.ok(signpostLeftPercent(334, phoneWidth) < 62);

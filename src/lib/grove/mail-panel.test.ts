@@ -43,6 +43,8 @@ describe("mail panel layout", () => {
     assert.match(mailroom, /Send to Calendar/);
     assert.match(mailroom, /label="Reply"/);
     assert.match(mailroom, /useEscape\(menuOpen/);
+    assert.match(mailroom, /data-mail-mark-all-read="true"/);
+    assert.match(mailroom, /Mark all read/);
     assert.doesNotMatch(mailroom, /label=\{message\.isArchived \? "Unarchive" : "Archive"\}/);
     assert.doesNotMatch(mailroom, />\s*Archive\s*</);
     assert.doesNotMatch(mailroom, /Unarchive/);

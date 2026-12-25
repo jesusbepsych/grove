@@ -6,11 +6,14 @@ import { isStaticPagesRuntime } from "@/lib/grove/google-calendar";
 import {
   MAIL_FILTERS,
   MAIL_LIST_VISIBLE_ROWS,
+  applyDisplayedMarkRead,
   calendarNotesFromMail,
   courierSpeech,
   filterMailMessages,
   jotTitleFromMail,
   latestUnreadMessage,
+  markAllReadDisabled,
+  markReadActionsForDisplayed,
   replySubject,
   unreadCountFor,
   type MailAccount,
@@ -57,6 +60,8 @@ export function Mailroom({
   const [searchPulse, setSearchPulse] = useState(idleMailSearchPulse);
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyFocusToken, setReplyFocusToken] = useState(0);
+  const [markingAll, setMarkingAll] = useState(false);
+  const [markAllDone, setMarkAllDone] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const staticSite = isStaticPagesRuntime();
 
@@ -104,6 +109,12 @@ export function Mailroom({
     void load();
   }, [staticSite]);
 
+  useEffect(() => {
+    if (!markAllDone) return;
+    const timer = window.setTimeout(() => setMarkAllDone(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [markAllDone]);
+
   const accounts = state.accounts.length ? state.accounts : FALLBACK_ACCOUNTS;
 
   const selectedAccount = accounts.find((account) => account.email === selectedEmail) ?? null;
@@ -116,12 +127,12 @@ export function Mailroom({
     [state.pendingActions],
   );
 
-  async function queue(action: {
+  async function postMailAction(action: {
     accountEmail: string;
     messageId?: string;
     actionType: MailAction["actionType"];
     payload?: Record<string, unknown>;
-  }) {
+  }): Promise<MailState> {
     const response = await fetch("/api/mail/action", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
@@ -129,12 +140,21 @@ export function Mailroom({
     });
     const body = (await response.json()) as MailState & { ok?: boolean; error?: string };
     if (!response.ok || body.ok === false) throw new Error(body.error || "Could not save that mail action.");
-    setState({
+    return {
       accounts: body.accounts ?? [],
       messages: body.messages ?? [],
       pendingActions: body.pendingActions ?? [],
       pendingActionCount: body.pendingActionCount ?? 0,
-    });
+    };
+  }
+
+  async function queue(action: {
+    accountEmail: string;
+    messageId?: string;
+    actionType: MailAction["actionType"];
+    payload?: Record<string, unknown>;
+  }) {
+    setState(await postMailAction(action));
   }
 
   async function triage(message: MailMessage, actionType: MailAction["actionType"]) {
@@ -144,6 +164,32 @@ export function Mailroom({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save that mail action.");
       await load();
+    }
+  }
+
+  async function markDisplayedRead() {
+    const displayed = visible;
+    const actions = markReadActionsForDisplayed(displayed);
+    if (actions.length === 0 || markingAll || staticSite) return;
+    const snapshot = state;
+    setMarkingAll(true);
+    setMarkAllDone(false);
+    setState((current) => applyDisplayedMarkRead(current, displayed));
+    try {
+      let next = snapshot;
+      for (const action of actions) {
+        next = await postMailAction(action);
+      }
+      setState(next);
+      setError("");
+      setMarkAllDone(true);
+    } catch (err) {
+      setState(snapshot);
+      setMarkAllDone(false);
+      setError(err instanceof Error ? err.message : "Could not mark those letters read.");
+      await load();
+    } finally {
+      setMarkingAll(false);
     }
   }
 
@@ -195,6 +241,7 @@ export function Mailroom({
             setQuery("");
             setReplyOpen(false);
             setJotNote("");
+            setMarkAllDone(false);
           }}
         />
         <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-mute">
@@ -213,7 +260,10 @@ export function Mailroom({
               ref={searchInputRef}
               className={cn(fieldClass, "min-w-0 flex-1", searchPulse.active && "mail-search-pulse")}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setMarkAllDone(false);
+              }}
               placeholder="Search this inbox"
               aria-label="Search this inbox"
               data-mail-search="true"
@@ -261,18 +311,35 @@ export function Mailroom({
             />
           ) : null}
 
-          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Mail filters">
+          <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Mail filters">
             {MAIL_FILTERS.filter((item) => item !== "archived").map((item) => (
               <button
                 key={item}
                 type="button"
                 className={cn("h-9 rounded-full px-3 text-sm capitalize", filter === item ? "bg-teal text-paper" : "bg-paper text-mute")}
                 aria-pressed={filter === item}
-                onClick={() => setFilter(item)}
+                onClick={() => {
+                  setFilter(item);
+                  setMarkAllDone(false);
+                }}
               >
                 {item}
               </button>
             ))}
+            <button
+              type="button"
+              className={cn(
+                "h-9 shrink-0 rounded-full px-2 text-sm sm:px-3",
+                markAllDone ? "bg-mist text-teal-deep" : "bg-paper text-ink",
+                (markAllReadDisabled(visible) || markingAll || staticSite) && !markAllDone && "opacity-40",
+              )}
+              disabled={markAllReadDisabled(visible) || markingAll || staticSite}
+              aria-label={markAllDone ? "Marked read" : "Mark all read"}
+              data-mail-mark-all-read="true"
+              onClick={() => void markDisplayedRead()}
+            >
+              {markAllDone ? "Marked read" : "Mark all read"}
+            </button>
           </div>
 
           {openMessage ? (

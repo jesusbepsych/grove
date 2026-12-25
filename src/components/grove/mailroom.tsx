@@ -311,32 +311,30 @@ export function Mailroom({
             />
           ) : null}
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Mail filters">
-              {MAIL_FILTERS.filter((item) => item !== "archived").map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  className={cn("h-9 rounded-full px-3 text-sm capitalize", filter === item ? "bg-teal text-paper" : "bg-paper text-mute")}
-                  aria-pressed={filter === item}
-                  onClick={() => {
-                    setFilter(item);
-                    setMarkAllDone(false);
-                  }}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Mail filters">
+            {MAIL_FILTERS.filter((item) => item !== "archived").map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={cn("h-9 rounded-full px-3 text-sm capitalize", filter === item ? "bg-teal text-paper" : "bg-paper text-mute")}
+                aria-pressed={filter === item}
+                onClick={() => {
+                  setFilter(item);
+                  setMarkAllDone(false);
+                }}
+              >
+                {item}
+              </button>
+            ))}
             <button
               type="button"
               className={cn(
-                "h-9 shrink-0 rounded-full px-3 text-sm",
+                "h-9 shrink-0 rounded-full px-2 text-sm sm:px-3",
                 markAllDone ? "bg-mist text-teal-deep" : "bg-paper text-ink",
                 (markAllReadDisabled(visible) || markingAll || staticSite) && !markAllDone && "opacity-40",
               )}
               disabled={markAllReadDisabled(visible) || markingAll || staticSite}
-              aria-label="Mark all read"
+              aria-label={markAllDone ? "Marked read" : "Mark all read"}
               data-mail-mark-all-read="true"
               onClick={() => void markDisplayedRead()}
             >

@@ -309,6 +309,6 @@ describe("mail mark all read", () => {
     assert.match(mailroom, /postMailAction\(action\)/);
     assert.match(mailroom, /applyDisplayedMarkRead\(current, displayed\)/);
     assert.match(mailroom, /markAllReadDisabled\(visible\)/);
-    assert.match(mailroom, /aria-label="Mark all read"/);
+    assert.match(mailroom, /aria-label=\{markAllDone \? "Marked read" : "Mark all read"\}/);
   });
 });

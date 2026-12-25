@@ -16,17 +16,15 @@ import {
 import { createPortal } from "react-dom";
 import { changeTone, homePinnedCoins, type CoinQuote, type WatchlistCoin } from "@/lib/grove/crypto";
 import {
-  BOARD_HEIGHT,
   BOARD_OFFSET,
-  BOARD_TOP_INSET,
   COLLAPSE_MS,
   LIVE_THROTTLE_MS,
   LONG_PRESS_MS,
   UNDO_MS,
   boardAriaLabel,
   boardKey,
-  boardPitch,
   boardRotation,
+  boardSlotHeight,
   boardWidthForScene,
   signpostLeftPercent,
   endLongPress,
@@ -37,7 +35,6 @@ import {
   moveLongPress,
   nextBoardFocusId,
   placeUnpinMenu,
-  postHeight,
   sceneDensity,
   signpostBoards,
   startLongPress,
@@ -107,8 +104,6 @@ export function LaneSignpost() {
   );
   const stale = market.stale || market.status === "error";
   const boardWidth = boardWidthForScene(sceneWidth);
-  const pitch = boardPitch(boardWidth);
-  const height = postHeight(boards.length, boardWidth);
   const leftPercent = signpostLeftPercent(sceneWidth, boardWidth);
 
   const openMarketplace = useCallback(
@@ -146,9 +141,15 @@ export function LaneSignpost() {
       const gsap = ensureGsapClient();
       if (!gsap || !rootRef.current || prefersReducedMotion() || skipSettle) return;
       gsap.fromTo(
-        rootRef.current.querySelectorAll("[data-signpost-board]"),
-        { y: -7 },
-        { y: 0, duration: 0.42, stagger: 0.05, ease: "power2.out" },
+        rootRef.current.querySelectorAll("[data-board-visual]"),
+        { opacity: 0 },
+        {
+          opacity: 1,
+          duration: 0.42,
+          stagger: 0.05,
+          ease: "power2.out",
+          clearProps: "opacity",
+        },
       );
     },
     { scope: rootRef, dependencies: [boards.map(boardKey).join(","), density, skipSettle] },
@@ -169,7 +170,7 @@ export function LaneSignpost() {
       if (!prior || prior === stamp || !gsap || prefersReducedMotion()) continue;
       const node = rootRef.current?.querySelector(`[data-coin-id="${board.coin.coinId}"] .lane-board-face`);
       if (!(node instanceof HTMLElement)) continue;
-      gsap.fromTo(node, { rotateX: -72 }, { rotateX: 0, duration: 0.38, ease: "power2.out" });
+      gsap.fromTo(node, { rotateX: -72 }, { rotateX: 0, duration: 0.38, ease: "power2.out", clearProps: "transform" });
     }
     prevQuotes.current = next;
   }, [boards]);
@@ -337,12 +338,7 @@ export function LaneSignpost() {
     const node = rootRef.current?.querySelector(`[data-coin-id="${coin.coinId}"]`);
     const gsap = ensureGsapClient();
     if (!reduce && gsap && node instanceof HTMLElement) {
-      await gsap.to(node, { height: 0, opacity: 0, duration: COLLAPSE_MS / 1000, ease: "power1.in" });
-      const rest = rootRef.current?.querySelectorAll("[data-signpost-board]");
-      rest?.forEach((board) => {
-        if (board === node) return;
-        gsap.fromTo(board, { y: pitch }, { y: 0, duration: COLLAPSE_MS / 1000, ease: "power1.out" });
-      });
+      await gsap.to(node, { height: 0, opacity: 0, duration: COLLAPSE_MS / 1000, ease: "power1.in", clearProps: "transform" });
     }
     setGhost(null);
     window.clearTimeout(undoTimer.current);
@@ -405,7 +401,7 @@ export function LaneSignpost() {
       data-lane-signpost="true"
       data-density={density}
       data-stale={stale ? "true" : "false"}
-      style={{ height, left: `${leftPercent}%` }}
+      style={{ left: `${leftPercent}%` }}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
@@ -421,7 +417,7 @@ export function LaneSignpost() {
             key={boardKey(board)}
             board={board}
             index={index}
-            pitch={pitch}
+            slotHeight={boardSlotHeight(boardWidth, boardRotation(index))}
             width={boardWidth}
             stale={stale}
             exiting={ghost?.coin.coinId === (board.kind === "coin" || board.kind === "top" ? board.coin.coinId : "")}
@@ -545,7 +541,7 @@ export function LaneSignpost() {
 const SignpostBoardButton = memo(function SignpostBoardButton({
   board,
   index,
-  pitch,
+  slotHeight,
   width,
   stale,
   exiting,
@@ -560,7 +556,7 @@ const SignpostBoardButton = memo(function SignpostBoardButton({
 }: {
   board: SignpostBoard;
   index: number;
-  pitch: number;
+  slotHeight: number;
   width: number;
   stale: boolean;
   exiting: boolean;
@@ -586,10 +582,8 @@ const SignpostBoardButton = memo(function SignpostBoardButton({
           ? `+${board.hidden}`
           : board.coin.symbol;
   const style = {
-    top: BOARD_TOP_INSET + index * pitch,
-    left: `calc(50% + ${BOARD_OFFSET}px)`,
     width,
-    height: BOARD_HEIGHT,
+    height: slotHeight,
     ["--board-rotate"]: `${boardRotation(index)}deg`,
   } as CSSProperties;
 
@@ -615,18 +609,20 @@ const SignpostBoardButton = memo(function SignpostBoardButton({
       onContextMenu={onContextMenu}
       onKeyDown={onKeyDown}
     >
-      <span className="lane-board-border" aria-hidden="true" />
-      <span className="lane-board-face" data-stale={stale ? "true" : "false"}>
-        <span className="lane-board-nail" aria-hidden="true" />
-        {coinBoard ? (
-          <>
-            <span className="lane-board-ticker">{label}</span>
-            <span className="lane-board-price">{price}</span>
-            <span className={`lane-board-change is-${tone}`}>{change}</span>
-          </>
-        ) : (
-          <span className="lane-board-prompt">{label}</span>
-        )}
+      <span className="lane-board-visual" data-board-visual="true">
+        <span className="lane-board-border" aria-hidden="true" />
+        <span className="lane-board-face" data-stale={stale ? "true" : "false"}>
+          <span className="lane-board-nail" aria-hidden="true" />
+          {coinBoard ? (
+            <>
+              <span className="lane-board-ticker">{label}</span>
+              <span className="lane-board-price">{price}</span>
+              <span className={`lane-board-change is-${tone}`}>{change}</span>
+            </>
+          ) : (
+            <span className="lane-board-prompt">{label}</span>
+          )}
+        </span>
       </span>
     </button>
   );

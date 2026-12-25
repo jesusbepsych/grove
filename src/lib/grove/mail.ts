@@ -191,6 +191,36 @@ export function unreadCountFor(messages: MailMessage[], accountEmail: string): n
   return messages.filter((message) => message.accountEmail === email && message.isUnread && !message.isArchived).length;
 }
 
+/** Unread letters in the inbox list currently on screen. Already-read letters are skipped. */
+export function displayedUnreadMail(displayed: MailMessage[]): MailMessage[] {
+  return displayed.filter((message) => message.isUnread);
+}
+
+export function markAllReadDisabled(displayed: MailMessage[]): boolean {
+  return displayedUnreadMail(displayed).length === 0;
+}
+
+/** One mark_read action per unread displayed letter, matching single-letter triage. */
+export function markReadActionsForDisplayed(displayed: MailMessage[]): MailActionInput[] {
+  return displayedUnreadMail(displayed).map((message) => ({
+    accountEmail: message.accountEmail,
+    messageId: message.id,
+    actionType: "mark_read",
+  }));
+}
+
+/** Optimistic Mailroom state after marking every unread letter in the current view. */
+export function applyDisplayedMarkRead(state: MailState, displayed: MailMessage[]): MailState {
+  const ids = new Set(displayedUnreadMail(displayed).map((message) => message.id));
+  if (ids.size === 0) return state;
+  const messages = state.messages.map((message) => (ids.has(message.id) ? applyMailTriage(message, "mark_read") : message));
+  const accounts = state.accounts.map((account) => ({
+    ...account,
+    unreadCount: unreadCountFor(messages, account.email),
+  }));
+  return { ...state, messages, accounts };
+}
+
 export function filterMailMessages(
   messages: MailMessage[],
   options: { accountEmail: string; filter: MailFilter; query: string },

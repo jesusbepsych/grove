@@ -18,8 +18,7 @@ import { changeTone, homePinnedCoins, type CoinQuote, type WatchlistCoin } from 
 import {
   BOARD_HEIGHT,
   BOARD_OFFSET,
-  BOARD_WIDTH,
-  SIGNPOST_X_PERCENT,
+  BOARD_TOP_INSET,
   COLLAPSE_MS,
   LIVE_THROTTLE_MS,
   LONG_PRESS_MS,
@@ -28,6 +27,8 @@ import {
   boardKey,
   boardPitch,
   boardRotation,
+  boardWidthForScene,
+  signpostLeftPercent,
   endLongPress,
   fireLongPress,
   formatBoardChange,
@@ -105,12 +106,10 @@ export function LaneSignpost() {
     [density, displayCoins, market.quotes],
   );
   const stale = market.stale || market.status === "error";
-  const height = postHeight(density);
-  const pitch = boardPitch(density);
-  const boardWidth =
-    density === "mobile" && sceneWidth
-      ? Math.max(108, Math.min(BOARD_WIDTH, sceneWidth * (1 - SIGNPOST_X_PERCENT / 100) - BOARD_OFFSET - 10))
-      : BOARD_WIDTH;
+  const boardWidth = boardWidthForScene(sceneWidth);
+  const pitch = boardPitch(boardWidth);
+  const height = postHeight(boards.length, boardWidth);
+  const leftPercent = signpostLeftPercent(sceneWidth, boardWidth);
 
   const openMarketplace = useCallback(
     (coinId?: string) => {
@@ -406,7 +405,7 @@ export function LaneSignpost() {
       data-lane-signpost="true"
       data-density={density}
       data-stale={stale ? "true" : "false"}
-      style={{ height }}
+      style={{ height, left: `${leftPercent}%` }}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
@@ -587,7 +586,7 @@ const SignpostBoardButton = memo(function SignpostBoardButton({
           ? `+${board.hidden}`
           : board.coin.symbol;
   const style = {
-    top: 8 + index * pitch,
+    top: BOARD_TOP_INSET + index * pitch,
     left: `calc(50% + ${BOARD_OFFSET}px)`,
     width,
     height: BOARD_HEIGHT,

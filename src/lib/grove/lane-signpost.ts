@@ -14,17 +14,19 @@ export const POST_HEIGHT_COMPACT = 92;
 export const POST_RADIUS_TOP = 3;
 export const POST_FILL = "#b99b78";
 export const POST_EDGE = "#a4865f";
-/** Spec baseline is 96px; 148px keeps the required 11px ticker, price, and change clear of the arrow. */
-export const BOARD_WIDTH = 148;
+/** Wide enough for 11px ticker, `$0.0436` / `$100.00` / `$49.4K`, and `▼12.34%` clear of the arrow. */
+export const BOARD_WIDTH = 168;
 export const BOARD_HEIGHT = 18;
 export const BOARD_RADIUS = 2;
-export const BOARD_PITCH = 22;
-export const BOARD_PITCH_COMPACT = 18;
+export const BOARD_STACK_GAP = 5;
+export const BOARD_TOP_INSET = 8;
+export const BOARD_FOOT_INSET = 8;
 export const BOARD_OFFSET = 6;
 export const BOARD_FONT = 11;
 export const BOARD_GAP = 6;
 export const BOARD_ROTATION = 1.5;
 export const ARROW_POINT = 7;
+export const SCENE_EDGE_INSET = 8;
 export const LONG_PRESS_MS = 400;
 export const LONG_PRESS_SLOP = 8;
 export const UNDO_MS = 4000;
@@ -78,16 +80,46 @@ export function sceneDensity(width: number): SceneDensity {
   return "full";
 }
 
-export function postHeight(density: SceneDensity): number {
-  return density === "full" ? POST_HEIGHT : POST_HEIGHT_COMPACT;
-}
-
-export function boardPitch(density: SceneDensity): number {
-  return density === "full" ? BOARD_PITCH : BOARD_PITCH_COMPACT;
-}
-
 export function boardRotation(index: number): number {
   return index % 2 === 0 ? BOARD_ROTATION : -BOARD_ROTATION;
+}
+
+export function rotatedBoardBox(
+  width = BOARD_WIDTH,
+  height = BOARD_HEIGHT,
+  degrees = BOARD_ROTATION,
+): { width: number; height: number } {
+  const radians = (Math.abs(degrees) * Math.PI) / 180;
+  return {
+    width: width * Math.cos(radians) + height * Math.sin(radians),
+    height: width * Math.sin(radians) + height * Math.cos(radians),
+  };
+}
+
+export function boardPitch(width = BOARD_WIDTH): number {
+  return Math.ceil(rotatedBoardBox(width).height + BOARD_STACK_GAP);
+}
+
+export function postHeight(boardCount: number, width = BOARD_WIDTH): number {
+  const count = Math.max(1, boardCount);
+  const pitch = boardPitch(width);
+  const stack = BOARD_TOP_INSET + (count - 1) * pitch + rotatedBoardBox(width).height + BOARD_FOOT_INSET;
+  return Math.ceil(Math.max(POST_HEIGHT_COMPACT, stack));
+}
+
+export function boardWidthForScene(sceneWidth: number): number {
+  if (!(sceneWidth > 0)) return BOARD_WIDTH;
+  const available = sceneWidth - SCENE_EDGE_INSET - BOARD_OFFSET - POST_WIDTH / 2;
+  return Math.min(BOARD_WIDTH, Math.max(132, available));
+}
+
+export function signpostLeftPercent(sceneWidth: number, boardWidth: number): number {
+  if (!(sceneWidth > 0)) return SIGNPOST_X_PERCENT;
+  const needed = BOARD_OFFSET + boardWidth + SCENE_EDGE_INSET;
+  const maxCenter = sceneWidth - needed;
+  const preferred = (SIGNPOST_X_PERCENT / 100) * sceneWidth;
+  const center = Math.min(preferred, Math.max(POST_WIDTH, maxCenter));
+  return (center / sceneWidth) * 100;
 }
 
 export function quotesById(quotes: CoinQuote[]): Map<string, CoinQuote> {

@@ -4,24 +4,26 @@ import { readFileSync } from "node:fs";
 import type { CoinQuote, WatchlistCoin } from "./crypto.ts";
 import {
   BOARD_HEIGHT,
-  BOARD_PITCH,
-  BOARD_PITCH_COMPACT,
+  BOARD_STACK_GAP,
   BOARD_WIDTH,
   LONG_PRESS_MS,
-  POST_HEIGHT,
-  POST_HEIGHT_COMPACT,
   boardAriaLabel,
+  boardPitch,
   boardRotation,
+  boardWidthForScene,
   coinBoardAriaLabel,
   endLongPress,
   fireLongPress,
+  formatBoardChange,
   formatBoardPrice,
   moveLongPress,
   nextBoardFocusId,
   placeUnpinMenu,
   postHeight,
+  rotatedBoardBox,
   sceneDensity,
   signpostBoards,
+  signpostLeftPercent,
   spokenPrice,
   startLongPress,
 } from "./lane-signpost.ts";
@@ -105,7 +107,6 @@ describe("lane signpost boards", () => {
       quote("ripple", 0.6, -0.4),
     ];
     assert.equal(sceneDensity(899), "compact");
-    assert.equal(postHeight("compact"), POST_HEIGHT_COMPACT);
     const compact = signpostBoards(coins, quotes, "compact");
     assert.equal(compact.length, 4);
     assert.equal(compact[3]?.kind, "overflow");
@@ -141,12 +142,29 @@ describe("lane signpost labels and prices", () => {
   });
 
   it("keeps board geometry fixed when a price crosses $100", () => {
-    assert.equal(BOARD_WIDTH, 148);
+    assert.equal(BOARD_WIDTH, 168);
     assert.equal(BOARD_HEIGHT, 18);
     assert.equal(formatBoardPrice(99.99), "$99.99");
     assert.equal(formatBoardPrice(100), "$100.00");
+    assert.equal(formatBoardPrice(0.0436), "$0.0436");
+    assert.equal(formatBoardPrice(49400), "$49.4K");
+    assert.equal(formatBoardChange(-12.34), "▼12.34%");
     assert.equal(formatBoardPrice(99.99).length <= 8, true);
     assert.equal(formatBoardPrice(100).length <= 8, true);
+    assert.equal(formatBoardPrice(0.0436).length <= 8, true);
+    assert.equal(formatBoardChange(-12.34).length <= 8, true);
+  });
+
+  it("spaces boards by the rotated height plus a clear gap and sizes the post to the stack", () => {
+    const box = rotatedBoardBox();
+    assert.ok(box.height > BOARD_HEIGHT);
+    assert.ok(boardPitch() >= box.height + BOARD_STACK_GAP);
+    assert.ok(boardPitch() >= box.height + 4);
+    assert.ok(postHeight(5) >= 8 + 4 * boardPitch() + box.height);
+    assert.ok(postHeight(4) >= 8 + 3 * boardPitch() + box.height);
+    const phoneWidth = boardWidthForScene(334);
+    assert.ok(phoneWidth >= 132);
+    assert.ok(signpostLeftPercent(334, phoneWidth) < 62);
   });
 
   it("alternates board rotation by index", () => {
@@ -236,9 +254,8 @@ describe("lane signpost scene contract", () => {
     assert.match(styles, /\.lane-signpost \{[\s\S]*left: 62%/);
     assert.match(styles, /\.lane-signpost \{[\s\S]*bottom: 16%/);
     assert.match(styles, /\.lane-signpost \{[\s\S]*z-index: 2/);
-    assert.match(styles, /\.lane-board-price \{[\s\S]*width: 7\.4ch/);
-    assert.equal(POST_HEIGHT, 120);
-    assert.equal(BOARD_PITCH, 22);
-    assert.equal(BOARD_PITCH_COMPACT, 18);
+    assert.match(styles, /\.lane-board-price \{[\s\S]*width: 8ch/);
+    assert.match(styles, /\.lane-board-change \{[\s\S]*width: 8\.2ch/);
+    assert.ok(boardPitch() >= rotatedBoardBox().height + 4);
   });
 });

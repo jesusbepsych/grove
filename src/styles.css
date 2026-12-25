@@ -2377,8 +2377,8 @@
   inset: 1px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 13px 0 8px;
+  gap: 5px;
+  padding: 0 16px 0 8px;
   background:
     linear-gradient(180deg, #fffefb, #f7f1e6),
     repeating-linear-gradient(90deg, rgba(122, 90, 48, 0.04) 0 3px, transparent 3px 6px);
@@ -2394,7 +2394,7 @@
 
 .lane-board-ticker {
   flex: 0 0 auto;
-  max-width: 28px;
+  max-width: 32px;
   overflow: hidden;
   color: #0f766e;
   font-weight: 600;
@@ -2408,14 +2408,14 @@
 }
 
 .lane-board-price {
-  width: 7.4ch;
+  width: 8ch;
   color: #333;
 }
 
 .lane-board-change {
-  width: 8ch;
+  width: 8.2ch;
   margin-left: auto;
-  padding-right: 6px;
+  padding-right: 2px;
   text-align: right;
 }
 

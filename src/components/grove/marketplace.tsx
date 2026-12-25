@@ -20,7 +20,7 @@ import { CryptoSparkline } from "./crypto-sparkline";
 import { ensureGsapClient, prefersReducedMotion, useGSAP } from "./gsap-setup";
 import { Button, useEscape } from "./ui";
 
-export function Marketplace() {
+export function Marketplace({ initialCoinId = null }: { initialCoinId?: string | null }) {
   const market = useCryptoMarket();
   const reduceMotion = useReducedMotion();
   const stallRef = useRef<HTMLDivElement>(null);
@@ -30,9 +30,13 @@ export function Marketplace() {
   const [searchError, setSearchError] = useState("");
   const [specials, setSpecials] = useState<CoinQuote[]>([]);
   const [specialsStale, setSpecialsStale] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialCoinId);
   const [busyId, setBusyId] = useState("");
   const prevPrices = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    if (initialCoinId) setOpenId(initialCoinId);
+  }, [initialCoinId]);
 
   const quotesById = useMemo(() => new Map(market.quotes.map((quote) => [quote.id, quote])), [market.quotes]);
   const watched = useMemo(() => new Set(market.coins.map((coin) => coin.coinId)), [market.coins]);

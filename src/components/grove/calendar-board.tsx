@@ -78,7 +78,6 @@ import { Roster } from "./roster-strip";
 import { CalendarHeader } from "./calendar-header";
 import { HomeLiveRunChip } from "./live-run";
 import { EventEditor, type EditorState } from "./event-editor";
-import { CryptoHomeCard } from "./crypto-home-card";
 import { Mailroom } from "./mailroom";
 import { eventsFor } from "./shell";
 import { Button, fieldClass, useEscape } from "./ui";
@@ -192,7 +191,6 @@ export function CalendarBoard({ now }: { now: Date }) {
       <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden">
         <Roster now={now} bots={activeBots} />
         <HomeLiveRunChip />
-        <CryptoHomeCard />
         <JotComposer selected={selected || today} />
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-paper p-3 shadow-card sm:p-4">
           <CalendarHeader

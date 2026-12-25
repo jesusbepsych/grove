@@ -2244,22 +2244,386 @@
   text-underline-offset: 2px;
 }
 
-.crypto-home-card {
+.lane-signpost {
+  position: absolute;
+  left: 62%;
+  bottom: 16%;
+  z-index: 2;
+  width: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.lane-signpost-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 28px;
+  height: 8px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(62, 48, 28, 0.28), rgba(62, 48, 28, 0));
+  pointer-events: none;
+}
+
+.lane-signpost-post {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 8px;
+  border-radius: 3px 3px 1px 1px;
   background:
-    linear-gradient(180deg, rgba(255, 248, 238, 0.96), rgba(246, 231, 212, 0.94)),
-    repeating-linear-gradient(90deg, #c9844a 0 14px, #b56d38 14px 28px);
-  background-blend-mode: multiply;
-  border: 1px solid rgba(122, 74, 38, 0.18);
+    linear-gradient(90deg, #c6aa86 0%, #b99b78 46%, #a4865f 100%);
+  box-shadow:
+    -1px 1px 2px rgba(74, 52, 28, 0.28),
+    1px 0 0 #a4865f;
+  overflow: hidden;
 }
 
-.crypto-home-card .crypto-credit,
-.crypto-home-card [data-crypto-updated] {
-  color: #3f3428;
+.lane-signpost-grain {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(90, 58, 28, 0.08) 0 2px,
+      transparent 2px 7px,
+      rgba(255, 244, 224, 0.12) 7px 8px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 2px,
+      rgba(92, 61, 32, 0.1) 2px 3px
+    );
+  mix-blend-mode: multiply;
 }
 
-.crypto-home-board {
+.lane-signpost-weather {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 10px;
+  background: linear-gradient(180deg, rgba(92, 68, 40, 0.28), transparent);
+}
+
+.lane-signpost-nail,
+.lane-board-nail {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #efe4d2, #7a6248 70%);
+  box-shadow: 0 0 0 0.5px rgba(62, 42, 22, 0.35);
+}
+
+.lane-signpost-nail.is-top {
+  top: 5px;
+  left: 2.5px;
+}
+
+.lane-board-nail {
+  top: 7px;
+  left: 3px;
+  z-index: 2;
+}
+
+.lane-signpost-boards {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lane-board {
+  position: absolute;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: rotate(var(--board-rotate, 0deg));
+  transform-origin: left center;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.lane-signpost.is-hover .lane-board {
+  transform: translateX(1px) rotate(var(--board-rotate, 0deg));
+}
+
+.lane-signpost.is-hover .lane-board-face {
+  box-shadow: 0 2px 0 rgba(26, 43, 40, 0.16);
+}
+
+.lane-board:focus {
+  outline: none;
+}
+
+.lane-board:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+}
+
+.lane-board-border,
+.lane-board-face {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 0 100%);
+}
+
+.lane-board-border {
+  background: #0f766e;
+}
+
+.lane-board-face {
+  inset: 1px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px 0 8px;
+  background:
+    linear-gradient(180deg, #fffefb, #f7f1e6),
+    repeating-linear-gradient(90deg, rgba(122, 90, 48, 0.04) 0 3px, transparent 3px 6px);
+  color: #333;
+  font-size: 11px;
+  line-height: 1;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 0 100%);
+}
+
+.lane-board-face[data-stale="true"] {
+  opacity: 0.55;
+}
+
+.lane-board-ticker {
+  flex: 0 0 auto;
+  max-width: 28px;
+  overflow: hidden;
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.lane-board-price,
+.lane-board-change {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lane-board-price {
+  width: 7.4ch;
+  color: #333;
+}
+
+.lane-board-change {
+  width: 8ch;
+  margin-left: auto;
+  padding-right: 6px;
+  text-align: right;
+}
+
+.lane-board-change.is-up {
+  color: #0f766e;
+}
+
+.lane-board-change.is-down {
+  color: #b45309;
+}
+
+.lane-board-prompt {
+  overflow: hidden;
+  color: #0f766e;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lane-signpost-tabstop {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.lane-signpost-tabstop:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+  clip: auto;
+  width: 10px;
+  height: 10px;
+  left: -1px;
+  bottom: -2px;
+}
+
+.lane-signpost-stale,
+.lane-signpost-undo {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 12px;
+  z-index: 2;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.lane-signpost-stale {
+  padding: 1px 5px;
+  border: 1px solid #d8c7ae;
+  border-radius: 2px;
   background: #fff8ee;
-  box-shadow: inset 0 0 0 1px rgba(122, 74, 38, 0.12);
+  color: #7a6248;
+  font-size: 10px;
+}
+
+.lane-signpost-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px;
+  border: 1px solid #dcdcdc;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 0 rgba(26, 43, 40, 0.12);
+  color: #333;
+  font-size: 11px;
+}
+
+.lane-signpost-undo button {
+  border: 0;
+  background: transparent;
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.lane-signpost-menu {
+  position: fixed;
+  z-index: 120;
+  max-width: 180px;
+  padding: 4px;
+  border: 1px solid #dcdcdc;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 0 rgba(26, 43, 40, 0.12);
+}
+
+.lane-signpost-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #1a2b28;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.lane-signpost-menu-item img,
+.lane-signpost-glyph {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.lane-signpost-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e7efe4;
+  color: #0f766e;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.lane-signpost-menu-item:hover {
+  background: #f6f6f6;
+}
+
+.lane-signpost-menu-item:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+}
+
+.lane-signpost-menu-item:active {
+  background: #ececec;
+}
+
+.lane-signpost-menu-arrow {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  background: #fff;
+  border-right: 1px solid #dcdcdc;
+  border-bottom: 1px solid #dcdcdc;
+}
+
+.lane-signpost-menu-arrow.is-down {
+  bottom: -4px;
+  transform: rotate(45deg);
+}
+
+.lane-signpost-menu-arrow.is-up {
+  top: -4px;
+  transform: rotate(225deg);
+}
+
+.lane-signpost-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(26, 43, 40, 0.18);
+  pointer-events: auto;
+}
+
+.lane-signpost-sheet-card {
+  width: 100%;
+  padding: 12px;
+  border-radius: 16px 16px 0 0;
+  background: #fffaf4;
+  box-shadow: 0 -8px 24px rgba(26, 43, 40, 0.12);
+}
+
+.lane-signpost-sheet-head,
+.lane-signpost-sheet li button,
+.lane-signpost-sheet-more {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lane-signpost-sheet-head {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.lane-signpost-sheet ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lane-signpost-sheet li button,
+.lane-signpost-sheet-more,
+.lane-signpost-sheet-head button {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid #e4d8c6;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.lane-signpost-sheet-more {
+  margin-top: 8px;
+  justify-content: center;
+  color: #0f766e;
+  font-weight: 600;
 }
 
 .crypto-stall {
@@ -2321,9 +2685,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .crypto-home-board,
-  .crypto-board {
-    transform: none !important;
+  .crypto-board,
+  .lane-board,
+  .lane-signpost.is-hover .lane-board {
+    transform: rotate(var(--board-rotate, 0deg)) !important;
   }
 }
 

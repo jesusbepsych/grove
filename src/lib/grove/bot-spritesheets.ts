@@ -48,10 +48,13 @@ export type WalkSheetDecisionInput = {
   fluid: boolean;
 };
 
-export const WALK_SHEET_CROSSFADE_SEC = 0.18;
+export const WALK_SHEET_CROSSFADE_SEC = 0.32;
+export const HOVER_FLIGHT_EASE_SEC = 0.32;
 export const WALK_FPS_MIN_RATIO = 0.78;
 export const WALK_FPS_MAX_RATIO = 1.28;
 export const HOVER_WALK_OVERFLOW_RATIO = 0.22;
+export const MOSS_IDLE_FPS = 8;
+export const MOSS_SLEEP_FPS = 5;
 
 const WALK_FRAME_SIZE = 320;
 const BRAMBLE_WALK_BASELINE_Y = 306;
@@ -160,6 +163,19 @@ export const BOT_SPRITE_SHEETS: Partial<Record<BotCharacterId, BotSpriteSheetCon
       contentLeftRatio: MOSS_FLIGHT_CONTENT_LEFT_X / WALK_FRAME_SIZE,
       contentRightRatio: MOSS_FLIGHT_CONTENT_RIGHT_X / WALK_FRAME_SIZE,
     },
+    idle: {
+      src: "/bots/moss-walk-sheet.webp",
+      frames: 12,
+      frameWidth: WALK_FRAME_SIZE,
+      frameHeight: WALK_FRAME_SIZE,
+      fps: MOSS_IDLE_FPS,
+      baselineYRatio: MOSS_FLIGHT_CONTENT_BOTTOM_Y / WALK_FRAME_SIZE,
+      naturalFacing: "left",
+      contentTopRatio: MOSS_FLIGHT_CONTENT_TOP_Y / WALK_FRAME_SIZE,
+      contentBottomRatio: MOSS_FLIGHT_CONTENT_BOTTOM_Y / WALK_FRAME_SIZE,
+      contentLeftRatio: MOSS_FLIGHT_CONTENT_LEFT_X / WALK_FRAME_SIZE,
+      contentRightRatio: MOSS_FLIGHT_CONTENT_RIGHT_X / WALK_FRAME_SIZE,
+    },
   },
   riffle: {
     walk: {
@@ -181,6 +197,21 @@ export function botSpriteSheetFor(characterId: string): BotSpriteSheetConfig | u
 
 export function botWalkClipFor(characterId: string): BotSpriteClipConfig | undefined {
   return botSpriteSheetFor(characterId)?.walk;
+}
+
+export function botIdleClipFor(characterId: string): BotSpriteClipConfig | undefined {
+  return botSpriteSheetFor(characterId)?.idle;
+}
+
+export function usesPersistentFlightSheet(characterId: string): boolean {
+  return getBotRig(characterId).hovering && Boolean(botWalkClipFor(characterId));
+}
+
+export function spriteSheetClipForMode(characterId: string, mode: BotRoamMode): BotSpriteClipConfig | undefined {
+  if (usesPersistentFlightSheet(characterId) && mode !== "roam") {
+    return botIdleClipFor(characterId) ?? botWalkClipFor(characterId);
+  }
+  return botWalkClipFor(characterId);
 }
 
 export function botWalkSheetSrc(
@@ -246,6 +277,7 @@ export function shouldPlayWalkSheet(input: WalkSheetDecisionInput): boolean {
   if (input.roamStage === "chip" || input.sizePx < TINY_ICON_PX) return false;
   if (!input.sheetLoaded) return false;
   if (!botWalkClipFor(input.characterId)) return false;
+  if (usesPersistentFlightSheet(input.characterId)) return true;
   return input.mode === "roam";
 }
 
@@ -255,8 +287,44 @@ export function walkSheetFallbackReason(input: WalkSheetDecisionInput): string |
   if (input.reducedMotion) return "reduced-motion";
   if (input.roamStage === "chip" || input.sizePx < TINY_ICON_PX) return "tiny";
   if (!input.sheetLoaded) return "loading";
+  if (usesPersistentFlightSheet(input.characterId)) return null;
   if (input.mode !== "roam") return "idle-rig";
   return null;
+}
+
+export function spriteSheetPlaybackFps(
+  characterId: string,
+  clip: BotSpriteClipConfig,
+  mode: BotRoamMode,
+  speedRatio: number,
+): number {
+  if (usesPersistentFlightSheet(characterId)) {
+    if (mode === "sleep") return MOSS_SLEEP_FPS;
+    if (mode === "roam") return walkPlaybackFps(clip.fps, speedRatio);
+    return botIdleClipFor(characterId)?.fps ?? MOSS_IDLE_FPS;
+  }
+  return walkPlaybackFps(clip.fps, speedRatio);
+}
+
+export function walkLoopAtBoundary(phase: number, frames: number): boolean {
+  return wrapFrameIndex(phase, frames) === 0;
+}
+
+export function shouldHoldWalkUntilLoopBoundary(args: {
+  characterId: string;
+  wantWalk: boolean;
+  walkBlend: number;
+  walkPhase: number;
+  frames: number;
+}): boolean {
+  if (usesPersistentFlightSheet(args.characterId)) return false;
+  if (args.wantWalk) return false;
+  if (args.walkBlend < 0.999) return false;
+  return !walkLoopAtBoundary(args.walkPhase, args.frames);
+}
+
+export function hoverFlightLiftTarget(mode: BotRoamMode): number {
+  return mode === "roam" || mode === "anticipate" || mode === "turn" ? 1 : 0;
 }
 
 export function alignedWalkDrawRect(args: {

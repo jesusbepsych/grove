@@ -56,12 +56,17 @@ import {
   botWalkClipFor,
   botWalkSheetSrc,
   crossfadeToward,
+  hoverFlightLiftTarget,
   hoverWalkOverflowPad,
+  HOVER_FLIGHT_EASE_SEC,
   roamSpeedRatio,
+  shouldHoldWalkUntilLoopBoundary,
   shouldPlayWalkSheet,
   spriteFrameIndex,
   spriteFrameSourceRect,
-  walkPlaybackFps,
+  spriteSheetClipForMode,
+  spriteSheetPlaybackFps,
+  usesPersistentFlightSheet,
   walkSheetLocalFlip,
   type BotSpriteClipConfig,
 } from "@/lib/grove/bot-spritesheets";
@@ -113,6 +118,8 @@ type InstanceRuntime = {
   walkSprite: LoadedSprite | null;
   walkPhase: number;
   walkBlend: number;
+  sheetFps: number;
+  flightLift: number;
   lastRoamX: number;
   lastRoamY: number;
   mesh: MeshGrid | null;
@@ -610,7 +617,9 @@ function applyRoamPresentation(runtime: InstanceRuntime) {
     const roomH = robot.clientHeight || 1;
     const xPx = (actor.x / 100) * roomW;
     const strideLift = runtime.walkBlend > 0.55 ? 0 : actor.hopLift;
-    const yPx = profile.aerial ? (actor.y / 100) * roomH - roomH * 0.5 : -strideLift * roomH * 0.08;
+    const yPx = profile.aerial
+      ? (actor.y / 100) * roomH - roomH * 0.5 - runtime.flightLift * roomH * 0.045
+      : -strideLift * roomH * 0.08;
     if (!runtime.xTo && runtime.gsapHandle) {
       runtime.xTo = gsap.quickTo(actorEl, "x", { duration: 0.18, ease: "power2.out" });
       runtime.yTo = gsap.quickTo(actorEl, "y", { duration: 0.18, ease: "power2.out" });
@@ -631,7 +640,7 @@ function applyRoamPresentation(runtime: InstanceRuntime) {
     const strideLift = runtime.walkBlend > 0.55 ? 0 : actor.hopLift;
     const dy =
       -strideLift * runtime.cssH * 0.12 +
-      (profile.aerial ? (50 - actor.y) * 0.28 : 0);
+      (profile.aerial ? (50 - actor.y) * 0.28 - runtime.flightLift * runtime.cssH * 0.06 : 0);
     robot.style.setProperty("--bot-dx", `${dx.toFixed(2)}px`);
     robot.style.setProperty("--bot-dy", `${dy.toFixed(2)}px`);
   }
@@ -727,11 +736,12 @@ function drawWalkSheet(runtime: InstanceRuntime) {
   if (!ctx) return;
   const frame = spriteFrameIndex(runtime.walkPhase, 1, clip.frames);
   const source = spriteFrameSourceRect(clip, frame);
+  const drawClip = spriteSheetClipForMode(runtime.roam.characterId, runtime.roam.mode) ?? clip;
   const dest = alignedWalkDrawRect({
     canvasW: runtime.cssW,
     canvasH: runtime.cssH,
     characterId: runtime.roam.characterId,
-    clip,
+    clip: drawClip,
   });
   const dpr = runtime.dpr;
   const pad = runtime.walkPad;
@@ -785,19 +795,49 @@ function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
     sizePx: Math.min(runtime.cssW, runtime.cssH),
     fluid: true,
   });
-  runtime.walkBlend = crossfadeToward(runtime.walkBlend, playWalk ? 1 : 0, dt);
-  if (playWalk && runtime.walkClip) {
+  const persistentFlight = usesPersistentFlightSheet(runtime.roam.characterId);
+  const holdWalk = Boolean(
+    runtime.walkClip &&
+      shouldHoldWalkUntilLoopBoundary({
+        characterId: runtime.roam.characterId,
+        wantWalk: playWalk,
+        walkBlend: runtime.walkBlend,
+        walkPhase: runtime.walkPhase,
+        frames: runtime.walkClip.frames,
+      }),
+  );
+  if (persistentFlight) {
+    runtime.walkBlend = playWalk ? 1 : 0;
+    runtime.flightLift = crossfadeToward(
+      runtime.flightLift,
+      playWalk ? hoverFlightLiftTarget(runtime.roam.mode) : 0,
+      dt,
+      HOVER_FLIGHT_EASE_SEC,
+    );
+  } else {
+    runtime.flightLift = 0;
+    runtime.walkBlend = holdWalk ? 1 : crossfadeToward(runtime.walkBlend, playWalk ? 1 : 0, dt);
+  }
+  const animateSheet = Boolean(runtime.walkClip && runtime.walkSprite && (playWalk || holdWalk || runtime.walkBlend > 0.001));
+  if (animateSheet && runtime.walkClip) {
     const profileSpeed = gaitProfileFor(runtime.roam.characterId).speed;
-    const fps = walkPlaybackFps(runtime.walkClip.fps, roamSpeedRatio(travel, dt, profileSpeed));
-    runtime.walkPhase += dt * fps;
+    const activeClip = spriteSheetClipForMode(runtime.roam.characterId, runtime.roam.mode) ?? runtime.walkClip;
+    const targetFps = spriteSheetPlaybackFps(
+      runtime.roam.characterId,
+      activeClip,
+      runtime.roam.mode,
+      roamSpeedRatio(travel, dt, profileSpeed),
+    );
+    runtime.sheetFps = persistentFlight
+      ? crossfadeToward(runtime.sheetFps || targetFps, targetFps, dt, HOVER_FLIGHT_EASE_SEC)
+      : targetFps;
+    runtime.walkPhase += dt * runtime.sheetFps;
     drawWalkSheet(runtime);
   } else if (runtime.walkCanvas && runtime.walkBlend <= 0.001) {
     const walkCtx = runtime.walkCanvas.getContext("2d");
     walkCtx?.setTransform(1, 0, 0, 1, 0, 0);
     walkCtx?.clearRect(0, 0, runtime.walkCanvas.width, runtime.walkCanvas.height);
     runtime.host.dataset.walkFrame = "";
-  } else if (runtime.walkBlend > 0 && runtime.walkSprite) {
-    drawWalkSheet(runtime);
   }
   applyWalkCrossfade(runtime);
   applyRoamPresentation(runtime);
@@ -994,6 +1034,8 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       walkSprite: null,
       walkPhase: 0,
       walkBlend: 0,
+      sheetFps: 0,
+      flightLift: 0,
       lastRoamX: 50,
       lastRoamY: 50,
       mesh: null,

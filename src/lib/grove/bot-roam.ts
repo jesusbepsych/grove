@@ -502,7 +502,7 @@ function beginTravel(actor: BotRoamActor, now: number, rand: () => number, worki
   actor.fromY = actor.y;
   actor.targetX = target.x;
   actor.targetY = target.y;
-  actor.gaitPhase = working ? actor.gaitPhase : 0;
+  actor.gaitPhase = working || gaitProfileFor(actor.characterId).aerial ? actor.gaitPhase : 0;
   actor.landmarkId = landmark?.id ?? null;
   const nextFacing: 1 | -1 = target.x >= actor.x ? 1 : -1;
   if (Math.abs(target.x - actor.x) > 0.4 && nextFacing !== actor.facing && actor.stage !== "chip") {

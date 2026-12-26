@@ -10,19 +10,27 @@ import {
   BOT_SPRITE_SHEETS,
   advanceWalkPhase,
   alignedWalkDrawRect,
+  botIdleClipFor,
   botSpriteSheetFor,
   botWalkClipFor,
   botWalkSheetSrc,
   crossfadeToward,
+  hoverFlightLiftTarget,
   roamSpeedRatio,
+  shouldHoldWalkUntilLoopBoundary,
   shouldPlayWalkSheet,
   spriteFrameIndex,
   spriteFrameSourceRect,
+  spriteSheetClipForMode,
+  spriteSheetPlaybackFps,
+  usesPersistentFlightSheet,
+  walkLoopAtBoundary,
   walkPlaybackFps,
   walkSheetFallbackReason,
   walkSheetFlipX,
   walkSheetLocalFlip,
   wrapFrameIndex,
+  WALK_SHEET_CROSSFADE_SEC,
   type WalkSheetDecisionInput,
 } from "./bot-spritesheets.ts";
 
@@ -145,6 +153,20 @@ describe("bot sprite-sheet registry", () => {
     assert.ok(moss.baselineYRatio < 0.95, "Moss stays aerial instead of ground-pinned at y=305");
     assert.equal(botWalkSheetSrc("moss", { baseUrl: "/" }), "/bots/moss-walk-sheet.webp");
     assert.equal(botWalkSheetSrc("moss", { baseUrl: "/grove/" }), "/grove/bots/moss-walk-sheet.webp");
+    const mossIdle = botIdleClipFor("moss");
+    assert.ok(mossIdle);
+    assert.equal(mossIdle.src, moss.src);
+    assert.equal(mossIdle.frames, moss.frames);
+    assert.equal(mossIdle.frameWidth, moss.frameWidth);
+    assert.equal(mossIdle.frameHeight, moss.frameHeight);
+    assert.equal(mossIdle.fps, 8);
+    assert.equal(mossIdle.baselineYRatio, moss.baselineYRatio);
+    assert.equal(mossIdle.contentTopRatio, moss.contentTopRatio);
+    assert.equal(mossIdle.contentBottomRatio, moss.contentBottomRatio);
+    assert.equal(usesPersistentFlightSheet("moss"), true);
+    assert.equal(usesPersistentFlightSheet("bramble"), false);
+    assert.equal(spriteSheetClipForMode("moss", "idle")?.fps, 8);
+    assert.equal(spriteSheetClipForMode("moss", "roam")?.fps, 12);
 
     const riffle = botWalkClipFor("riffle");
     assert.ok(riffle);
@@ -395,8 +417,10 @@ describe("sprite-sheet fallback", () => {
     assert.equal(walkSheetFallbackReason(decision({ characterId: "tallow", roamStage: "chip", sizePx: 24 })), "tiny");
     assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", sheetLoaded: false })), false);
     assert.equal(walkSheetFallbackReason(decision({ characterId: "moss", sheetLoaded: false })), "loading");
-    assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", mode: "idle" })), false);
-    assert.equal(walkSheetFallbackReason(decision({ characterId: "moss", mode: "idle" })), "idle-rig");
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", mode: "idle" })), true);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "moss", mode: "idle" })), null);
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", mode: "sleep" })), true);
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", mode: "inspect" })), true);
     assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", reducedMotion: true })), false);
     assert.equal(walkSheetFallbackReason(decision({ characterId: "moss", reducedMotion: true })), "reduced-motion");
     assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", roamStage: "chip", sizePx: 24 })), false);
@@ -412,9 +436,58 @@ describe("sprite-sheet fallback", () => {
   });
 
   it("crossfades walk-sheet opacity without overshooting", () => {
-    assert.equal(crossfadeToward(0, 1, 0.18, 0.18), 1);
-    assert.equal(crossfadeToward(1, 0, 0.18, 0.18), 0);
-    assert.ok(crossfadeToward(0, 1, 0.09, 0.18) > 0.4);
-    assert.ok(crossfadeToward(0, 1, 0.09, 0.18) < 0.6);
+    assert.equal(WALK_SHEET_CROSSFADE_SEC, 0.32);
+    assert.equal(crossfadeToward(0, 1, 0.32, 0.32), 1);
+    assert.equal(crossfadeToward(1, 0, 0.32, 0.32), 0);
+    assert.ok(crossfadeToward(0, 1, 0.16, 0.32) > 0.4);
+    assert.ok(crossfadeToward(0, 1, 0.16, 0.32) < 0.6);
+  });
+
+  it("keeps Moss on the flight sheet for idle and eases flap speed by mode", () => {
+    const walk = botWalkClipFor("moss")!;
+    assert.equal(spriteSheetPlaybackFps("moss", walk, "sleep", 1), 5);
+    assert.equal(spriteSheetPlaybackFps("moss", walk, "idle", 1), 8);
+    assert.equal(spriteSheetPlaybackFps("moss", walk, "inspect", 1), 8);
+    assert.equal(spriteSheetPlaybackFps("moss", walk, "roam", 1), 12);
+    assert.equal(hoverFlightLiftTarget("roam"), 1);
+    assert.equal(hoverFlightLiftTarget("anticipate"), 1);
+    assert.equal(hoverFlightLiftTarget("idle"), 0);
+    assert.equal(hoverFlightLiftTarget("sleep"), 0);
+  });
+
+  it("holds a grounded walk cycle until the loop boundary before swapping back to idle", () => {
+    assert.equal(walkLoopAtBoundary(0, 12), true);
+    assert.equal(walkLoopAtBoundary(11.2, 12), false);
+    assert.equal(walkLoopAtBoundary(12, 12), true);
+    assert.equal(
+      shouldHoldWalkUntilLoopBoundary({
+        characterId: "bramble",
+        wantWalk: false,
+        walkBlend: 1,
+        walkPhase: 4.2,
+        frames: 12,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldHoldWalkUntilLoopBoundary({
+        characterId: "bramble",
+        wantWalk: false,
+        walkBlend: 1,
+        walkPhase: 12,
+        frames: 12,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldHoldWalkUntilLoopBoundary({
+        characterId: "moss",
+        wantWalk: false,
+        walkBlend: 1,
+        walkPhase: 4.2,
+        frames: 12,
+      }),
+      false,
+    );
   });
 });

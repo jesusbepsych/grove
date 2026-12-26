@@ -72,6 +72,10 @@ import {
 } from "@/lib/grove/bot-spritesheets";
 import { createBotGsapHandle, readPerfSample, type BotGsapHandle, type BotStageTargets } from "./bot-gsap-runtime";
 import { ensureGsapClient, gsap } from "./gsap-setup";
+import { drawLayeredRig, loadLayeredImages, type LayeredImages } from "@/lib/grove/layered-draw";
+import { createLayeredMotion, stepLayeredMotion, type LayeredMotion } from "@/lib/grove/layered-pose";
+import { isLayeredPilot, layeredRigFor, type LayeredPilotId } from "@/lib/grove/layered-rig";
+import type { MotionState } from "@/lib/grove/motion-machine";
 
 type FluidBotCanvasProps = {
   src: string;
@@ -160,6 +164,8 @@ type InstanceRuntime = {
   xTo: ((value: number) => void) | null;
   yTo: ((value: number) => void) | null;
   shadowXTo: ((value: number) => void) | null;
+  layered: LayeredMotion | null;
+  layeredImages: LayeredImages | null;
 };
 
 const imageCache = new Map<string, Promise<LoadedSprite>>();
@@ -620,13 +626,17 @@ function applyRoamPresentation(runtime: InstanceRuntime) {
     const yPx = profile.aerial
       ? (actor.y / 100) * roomH - roomH * 0.5 - runtime.flightLift * roomH * 0.045
       : -strideLift * roomH * 0.08;
-    if (!runtime.xTo && runtime.gsapHandle) {
-      runtime.xTo = gsap.quickTo(actorEl, "x", { duration: 0.18, ease: "power2.out" });
-      runtime.yTo = gsap.quickTo(actorEl, "y", { duration: 0.18, ease: "power2.out" });
+    if (runtime.layered) {
+      gsap.set(actorEl, { x: Math.round(xPx), y: Math.round(yPx), scaleX: 1 });
+    } else {
+      if (!runtime.xTo && runtime.gsapHandle) {
+        runtime.xTo = gsap.quickTo(actorEl, "x", { duration: 0.18, ease: "power2.out" });
+        runtime.yTo = gsap.quickTo(actorEl, "y", { duration: 0.18, ease: "power2.out" });
+      }
+      runtime.xTo?.(xPx);
+      runtime.yTo?.(yPx);
+      gsap.set(actorEl, { scaleX: actor.facing });
     }
-    runtime.xTo?.(xPx);
-    runtime.yTo?.(yPx);
-    gsap.set(actorEl, { scaleX: actor.facing });
     robot.style.setProperty("--bot-x", `${actor.x.toFixed(2)}%`);
     robot.style.setProperty("--bot-y", `${actor.y.toFixed(2)}%`);
     robot.style.setProperty("--bot-bottom", profile.aerial ? "auto" : "8%");
@@ -694,7 +704,7 @@ function resizeRuntime(runtime: InstanceRuntime) {
   runtime.dpr = dpr;
   const pixelW = Math.max(1, Math.round(cssW * dpr));
   const pixelH = Math.max(1, Math.round(cssH * dpr));
-  const walkPad = runtime.rig.hovering ? hoverWalkOverflowPad(cssW, cssH) : 0;
+  const walkPad = runtime.rig.hovering || runtime.layered ? hoverWalkOverflowPad(cssW, cssH) : 0;
   runtime.walkPad = walkPad;
   const walkCssW = cssW + walkPad * 2;
   const walkCssH = cssH + walkPad * 2;
@@ -770,7 +780,79 @@ function applyWalkCrossfade(runtime: InstanceRuntime) {
   runtime.host.dataset.spriteLocomotion = walkOpacity > 0.5 ? "walk" : "rig";
 }
 
+function desiredPilotState(runtime: InstanceRuntime): MotionState {
+  if (runtime.roam.mode === "tap" || runtime.click.active) return "react_urgent";
+  if (runtime.roam.mode === "turn") return "turn";
+  if (runtime.roam.mode === "anticipate" || runtime.roam.mode === "roam") return "walk";
+  if (runtime.roam.mode === "inspect") return "arrive";
+  if (runtime.pose === "working" || runtime.roam.mode === "work") return "work";
+  return "idle";
+}
+
+function tickLayeredPilot(runtime: InstanceRuntime, now: number, dt: number) {
+  if (!runtime.layered || !runtime.layeredImages || !runtime.walkCanvas) return;
+  resizeRuntime(runtime);
+  runtime.reducedMotion = prefersReducedMotion();
+  if (runtime.reducedMotion) {
+    runtime.roam = settleBotRoam(runtime.roam, { pose: runtime.pose, reducedMotion: true, now: now * 1000 });
+  } else {
+    runtime.roam = stepBotRoam(runtime.roam, dt * 1000, {
+      pose: runtime.pose,
+      reducedMotion: false,
+      now: now * 1000,
+    });
+  }
+  const room = runtime.host.closest<HTMLElement>(".robot");
+  const roomW = room?.clientWidth || runtime.cssW;
+  const travelPct = Math.hypot(runtime.roam.x - runtime.lastRoamX, runtime.roam.y - runtime.lastRoamY);
+  const travelPx = (travelPct / 100) * roomW;
+  runtime.lastRoamX = runtime.roam.x;
+  runtime.lastRoamY = runtime.roam.y;
+  const rig = layeredRigFor(runtime.layered.id);
+  const scale = Math.min((runtime.cssW * 0.92) / rig.assembledSize.width, (runtime.cssH * 0.96) / rig.assembledSize.height);
+  const stridePx = rig.flying ? Math.max(18, runtime.cssH * 0.7) : Math.max(16, 210 * scale);
+  const speed = dt > 0 ? travelPx / dt : 0;
+  if (runtime.click.active && now - runtime.click.startedAt > 0.45) runtime.click.active = false;
+  runtime.layered = stepLayeredMotion(
+    runtime.layered,
+    {
+      desired: desiredPilotState(runtime),
+      facing: runtime.roam.facing,
+      speed,
+      travelPx,
+      stridePx,
+      reducedMotion: runtime.reducedMotion,
+      now,
+      tap: runtime.click.active || runtime.roam.mode === "tap",
+    },
+    dt,
+  );
+  const canvas = runtime.walkCanvas;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const pad = runtime.walkPad;
+    ctx.setTransform(runtime.dpr, 0, 0, runtime.dpr, 0, 0);
+    ctx.clearRect(0, 0, runtime.cssW + pad * 2, runtime.cssH + pad * 2);
+    drawLayeredRig(ctx, runtime.layered, runtime.layeredImages, runtime.cssW, runtime.cssH, pad);
+  }
+  runtime.canvas.style.opacity = "0";
+  runtime.overlay.style.opacity = "0";
+  canvas.style.opacity = "1";
+  runtime.host.dataset.spriteLocomotion = "layered";
+  runtime.host.dataset.motionState = runtime.layered.machine.state;
+  runtime.host.dataset.cycleVariant = String(runtime.layered.variant);
+  runtime.host.dataset.walkFrame = runtime.layered.footfall ? "footfall" : "";
+  runtime.walkBlend = 1;
+  applyRoamPresentation(runtime);
+  updateShadow(runtime, runtime.layered.rootY < 0 ? 0.2 : 0);
+}
+
 function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
+  if (runtime.layered && runtime.layeredImages) {
+    if (!runtime.visible) return;
+    tickLayeredPilot(runtime, now, dt);
+    return;
+  }
   if (!runtime.visible || runtime.reducedMotion || !runtime.sprite || !runtime.mesh || !runtime.weights) return;
   resizeRuntime(runtime);
   if (runtime.blend < 1) runtime.blend = Math.min(1, runtime.blend + dt / STATE_CROSSFADE_SEC);
@@ -993,7 +1075,8 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
     const measure = () => {
       const rect = host.getBoundingClientRect();
       const size = Math.min(rect.width, rect.height);
-      setMode(!reduced && size >= TINY_ICON_PX ? "fluid" : "static");
+      const pilot = isLayeredPilot(characterId);
+      setMode((!reduced || pilot) && size >= TINY_ICON_PX ? "fluid" : "static");
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -1076,6 +1159,8 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       xTo: null,
       yTo: null,
       shadowXTo: null,
+      layered: isLayeredPilot(characterId) ? createLayeredMotion(characterId, prefersReducedMotion()) : null,
+      layeredImages: null,
     };
     runtime.lastRoamX = runtime.roam.x;
     runtime.lastRoamY = runtime.roam.y;
@@ -1139,7 +1224,25 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       .catch(() => {
         runtime.visible = false;
       });
-    if (walkSrc) {
+    if (isLayeredPilot(characterId)) {
+      const pilotId = characterId as LayeredPilotId;
+      const rig = layeredRigFor(pilotId);
+      loadLayeredImages(
+        pilotId,
+        rig.parts.map((part) => part.id),
+      )
+        .then((images) => {
+          if (cancelled) return;
+          runtime.layeredImages = images;
+          runtime.sprite = runtime.sprite ?? { image: new Image(), width: 1, height: 1 };
+          setReady(true);
+          ensureLoop();
+        })
+        .catch(() => {
+          runtime.layered = null;
+        });
+    }
+    if (walkSrc && !isLayeredPilot(characterId)) {
       loadSprite(walkSrc)
         .then((sprite) => {
           if (cancelled) return;

@@ -187,6 +187,7 @@ describe("mail store", () => {
     await pg.exec(await readFile(new URL("../../../migrations/0006_mailroom.sql", import.meta.url), "utf8"));
     await pg.exec(await readFile(new URL("../../../migrations/0007_bot_dispatches.sql", import.meta.url), "utf8"));
     await pg.exec(await readFile(new URL("../../../migrations/0009_mail_dispatch_owner.sql", import.meta.url), "utf8"));
+    await pg.exec(await readFile(new URL("../../../migrations/0012_mail_character_names.sql", import.meta.url), "utf8"));
     const sql = Object.assign(
       async () => {
         throw new Error("tagged SQL is unused in this test");

@@ -6,9 +6,14 @@ import {
   BAG_TIE_BELOW_NECK,
   BAG_TIE_CINCH,
   BAG_TIE_TAIL,
-  CASH_FILL,
+  BILL_BAND,
+  BILL_EDGE,
+  BILL_FACE,
+  BILL_FACE_DARK,
+  BILL_FACE_LIGHT,
+  BILL_INK,
+  BILL_PANEL,
   CASH_OUTLINE,
-  CASH_TOP_EDGE,
   EMPTY_FOLD,
   TAG_FILL,
   TAG_OUTLINE,
@@ -65,10 +70,19 @@ function emptyFoldSvg(lineWeight: number): string {
   const w = EMPTY_FOLD.width;
   const h = EMPTY_FOLD.height;
   return `<svg class="pitch-cash-empty" data-cash-empty="" width="${w}" height="${h + 4}" viewBox="0 0 ${w} ${h + 4}">
+    <ellipse cx="${w / 2}" cy="${h + 1.4}" rx="${w * 0.42}" ry="1.5" fill="#2a1c12" opacity="0.28"/>
     <g transform="rotate(${EMPTY_FOLD.rotate} ${w / 2} ${h / 2})">
-      <rect x="0.5" y="1" width="${w - 1}" height="${h - 1}" rx="1" fill="${CASH_FILL}" stroke="${CASH_OUTLINE}" stroke-width="${lineWeight}"/>
-      <path d="M4 3.5 H${w - 5}" stroke="${CASH_TOP_EDGE}" stroke-width="${1.2 * lineWeight}"/>
-      <path d="M${w / 2} 1.5 V${h - 0.5}" stroke="${CASH_OUTLINE}" stroke-width="${0.8 * lineWeight}" opacity="0.7"/>
+      ${banknoteMarkup({
+        x: 0.4,
+        y: 0.6,
+        width: w - 0.8,
+        height: h - 0.4,
+        lineWeight,
+        detailed: true,
+        face: BILL_FACE,
+      })}
+      <path d="M${w / 2} 1.1 V${h - 0.2}" stroke="${BILL_INK}" stroke-width="${0.7 * lineWeight}" opacity="0.55"/>
+      <path d="M${w / 2 - 0.6} 1.4 Q${w / 2 + 1.4} ${h / 2} ${w / 2 - 0.4} ${h - 0.4}" fill="none" stroke="${BILL_FACE_LIGHT}" stroke-width="${0.6 * lineWeight}" opacity="0.7"/>
     </g>
   </svg>`;
 }
@@ -81,21 +95,99 @@ function notePileSvg(input: {
   lineWeight: number;
   oldest: boolean;
 }): string {
-  const notes = Math.max(4, pileNoteCount(input.index));
-  const noteH = Math.max(7.2, input.height * 0.5);
-  const step = Math.max(2.1, (input.height - noteH - 1.2) / Math.max(notes - 1, 1));
-  const parts: string[] = [];
+  const notes = Math.max(3, Math.min(5, pileNoteCount(input.index)));
+  const billW = input.width * 0.9;
+  const billH = Math.max(8.6, input.height * 0.68);
+  const parts: string[] = [
+    `<ellipse cx="${input.width / 2}" cy="${input.height - 0.8}" rx="${input.width * 0.4}" ry="${Math.max(1.4, input.height * 0.1)}" fill="#2a1c12" opacity="0.3"/>`,
+  ];
   for (let note = 0; note < notes; note += 1) {
     const top = note === notes - 1;
-    const y = Math.max(0.4, input.height - noteH - 0.4 - note * step);
-    const x = 0.6 + (note % 2 === 0 ? 0 : 3.2);
+    const lift = note * Math.max(1.15, (input.height - billH - 1.4) / Math.max(notes - 1, 1));
+    const x = (input.width - billW) / 2 + (note % 2 === 0 ? -1.1 : 1.3) + (note === 0 ? -0.4 : 0);
+    const y = Math.max(0.2, input.height - billH - 1.1 - lift);
     const rot = pileScatterDeg(input.index, note);
+    const face = note % 2 === 0 ? BILL_FACE : BILL_FACE_DARK;
     parts.push(`<g transform="rotate(${rot} ${input.width / 2} ${input.height - 2})">
-      <rect x="${x}" y="${y}" width="${input.width - 4.4}" height="${noteH}" rx="1.3" fill="${CASH_FILL}" stroke="${top ? CASH_OUTLINE : "none"}" stroke-width="${top ? 2 * input.lineWeight : 0}"/>
-      ${top ? `<path d="M${x + 2.4} ${y + 1.7} H${x + input.width - 8}" stroke="${CASH_TOP_EDGE}" stroke-width="${1.7 * input.lineWeight}"/>` : ""}
+      ${banknoteMarkup({
+        x,
+        y,
+        width: billW,
+        height: billH,
+        lineWeight: input.lineWeight,
+        detailed: top,
+        face: top ? BILL_FACE_LIGHT : face,
+      })}
+    </g>`);
+  }
+  if (input.index % 2 === 1) {
+    const bandX = input.width * 0.42;
+    parts.push(`<g data-cash-band="">
+      <rect x="${bandX}" y="${input.height * 0.28}" width="${Math.max(3.2, input.width * 0.12)}" height="${input.height * 0.62}" rx="0.4" fill="${BILL_BAND}" stroke="${BILL_INK}" stroke-width="${0.45 * input.lineWeight}" opacity="0.92"/>
+      <path d="M${bandX + 0.6} ${input.height * 0.4} H${bandX + Math.max(2.4, input.width * 0.1)}" stroke="${BILL_INK}" stroke-width="${0.35 * input.lineWeight}" opacity="0.45"/>
     </g>`);
   }
   return `<svg class="pitch-cash-pile" data-cash-pile="${input.index}" width="${input.width}" height="${input.height}" viewBox="0 0 ${input.width} ${input.height}" style="margin-left:${input.overlap ? -input.overlap : 0}px;filter:${input.oldest ? `brightness(${oldestPileShade()})` : "none"}">${parts.join("")}</svg>`;
+}
+
+function banknoteMarkup(input: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  lineWeight: number;
+  detailed: boolean;
+  face: string;
+}): string {
+  const { x, y, width: w, height: h, lineWeight } = input;
+  const inset = Math.max(0.7, Math.min(1.3, h * 0.12));
+  const panelX = x + inset + 0.7;
+  const panelY = y + inset + 0.55;
+  const panelW = Math.max(2, w - (inset + 0.7) * 2);
+  const panelH = Math.max(2, h - (inset + 0.55) * 2);
+  const ovalRx = Math.max(1.6, w * 0.11);
+  const ovalRy = Math.max(1.8, h * 0.28);
+  const mark = Math.max(1.5, Math.min(2.4, h * 0.22));
+  const details = input.detailed
+    ? `
+      <rect x="${panelX}" y="${panelY}" width="${panelW}" height="${panelH}" rx="0.4" fill="${BILL_PANEL}" opacity="0.72"/>
+      <rect x="${x + inset}" y="${y + inset}" width="${w - inset * 2}" height="${h - inset * 2}" rx="0.35" fill="none" stroke="${BILL_INK}" stroke-width="${0.35 * lineWeight}" opacity="0.7"/>
+      <path d="M${x + inset + 0.5} ${y + h * 0.28} H${x + w - inset - 0.5}" stroke="${BILL_INK}" stroke-width="${0.22 * lineWeight}" opacity="0.35"/>
+      <path d="M${x + inset + 0.5} ${y + h * 0.72} H${x + w - inset - 0.5}" stroke="${BILL_INK}" stroke-width="${0.22 * lineWeight}" opacity="0.35"/>
+      <ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${ovalRx}" ry="${ovalRy}" fill="${BILL_FACE}" stroke="${BILL_INK}" stroke-width="${0.4 * lineWeight}" opacity="0.9"/>
+      <ellipse cx="${x + w / 2}" cy="${y + h / 2 - ovalRy * 0.12}" rx="${ovalRx * 0.42}" ry="${ovalRy * 0.38}" fill="${BILL_PANEL}" opacity="0.55"/>
+      ${cornerMark(x + inset + 0.35, y + inset + 0.25, mark, lineWeight)}
+      ${cornerMark(x + w - inset - mark - 0.35, y + inset + 0.25, mark, lineWeight)}
+      ${cornerMark(x + inset + 0.35, y + h - inset - mark - 0.15, mark, lineWeight)}
+      ${cornerMark(x + w - inset - mark - 0.35, y + h - inset - mark - 0.15, mark, lineWeight)}
+    `
+    : `<rect x="${x + 1.1}" y="${y + 1}" width="${w - 2.2}" height="${h - 2}" rx="0.3" fill="none" stroke="${BILL_INK}" stroke-width="${0.3 * lineWeight}" opacity="0.45"/>`;
+  return `<g data-cash-bill="">
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="0.7" fill="${BILL_EDGE}"/>
+    <rect x="${x + 0.4}" y="${y + 0.35}" width="${w - 0.8}" height="${h - 0.7}" rx="0.5" fill="${input.face}" stroke="${BILL_INK}" stroke-width="${0.55 * lineWeight}"/>
+    ${details}
+  </g>`;
+}
+
+function cornerMark(x: number, y: number, size: number, lineWeight: number): string {
+  return `<g opacity="0.8">
+    <rect x="${x}" y="${y}" width="${size}" height="${size}" rx="0.2" fill="none" stroke="${BILL_INK}" stroke-width="${0.28 * lineWeight}"/>
+    <path d="M${x + size * 0.28} ${y + size * 0.72} V${y + size * 0.28} H${x + size * 0.72}" fill="none" stroke="${BILL_INK}" stroke-width="${0.28 * lineWeight}"/>
+  </g>`;
+}
+
+function bagNeckBillsSvg(neckX: number, neckTop: number, neck: number, lineWeight: number): string {
+  const billW = neck + 5;
+  const billH = 6.2;
+  const left = neckX - 2.4;
+  return `<g data-bag-bills="">
+    <g transform="rotate(-8 ${neckX + neck / 2} ${neckTop + 2})">
+      ${banknoteMarkup({ x: left, y: neckTop - 5.6, width: billW, height: billH + 1.4, lineWeight, detailed: false, face: BILL_FACE_DARK })}
+    </g>
+    <g transform="rotate(7 ${neckX + neck / 2} ${neckTop + 2})">
+      ${banknoteMarkup({ x: left + 1.1, y: neckTop - 6.8, width: billW - 0.6, height: billH + 1.4, lineWeight, detailed: true, face: BILL_FACE_LIGHT })}
+    </g>
+  </g>`;
 }
 
 function cashBagSvg(input: {
@@ -148,6 +240,7 @@ function cashBagSvg(input: {
   ].join(" ");
   const shadowY = neckTop + input.height * (2 / 3);
   return `<svg class="pitch-cash-bag" data-cash-bag="" data-bag-tier="${input.tier}" data-bag-width="${input.width}" data-bag-height="${input.height}" data-tie="${tie}" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
+    ${bagNeckBillsSvg(neckX, neckTop, neck, input.lineWeight)}
     <path d="${path}" fill="${BAG_FILL}" stroke="${CASH_OUTLINE}" stroke-width="${2 * input.lineWeight}"/>
     <path d="M${left + 1.5} ${shadowY} H${right - 1.5} V${bodyBottom - 1.2} H${left + 1.5} Z" fill="${BAG_SHADOW}" opacity="0.55"/>
     ${seam ? `<path d="M${bellyX + input.width / 2} ${bellyTop + 3} V${bodyBottom - 5}" stroke="${CASH_OUTLINE}" stroke-width="${input.lineWeight}" opacity="${strained ? 0.95 : 0.5}"/>` : ""}

@@ -23,6 +23,14 @@ export const BAG_TAG = { width: 26, height: 14, thread: 6, font: 9 } as const;
 export const CASH_FILL = "#f0e3c6";
 export const CASH_TOP_EDGE = "#fdf6e4";
 export const CASH_OUTLINE = "#5a4530";
+/** Pile bills override the cream spec fill so heaps read as US cash. */
+export const BILL_FACE = "#6f9a6c";
+export const BILL_FACE_LIGHT = "#7fa77a";
+export const BILL_FACE_DARK = "#5f8a5c";
+export const BILL_PANEL = "#c9dcc0";
+export const BILL_INK = "#3f6a45";
+export const BILL_EDGE = "#f3ead6";
+export const BILL_BAND = "#efe2c4";
 export const BAG_FILL = "#b08a67";
 export const BAG_SHADOW = "#8a6b45";
 export const TAG_FILL = "#f4e9d6";

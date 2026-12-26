@@ -73,6 +73,7 @@ import { ActivityFeed } from "./activity-feed";
 import { CompanionChip } from "./composite-block";
 import { EventOverflowChip } from "./event-overflow";
 import { TimedEventBlock } from "./timed-event-block";
+import { BotSignatureChip } from "./bot-signature-chip";
 import { Robot } from "./robot";
 import { Roster } from "./roster-strip";
 import { CalendarHeader } from "./calendar-header";
@@ -904,7 +905,9 @@ function DayCell({
       <div className="mt-1 flex flex-wrap items-center gap-0.5">
         {packed.botHits.slice(0, 3).map((bot) => (
           <button key={bot.id} type="button" className="size-5" onClick={() => useGrove.getState().setOpenBot(bot.id)} aria-label={bot.name}>
-            <Robot bot={bot} now={props.now} status={statusFor(bot, props.now)} className="size-5" />
+            <BotSignatureChip bot={bot} size={20}>
+              <Robot bot={bot} now={props.now} status={statusFor(bot, props.now)} className="size-5" />
+            </BotSignatureChip>
           </button>
         ))}
         {hidden > 0 ? <span className="text-xs text-mute">+{hidden}</span> : null}
@@ -1080,7 +1083,9 @@ function DayDetail({
                   className="flex h-11 w-full items-center gap-2 text-left text-sm"
                   data-day-info-routine="true"
                 >
-                  <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-8" />
+                  <BotSignatureChip bot={bot} size={32}>
+                    <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-8" />
+                  </BotSignatureChip>
                   <span className="truncate">{bot.name} · {routine.title}</span>
                 </button>
               ))}

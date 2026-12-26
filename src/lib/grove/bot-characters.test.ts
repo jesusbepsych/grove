@@ -6,7 +6,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   BOT_CHARACTERS,
+  BOT_CHARACTER_IDS,
+  BOT_SIGNATURE_COLORS,
   botCharacterSrc,
+  botSignatureColor,
+  botSignatureRingPx,
   grovePublicUrl,
   resolveBotCharacter,
 } from "./bot-characters.ts";
@@ -15,13 +19,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const botsDir = join(root, "public/bots");
 
 const EXPECTED_HASHES: Record<string, string> = {
-  "bramble.webp": "238a15fe743d163d4b0ade2bd0d22c757a6d33b7e192adcd73b7c57aff33ba60",
-  "snip.webp": "13fb14200218872425408527973b57fa9e9840c0822de856b479e61d742fc2c0",
-  "ember.webp": "fdf0ac67f38c289eb1ea2587752c739e10b657a63219b9bff67df572d0f22f09",
-  "ledger.webp": "fc78133c98f88c179ce2cdb714b6078c4eb6cae838f10129b9eeb548658e552a",
-  "pippin.webp": "2928bcbfaa04a2115f6f82b481938f88c62df8fc3d8838d843bc823f37edf70f",
-  "moss.webp": "7d6f535c563e9335210e5a760a38d5f90bb93e18192b3318768aadd868bcb538",
-  "tallow.webp": "53d6ba93f829de6344f709004782b5094213e655f0d2dd801ef904b1a183a667",
+  "bramble.webp": "1749b37999d6dcd4e99594ea4a8e81a5cc56024b8e33403ff6df84571fd4f16a",
+  "snip.webp": "ceab4af756c37a816b42162ab5b1795d9ce6d597fb71ca998049addfe0a06fc9",
+  "ember.webp": "966534819a38aa1088f14a6164e3c0520c223db81a02a6133907e0c69c6c7335",
+  "ledger.webp": "3f56b5a33d11177a4d3b3042920631923ce58446336c15582491a25dc0254cba",
+  "pippin.webp": "992666e857a0d7f3a3c1f485f780848b215f25e077403c045a4ee12e94017c63",
+  "moss.webp": "eb3355f23319011b2f748ad0d82e51b559d3ba73054237f19099cd0fc78c6b36",
+  "tallow.webp": "e558fb67fcf9cde222d49b350f90b9d4975a27e7d6290af7c7e03806435f6e5e",
 };
 
 describe("illustrated bot characters", () => {
@@ -82,6 +86,26 @@ describe("illustrated bot characters", () => {
       const digest = createHash("sha256").update(readFileSync(join(botsDir, file))).digest("hex");
       assert.equal(digest, hash);
     }
+  });
+
+  it("pins a distinct Home signature color for each illustrated bot", () => {
+    assert.deepEqual(BOT_SIGNATURE_COLORS, {
+      bramble: "#D4922A",
+      ember: "#D64626",
+      pippin: "#64B536",
+      snip: "#5142A8",
+      ledger: "#823F6D",
+      tallow: "#1C7D82",
+      moss: "#8CA6D4",
+    });
+    assert.equal(new Set(Object.values(BOT_SIGNATURE_COLORS)).size, BOT_CHARACTER_IDS.length);
+    for (const id of BOT_CHARACTER_IDS) {
+      assert.equal(botSignatureColor(id), BOT_SIGNATURE_COLORS[id]);
+    }
+    assert.equal(botSignatureRingPx(16), 1);
+    assert.equal(botSignatureRingPx(20), 1);
+    assert.equal(botSignatureRingPx(24), 1.5);
+    assert.equal(botSignatureRingPx(48), 1.5);
   });
 
   it("prefixes public sprite URLs for GitHub Pages and path-based previews", () => {

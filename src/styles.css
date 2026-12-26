@@ -61,6 +61,21 @@
   }
 }
 
+.bot-signature-chip {
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--bot-signature) 16%, var(--color-paper));
+  box-shadow: inset 0 0 0 var(--bot-signature-ring, 1px)
+    color-mix(in srgb, var(--bot-signature) 68%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  .bot-signature-chip {
+    background-color: color-mix(in srgb, var(--bot-signature) 18%, var(--color-paper));
+    box-shadow: inset 0 0 0 var(--bot-signature-ring, 1px)
+      color-mix(in srgb, var(--bot-signature) 74%, transparent);
+  }
+}
+
 .robot,
 .density-rig {
   overflow: visible;

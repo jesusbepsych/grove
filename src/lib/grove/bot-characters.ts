@@ -25,6 +25,17 @@ export type BotCharacter = {
   auraColor: string;
 };
 
+/** Home calendar signature accents. Distinct from mote/aura colors used by the sprite engine. */
+export const BOT_SIGNATURE_COLORS: Record<BotCharacterId, string> = {
+  bramble: "#D4922A",
+  ember: "#D64626",
+  pippin: "#64B536",
+  snip: "#5142A8",
+  ledger: "#823F6D",
+  tallow: "#1C7D82",
+  moss: "#8CA6D4",
+};
+
 export const BOT_CHARACTERS: readonly BotCharacter[] = [
   {
     id: "bramble",
@@ -184,6 +195,14 @@ export function resolveBotCharacter(query: BotCharacterQuery): BotCharacter {
 
 export function botCharacterById(id: string): BotCharacter | undefined {
   return CHARACTER_BY_ID.get(id as BotCharacterId);
+}
+
+export function botSignatureColor(query: BotCharacterQuery): string {
+  return BOT_SIGNATURE_COLORS[resolveBotCharacter(query).id];
+}
+
+export function botSignatureRingPx(sizePx: number): number {
+  return sizePx <= 20 ? 1 : 1.5;
 }
 
 export function grovePublicUrl(

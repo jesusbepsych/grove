@@ -156,13 +156,13 @@ describe("bot sprite-sheet registry", () => {
   });
 
   it("keeps the approved transparent walk sheets on disk at 3840×320", () => {
-    assertWalkSheetAsset("bramble-walk-sheet.webp", "4c36ee17f553ba37e61982ca16c6120eac808e7d9b8a12e4043ee7d9e4386204");
-    assertWalkSheetAsset("ember-walk-sheet.webp", "29f2577e2b2d08a9c47811e9720468bb4aa0b0083f36ed77e6fd339970c78e3f");
-    assertWalkSheetAsset("pippin-walk-sheet.webp", "823cc4f35c31e6ca644ff0c91d5a53ec4fc2d8bf2a176749381fca31bf3e286d");
-    assertWalkSheetAsset("snip-walk-sheet.webp", "5dbccc7f1c380d31e283b30ac55ec1a2e605f21a86874cd11d5e0cd625589146");
-    assertWalkSheetAsset("ledger-walk-sheet.webp", "d35bed6cf333cd29e7d39fc52ac6a4aed8c7cd792da850f35f021130aacdba5e");
-    assertWalkSheetAsset("tallow-walk-sheet.webp", "389bf3420267c7b4e5217695c2d9ea9104c739863d74957868690bd52336a350");
-    assertWalkSheetAsset("moss-walk-sheet.webp", "b5b02173b142c5af5ddd2c6e3127e51ca94f2510c2efad8c20d72247dd5428b3");
+    assertWalkSheetAsset("bramble-walk-sheet.webp", "2133fdfac5658b8dfe6752d8943075e6f1c9fe70eb44f65373e3da75ad599ad3");
+    assertWalkSheetAsset("ember-walk-sheet.webp", "4966fa683c93a27abcb10ac631668f9e248317456e0dce4cf204ed2544601145");
+    assertWalkSheetAsset("pippin-walk-sheet.webp", "7e3ef965a9cc9899c93e56d1915c66df43a25b95ed17e22b51f520b58466076e");
+    assertWalkSheetAsset("snip-walk-sheet.webp", "d5c690dbf61b218283c6c1ad564add51bb49223fa34784b3f24137dbbc080815");
+    assertWalkSheetAsset("ledger-walk-sheet.webp", "79c07938aa02b63862933e64cb11fe9bc18bfbae9156930d1d56bf80ec0e1f47");
+    assertWalkSheetAsset("tallow-walk-sheet.webp", "de6d7ba82d67e918c308532557fea2f817ba920b49b31ff79e586cc46cbcce7b");
+    assertWalkSheetAsset("moss-walk-sheet.webp", "0073c03d2e2602844caa667b69db5887da229704e521283692b48176f83d87ec");
   });
 });
 

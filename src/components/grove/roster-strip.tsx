@@ -18,6 +18,7 @@ import { useGrove } from "@/lib/grove/store";
 import type { Bot } from "@/lib/grove/types";
 import { ConnectDialog } from "./connect-dialog";
 import { LiveRunBeacon } from "./live-run";
+import { BotSignatureChip } from "./bot-signature-chip";
 import { Robot } from "./robot";
 
 export function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
@@ -154,7 +155,9 @@ export function Roster({ now, bots }: { now: Date; bots: Bot[] }) {
               data-live-running={liveRunning ? "true" : "false"}
             >
               <span className="relative">
-                <Robot bot={bot} now={now} status={poseWithLiveRun(statusFor(bot, now), liveRunning)} roam="strip" className="size-12" />
+                <BotSignatureChip bot={bot} size={48}>
+                  <Robot bot={bot} now={now} status={poseWithLiveRun(statusFor(bot, now), liveRunning)} roam="strip" className="size-12" />
+                </BotSignatureChip>
                 {liveRunning ? <LiveRunBeacon className="absolute -right-0.5 -top-0.5" /> : null}
               </span>
               <span className="mt-1 max-w-full truncate text-sm">{bot.name}</span>

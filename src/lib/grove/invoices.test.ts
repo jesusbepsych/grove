@@ -49,7 +49,8 @@ async function withInvoiceDb(run: (pg: PGlite) => Promise<void>): Promise<void> 
   await pg.exec(readFileSync(new URL("../../../migrations/0006_mailroom.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0007_bot_dispatches.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0009_mail_dispatch_owner.sql", import.meta.url), "utf8"));
-  await pg.exec(readFileSync(new URL("../../../migrations/0012_ledger_invoices.sql", import.meta.url), "utf8"));
+  await pg.exec(readFileSync(new URL("../../../migrations/0012_mail_character_names.sql", import.meta.url), "utf8"));
+  await pg.exec(readFileSync(new URL("../../../migrations/0013_ledger_invoices.sql", import.meta.url), "utf8"));
   const sql = toSql(pg);
   setInvoiceSqlForTests(sql);
   setCalendarSqlForTests(sql);

@@ -10,6 +10,7 @@ import {
   filterMailMessages,
   jotTitleFromMail,
   readMailActionInput,
+  readMailActionsInput,
   readMailSyncPush,
   replySubject,
   unreadCountFor,
@@ -118,6 +119,15 @@ describe("mail triage and filters", () => {
     });
     assert.equal(action.accountEmail, "jesus913@ucsb.edu");
     assert.throws(() => readMailActionInput({ accountEmail: "nobody@example.com", actionType: "sync_now" }), /Unknown/);
+    const batch = readMailActionsInput({
+      actions: [
+        { accountEmail: "jesusschool711@gmail.com", messageId: "m1", actionType: "mark_read" },
+        { accountEmail: "jesusschool711@gmail.com", messageId: "m2", actionType: "mark_read" },
+      ],
+    });
+    assert.equal(batch.length, 2);
+    assert.equal(readMailActionsInput({ accountEmail: "jesusschool711@gmail.com", messageId: "m1", actionType: "star" }).length, 1);
+    assert.throws(() => readMailActionsInput({ actions: [] }), /At least one/);
   });
 });
 

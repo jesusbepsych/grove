@@ -73,7 +73,7 @@ describe("grove owner authorization", () => {
     assert.match(mailState, /requireMailOwner/);
     assert.match(mailState, /readMailState\(userId\)/);
     assert.match(mailAction, /requireMailOwner/);
-    assert.match(mailAction, /queueMailAction\(input, userId\)/);
+    assert.match(mailAction, /queueMailActions\(inputs, userId\)/);
     assert.match(dispatches, /requireDispatchOwner/);
     assert.match(dispatches, /listDispatches\(query, userId\)/);
     assert.match(dispatchRead, /requireDispatchOwner/);

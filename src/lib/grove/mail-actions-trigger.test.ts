@@ -155,8 +155,9 @@ describe("mailroom actions trigger", () => {
   it("queues Mailroom actions through the non-blocking webhook helper", () => {
     const store = readFileSync(new URL("./mail-store.server.ts", import.meta.url), "utf8");
     const route = readFileSync(new URL("../../routes/api/mail/action.ts", import.meta.url), "utf8");
-    assert.match(store, /enqueueMailroomActionsWebhook/);
+    assert.match(store, /noteMailroomWebhookPending/);
     assert.match(store, /event: "mailroom_action"/);
     assert.doesNotMatch(route, /await triggerMailroomActionsWebhook/);
+    assert.match(route, /readMailActionsInput/);
   });
 });

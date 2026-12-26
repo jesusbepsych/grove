@@ -274,6 +274,17 @@ export function replySubject(subject: string): string {
   return /^re:\s/i.test(trimmed) ? trimmed : `Re: ${trimmed}`;
 }
 
+/** Accept a single action body or `{ actions: [...] }` for a Mark-all-read batch. */
+export function readMailActionsInput(input: unknown): MailActionInput[] {
+  const body = asRecord(input);
+  if (body && Array.isArray(body.actions)) {
+    if (body.actions.length === 0) throw new Error("At least one mail action is required.");
+    if (body.actions.length > 200) throw new Error("Mail action batch is too large.");
+    return body.actions.map((item) => readMailActionInput(item));
+  }
+  return [readMailActionInput(input)];
+}
+
 export function readMailActionInput(input: unknown): MailActionInput {
   const body = asRecord(input);
   if (!body) throw new Error("Action body must be an object.");

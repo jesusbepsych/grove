@@ -13,6 +13,8 @@ export const Route = createFileRoute("/api/mail/state")({
         }
         try {
           const { readMailState } = await import("@/lib/grove/mail-store.server");
+          const { enqueueMailroomWebhookFlush } = await import("@/lib/grove/mail-webhook-debounce.server");
+          enqueueMailroomWebhookFlush();
           const state = await readMailState(userId);
           return Response.json({ ok: true, ...state }, { headers: { "cache-control": "no-store" } });
         } catch (error) {

@@ -306,7 +306,8 @@ describe("mail mark all read", () => {
     assert.ok(listAt > markAllAt);
     assert.match(mailroom, /Mark all read/);
     assert.match(mailroom, /markReadActionsForDisplayed\(displayed\)/);
-    assert.match(mailroom, /postMailAction\(action\)/);
+    assert.match(mailroom, /postMailAction\(\{ actions \}\)/);
+    assert.doesNotMatch(mailroom, /for \(const action of actions\)/);
     assert.match(mailroom, /applyDisplayedMarkRead\(current, displayed\)/);
     assert.match(mailroom, /markAllReadDisabled\(visible\)/);
     assert.match(mailroom, /aria-label=\{markAllDone \? "Marked read" : "Mark all read"\}/);

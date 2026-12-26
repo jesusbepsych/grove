@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { readMailActionInput } from "@/lib/grove/mail";
+import { readMailActionsInput } from "@/lib/grove/mail";
 import { requireMailOwner } from "@/lib/grove/mail-viewer.server";
 
 export const Route = createFileRoute("/api/mail/action")({
@@ -19,11 +19,13 @@ export const Route = createFileRoute("/api/mail/action")({
           return Response.json({ ok: false, error: "Body must be JSON." }, { status: 400 });
         }
         try {
-          const input = readMailActionInput(payload);
-          const { queueMailAction } = await import("@/lib/grove/mail-store.server");
-          const result = await queueMailAction(input, userId);
+          const inputs = readMailActionsInput(payload);
+          const { queueMailActions } = await import("@/lib/grove/mail-store.server");
+          const { enqueueMailroomWebhookFlush } = await import("@/lib/grove/mail-webhook-debounce.server");
+          enqueueMailroomWebhookFlush();
+          const result = await queueMailActions(inputs, userId);
           return Response.json(
-            { ok: true, action: result.action, ...result.state },
+            { ok: true, action: result.action, actions: result.actions, ...result.state },
             { headers: { "cache-control": "no-store" } },
           );
         } catch (error) {

@@ -15,12 +15,14 @@ import {
   type MailState,
   type MailSyncPush,
 } from "./mail.ts";
+import { enqueueMailroomWebhookFlush, noteMailroomWebhookPending, setMailWebhookSqlForTests } from "./mail-webhook-debounce.server.ts";
 
 let sqlForTests: Sql | null = null;
 
 /** Test hook so node tests can use an in-memory database without Vite's migration glob. */
 export function setMailSqlForTests(sql: Sql | null): void {
   sqlForTests = sql;
+  setMailWebhookSqlForTests(sql);
 }
 
 async function db(): Promise<Sql> {
@@ -203,19 +205,14 @@ export async function readMailState(userId?: string): Promise<MailState> {
   };
 }
 
-export async function queueMailAction(
+async function queueOneMailAction(
   input: MailActionInput,
-  userId?: string,
-): Promise<{ action: MailAction; state: MailState }> {
-  if (userId) {
-    const { claimGroveOwner } = await import("./grove-owner.server.ts");
-    await claimGroveOwner(userId);
-  }
-  await ensureMailAccounts(userId);
+  userId: string | undefined,
+  ownerId: string,
+): Promise<string> {
   const sql = await db();
   const accountEmail = normalizeMailEmail(input.accountEmail);
   if (!isKnownMailAccount(accountEmail)) throw new Error("Unknown mail account.");
-  const ownerId = userId ?? (await ownerIdForWrite());
 
   let message: MessageRow | undefined;
   if (input.messageId) {
@@ -256,22 +253,65 @@ export async function queueMailAction(
       ownerId,
     ],
   );
+  return actionId;
+}
+
+async function assertMailActionReady(input: MailActionInput, userId?: string): Promise<void> {
+  const sql = await db();
+  const accountEmail = normalizeMailEmail(input.accountEmail);
+  if (!isKnownMailAccount(accountEmail)) throw new Error("Unknown mail account.");
+  if (!input.messageId) return;
+  const rows = await sql.query<{ id: string }>(
+    `select id from mail_messages where id = $1 and account_email = $2${userId ? " and user_id = $3" : ""}`,
+    userId ? [input.messageId, accountEmail, userId] : [input.messageId, accountEmail],
+  );
+  if (!rows[0]) throw new Error("That letter is no longer here.");
+}
+
+export async function queueMailActions(
+  inputs: MailActionInput[],
+  userId?: string,
+): Promise<{ actions: MailAction[]; action: MailAction; state: MailState }> {
+  if (inputs.length === 0) throw new Error("At least one mail action is required.");
+  if (userId) {
+    const { claimGroveOwner } = await import("./grove-owner.server.ts");
+    await claimGroveOwner(userId);
+  }
+  await ensureMailAccounts(userId);
+  for (const input of inputs) {
+    await assertMailActionReady(input, userId);
+  }
+  const ownerId = userId ?? (await ownerIdForWrite());
+  const actionIds: string[] = [];
+  for (const input of inputs) {
+    actionIds.push(await queueOneMailAction(input, userId, ownerId));
+  }
 
   const state = await readMailState(userId);
-  const action = state.pendingActions.find((item) => item.id === actionId);
+  const actions = actionIds.map((actionId) => {
+    const action = state.pendingActions.find((item) => item.id === actionId);
+    if (!action) throw new Error("Could not queue that mail action.");
+    return action;
+  });
+  const action = actions[actions.length - 1];
   if (!action) throw new Error("Could not queue that mail action.");
-  if (!sqlForTests) {
-    const { enqueueMailroomActionsWebhook } = await import("./mail-actions-trigger.server.ts");
-    enqueueMailroomActionsWebhook({
-      event: "mailroom_action",
-      actionType: action.actionType,
-      accountId: action.accountEmail,
-      messageId: action.messageId,
-      queuedAt: action.createdAt,
-      actionId: action.id,
-    });
-  }
-  return { action, state };
+  await noteMailroomWebhookPending({
+    event: "mailroom_action",
+    actionType: action.actionType,
+    accountId: action.accountEmail,
+    messageId: action.messageId,
+    queuedAt: action.createdAt,
+    actionId: action.id,
+  });
+  return { actions, action, state };
+}
+
+export async function queueMailAction(
+  input: MailActionInput,
+  userId?: string,
+): Promise<{ action: MailAction; state: MailState }> {
+  const result = await queueMailActions([input], userId);
+  return { action: result.action, state: result.state };
 }
 
 async function pendingFlagsFor(accountEmail: string, messageId: string, current: MessageRow): Promise<Partial<MailMessage>> {
@@ -296,6 +336,7 @@ export async function applyMailSync(push: MailSyncPush): Promise<{ ok: true; pen
   const ownerId = await ownerIdForWrite();
   if (push.pullOnly) {
     const state = await readMailState();
+    enqueueMailroomWebhookFlush();
     return { ok: true, pendingActions: state.pendingActions };
   }
   const sql = await db();
@@ -407,5 +448,6 @@ export async function applyMailSync(push: MailSyncPush): Promise<{ ok: true; pen
   }
 
   const state = await readMailState();
+  enqueueMailroomWebhookFlush();
   return { ok: true, pendingActions: state.pendingActions };
 }

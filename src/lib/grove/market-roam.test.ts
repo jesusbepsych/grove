@@ -11,6 +11,15 @@ import {
   figureBoxFor,
   figureIntersectsHeader,
   figureWidthPct,
+  BARNABY_IDLE_MS,
+  BARNABY_IDLE_MS_BEFORE,
+  FLICK_IDLE_MS,
+  FLICK_IDLE_MS_BEFORE,
+  idleDurationMs,
+  KEEPER_CROSS_PAUSE_MS,
+  KEEPER_DWELL_SCALE,
+  KEEPER_PAUSE_RETRY_MS,
+  KEEPER_START_DELAY_MS,
   keepersTooClose,
   pathInsideBounds,
   personalityFor,
@@ -159,6 +168,31 @@ describe("market keeper roam paths", () => {
     assert.ok(barnaby.swayDeg > flick.swayDeg);
     assert.ok(flick.hop > barnaby.hop);
     assert.ok(flick.turnMs < barnaby.turnMs);
+  });
+
+  it("lengthens idle and dwell between walks by 35–40% without changing gait", () => {
+    assert.ok(KEEPER_DWELL_SCALE >= 1.35 && KEEPER_DWELL_SCALE <= 1.4);
+    for (const [before, after] of [
+      [BARNABY_IDLE_MS_BEFORE, BARNABY_IDLE_MS],
+      [FLICK_IDLE_MS_BEFORE, FLICK_IDLE_MS],
+    ] as const) {
+      for (let i = 0; i < 2; i += 1) {
+        const ratio = after[i]! / before[i]!;
+        assert.ok(ratio >= 1.35 && ratio <= 1.4, `idle ratio ${ratio}`);
+      }
+    }
+    assert.deepEqual(personalityFor("barnaby").idleMs, BARNABY_IDLE_MS);
+    assert.deepEqual(personalityFor("flick").idleMs, FLICK_IDLE_MS);
+    assert.equal(personalityFor("barnaby").speed, 7.4);
+    assert.equal(personalityFor("flick").speed, 17.8);
+    assert.equal(personalityFor("barnaby").turnMs, 320);
+    assert.equal(personalityFor("flick").turnMs, 90);
+    assert.ok(BARNABY_IDLE_MS[0] > FLICK_IDLE_MS[1]);
+    assert.ok(idleDurationMs("barnaby", () => 0) > idleDurationMs("flick", () => 1));
+    assert.notEqual(idleDurationMs("flick", () => 0.2), idleDurationMs("flick", () => 0.8));
+    assert.equal(KEEPER_PAUSE_RETRY_MS, Math.round(420 * KEEPER_DWELL_SCALE));
+    assert.equal(KEEPER_CROSS_PAUSE_MS, Math.round(380 * KEEPER_DWELL_SCALE));
+    assert.equal(KEEPER_START_DELAY_MS, Math.round(400 * KEEPER_DWELL_SCALE));
   });
 });
 

@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { addMonths, format, parseISO } from "date-fns";
 import { X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import {
   INVOICE_STATUSES,
@@ -20,19 +20,9 @@ import {
 } from "@/lib/grove/pitch-cash";
 import { profilePeriodTotal, worstPitchStatus } from "@/lib/grove/pitch-status";
 import { fetchInvoiceDetail, patchInvoiceStatus, useMonthLedger } from "@/lib/grove/use-invoices";
+import { MarketKeepers } from "./market-keepers";
 import { PitchCash } from "./pitch-cash";
-import { Robot } from "./robot";
 import { Button, useEscape } from "./ui";
-
-const LEDGER_BOT = {
-  name: "Ledger",
-  role: "ops" as const,
-  personality: "precise" as const,
-  createdAt: "2024-06-01T00:00:00.000Z",
-  interactions: 24,
-  routines: [],
-  discontinued: false,
-};
 
 function currentMonth(): string {
   return format(new Date(), "yyyy-MM");
@@ -64,7 +54,6 @@ export function MarketRow({
   const viewport = useCashViewport();
   const [openProfileId, setOpenProfileId] = useState<string | null>(initialProfileId ?? null);
   const [focusInvoiceId, setFocusInvoiceId] = useState<string | null>(initialInvoiceId ?? null);
-  const now = useMemo(() => new Date(), []);
 
   useEffect(() => {
     if (initialMonth) setMonth(initialMonth);
@@ -105,7 +94,7 @@ export function MarketRow({
           <p className="market-row-kicker">Market Row</p>
           <h2 className="font-display text-3xl text-[#f4e9d6]">Invoice pitches</h2>
           <p className="mt-1 max-w-xl text-sm text-[#f4e9d6]/80">
-            Ledger keeps a chalk pitch for each job. Tap a square to open that month's invoices.
+            Each job has a chalk pitch. Tap a square to open that month's invoices.
           </p>
         </div>
         <div className="market-row-period" data-period-selector="">
@@ -126,29 +115,31 @@ export function MarketRow({
       ) : null}
       {state.status === "error" ? <p className="market-row-note is-error">{state.error}</p> : null}
 
-      <div className={cn("market-row-pitches", viewport === "tile" && "is-strip")} data-pitch-row="">
-        {profiles.map((profile, index) => {
-          const pitchInvoices = invoices.filter((invoice) => invoice.jobProfileId === profile.id);
-          const amount = profilePeriodTotal(invoices, profile.id);
-          const status = worstPitchStatus(pitchInvoices);
-          return (
-            <PitchButton
-              key={profile.id}
-              pitch={index + 1}
-              profile={profile}
-              amount={amount}
-              status={status}
-              invoiceCount={pitchInvoices.length}
-              viewport={viewport}
-              now={now}
-              onOpen={() => {
-                setOpenProfileId(profile.id);
-                setFocusInvoiceId(null);
-                void navigate({ to: "/marketplace", search: { month, profile: profile.id } });
-              }}
-            />
-          );
-        })}
+      <div className={cn("market-row-ground", viewport === "tile" && "is-strip")} data-market-ground="">
+        <div className={cn("market-row-pitches", viewport === "tile" && "is-strip")} data-pitch-row="">
+          {profiles.map((profile, index) => {
+            const pitchInvoices = invoices.filter((invoice) => invoice.jobProfileId === profile.id);
+            const amount = profilePeriodTotal(invoices, profile.id);
+            const status = worstPitchStatus(pitchInvoices);
+            return (
+              <PitchButton
+                key={profile.id}
+                pitch={index + 1}
+                profile={profile}
+                amount={amount}
+                status={status}
+                invoiceCount={pitchInvoices.length}
+                viewport={viewport}
+                onOpen={() => {
+                  setOpenProfileId(profile.id);
+                  setFocusInvoiceId(null);
+                  void navigate({ to: "/marketplace", search: { month, profile: profile.id } });
+                }}
+              />
+            );
+          })}
+        </div>
+        <MarketKeepers pitchCount={profiles.length} viewport={viewport} />
       </div>
 
       {openProfile ? (
@@ -176,7 +167,6 @@ function PitchButton({
   status,
   invoiceCount,
   viewport,
-  now,
   onOpen,
 }: {
   pitch: number;
@@ -185,7 +175,6 @@ function PitchButton({
   status: ReturnType<typeof worstPitchStatus>;
   invoiceCount: number;
   viewport: CashViewport;
-  now: Date;
   onOpen: () => void;
 }) {
   return (
@@ -221,9 +210,6 @@ function PitchButton({
           {pitch}
         </span>
         <span className="market-pitch-name">{profile.name}</span>
-        <span className="market-pitch-bot" aria-hidden="true">
-          <Robot bot={LEDGER_BOT} now={now} status="idle" roam="portrait" className="market-pitch-owl" />
-        </span>
         <span className="market-pitch-cashline">
           <span className="market-pitch-chalk">{formatChalkAmount(amount)}</span>
           <PitchCash amount={amount} status={status} viewport={viewport} />

@@ -31,4 +31,17 @@ describe("counting house removal", () => {
     const sync = readFileSync(new URL("../../routes/api/bots/invoices/sync.ts", import.meta.url), "utf8");
     assert.match(sync, /handleInvoiceSyncPost/);
   });
+
+  it("keeps Ledger on the roster and Codex while Market Row uses the new keepers", () => {
+    const market = readFileSync(new URL("../../components/grove/market-row.tsx", import.meta.url), "utf8");
+    const bots = readFileSync(new URL("../../routes/bots.tsx", import.meta.url), "utf8");
+    const panel = readFileSync(new URL("../../components/grove/bot-panel.tsx", import.meta.url), "utf8");
+    assert.doesNotMatch(market, /LEDGER_BOT/);
+    assert.match(market, /MarketKeepers/);
+    assert.match(bots, /ledger/);
+    assert.match(panel, /ledger/);
+    assert.equal(existsSync(new URL("../../../public/bots/ledger.webp", import.meta.url)), true);
+    assert.equal(existsSync(new URL("../../../public/market/barnaby.webp", import.meta.url)), true);
+    assert.equal(existsSync(new URL("../../../public/market/flick.webp", import.meta.url)), true);
+  });
 });

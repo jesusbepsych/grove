@@ -117,7 +117,7 @@ export function MarketKeepers({
       runtime.figure.dataset.keeperX = runtime.actor.x.toFixed(2);
       runtime.figure.dataset.keeperY = runtime.actor.y.toFixed(2);
       runtime.figure.dataset.keeperFacing = runtime.actor.facing === 1 ? "right" : "left";
-      runtime.figure.style.zIndex = String(20 + Math.round(runtime.actor.y * 10));
+      runtime.figure.style.zIndex = String(Math.round(runtime.actor.y * 10));
       const flip = marketWalkSheetFlip(runtime.actor.facing, "right");
       runtime.sprite.style.transform = flip < 0 ? "scaleX(-1)" : "none";
       runtime.still.style.transform = flip < 0 ? "scaleX(-1)" : "none";
@@ -395,15 +395,23 @@ function measureLayout(root: HTMLElement, pitchCount: number, viewport: CashView
     const amount = pitch.querySelector<HTMLElement>(
       viewport === "tile" ? ".market-pitch-amount-under" : ".market-pitch-chalk",
     );
+    const cashItems = [...pitch.querySelectorAll<HTMLElement>("[data-cash-item], [data-cash-empty]")];
+    const cashBoxes = cashItems.map((item) => item.getBoundingClientRect()).filter((box) => box.width > 0);
     const amountBox = amount?.getBoundingClientRect();
-    const amountZone = amountBox
+    const zoneBoxes = [...cashBoxes, ...(amountBox ? [amountBox] : [])];
+    const amountZone = zoneBoxes.length
       ? {
-          minX: ((amountBox.left - groundBox.left) / groundBox.width) * 100 - 2,
-          maxX: ((amountBox.right - groundBox.left) / groundBox.width) * 100 + 4,
-          minY: ((amountBox.top - groundBox.top) / groundBox.height) * 100 - 8,
-          maxY: ((amountBox.bottom - groundBox.top) / groundBox.height) * 100 + 4,
+          minX: Math.min(...zoneBoxes.map((box) => ((box.left - groundBox.left) / groundBox.width) * 100)) - 2,
+          maxX: Math.max(...zoneBoxes.map((box) => ((box.right - groundBox.left) / groundBox.width) * 100)) + 3,
+          minY: Math.min(...zoneBoxes.map((box) => ((box.top - groundBox.top) / groundBox.height) * 100)) - 4,
+          maxY: Math.max(...zoneBoxes.map((box) => ((box.bottom - groundBox.top) / groundBox.height) * 100)) + 3,
         }
       : fallback.pitches[index]?.amountZone ?? { minX, maxX: minX + 18, minY: maxY - 16, maxY };
+    for (const item of cashItems) {
+      const box = item.getBoundingClientRect();
+      const footY = ((box.bottom - groundBox.top) / groundBox.height) * 100;
+      item.style.zIndex = String(Math.round(footY * 10));
+    }
     const tile = pitch.querySelector<HTMLElement>(".market-pitch-tile") ?? pitch;
     const tileBox = tile.getBoundingClientRect();
     const tileMaxY = ((tileBox.bottom - groundBox.top) / groundBox.height) * 100;

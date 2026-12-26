@@ -3029,7 +3029,7 @@
 .market-row-keepers {
   position: absolute;
   inset: 0;
-  z-index: 3;
+  z-index: auto;
   pointer-events: none;
   overflow: visible;
 }
@@ -3094,7 +3094,7 @@
   min-height: 14rem;
   flex-direction: column;
   align-items: stretch;
-  overflow: hidden;
+  overflow: visible;
   border-radius: 0.2rem;
   background:
     radial-gradient(circle at 30% 40%, rgba(255, 232, 196, 0.07), transparent 46%),
@@ -3144,6 +3144,7 @@
   gap: 0.45rem;
   margin-top: auto;
   padding: 0.7rem 0.2rem 0.35rem;
+  min-height: 7.2rem;
 }
 
 .market-pitch-chalk {
@@ -3158,7 +3159,7 @@
 
 .market-pitch:hover .pitch-cash-lift,
 .market-pitch:focus-visible .pitch-cash-lift {
-  transform: translateY(-1px);
+  bottom: calc(0.7rem + 1px);
 }
 
 .market-pitch:hover .market-pitch-chalk,
@@ -3167,22 +3168,32 @@
 }
 
 .pitch-cash-lift {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.7rem;
   display: flex;
   align-items: flex-end;
+  justify-content: center;
+  width: max-content;
+  margin-inline: auto;
   pointer-events: none;
-  transition: transform 140ms ease-out;
+  transition: bottom 140ms ease-out;
 }
 
 .pitch-cash {
-  display: flex;
-  align-items: flex-end;
-  min-height: 1.25rem;
+  display: block;
   pointer-events: none;
 }
 
+.pitch-cash-cluster,
 .pitch-cash-piles {
-  display: flex;
-  align-items: flex-end;
+  position: relative;
+}
+
+.pitch-cash-item {
+  position: absolute;
+  pointer-events: none;
 }
 
 .pitch-cash-pile,
@@ -3285,6 +3296,7 @@
     height: 64px;
     min-height: 64px;
     padding: 0.28rem 0.22rem 0.2rem;
+    overflow: hidden;
   }
 
   .market-row-pitches.is-strip .market-pitch-name,
@@ -3304,6 +3316,16 @@
   .market-row-pitches.is-strip .market-pitch-cashline {
     margin-top: auto;
     padding: 0;
+    min-height: 0;
+  }
+
+  .market-row-pitches.is-strip .pitch-cash-lift {
+    bottom: 0.15rem;
+  }
+
+  .market-row-pitches.is-strip .market-pitch:hover .pitch-cash-lift,
+  .market-row-pitches.is-strip .market-pitch:focus-visible .pitch-cash-lift {
+    bottom: calc(0.15rem + 1px);
   }
 
   .market-row-pitches.is-strip .market-pitch-amount-under {
@@ -3338,7 +3360,6 @@
   .pitch-cash-lift,
   .market-pitch:hover .pitch-cash-lift,
   .market-pitch:focus-visible .pitch-cash-lift {
-    transform: none;
     transition: none;
   }
 }

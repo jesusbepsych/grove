@@ -212,7 +212,7 @@ function PitchButton({
         <span className="market-pitch-name">{profile.name}</span>
         <span className="market-pitch-cashline">
           <span className="market-pitch-chalk">{formatChalkAmount(amount)}</span>
-          <PitchCash amount={amount} status={status} viewport={viewport} />
+          <PitchCash amount={amount} status={status} viewport={viewport} seed={profile.id} />
         </span>
       </span>
       <span className="market-pitch-amount-under">{formatChalkAmount(amount)}</span>

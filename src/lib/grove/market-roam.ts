@@ -255,15 +255,39 @@ export function resolveKeeperTarget(
 }
 
 export function homeSpotForKeeper(id: MarketKeeperId, layout: MarketRowLayout): ScenePoint {
+  const spot = rawHomeSpotForKeeper(id, layout);
+  const otherId: MarketKeeperId = id === "barnaby" ? "flick" : "barnaby";
+  if (!layout.pitches[homePitchIndexForKeeper(otherId)]) return spot;
+  const other = rawHomeSpotForKeeper(otherId, layout);
+  if (!keepersTooClose(spot, other, layout)) return spot;
+  const lane = groundLaneFor(layout, id);
+  const gap = separationPct(layout) + 1.5;
+  const nextX = id === "barnaby" ? Math.min(spot.x, other.x - gap) : Math.max(spot.x, other.x + gap);
+  return avoidAmount(clampPoint({ x: nextX, y: spot.y }, lane), layout, lane);
+}
+
+function rawHomeSpotForKeeper(id: MarketKeeperId, layout: MarketRowLayout): ScenePoint {
   const pitchIndex = homePitchIndexForKeeper(id);
   const pitch = layout.pitches[pitchIndex];
+  const lane = groundLaneFor(layout, id);
+  const y = layout.viewport === "tile" ? lane.maxY - 1 : lane.minY + (lane.maxY - lane.minY) * 0.55;
   if (!pitch) {
     return clampPoint({ x: 50, y: (layout.bounds.minY + layout.bounds.maxY) / 2 }, layout.bounds);
   }
-  const x = pitch.minX + (pitch.maxX - pitch.minX) * (id === "barnaby" ? 0.72 : 0.7);
-  const lane = groundLaneFor(layout, id);
-  const y = layout.viewport === "tile" ? lane.maxY - 1 : lane.minY + (lane.maxY - lane.minY) * 0.55;
+  const stacked = pitchesShareColumn(layout);
+  const x = stacked
+    ? lane.minX + (lane.maxX - lane.minX) * (id === "barnaby" ? 0.28 : 0.72)
+    : pitch.minX + (pitch.maxX - pitch.minX) * (id === "barnaby" ? 0.72 : 0.7);
   return avoidAmount(clampPoint({ x, y }, lane), layout, lane);
+}
+
+function pitchesShareColumn(layout: MarketRowLayout): boolean {
+  if (layout.pitches.length < 2) return false;
+  const first = layout.pitches[0]!;
+  const second = layout.pitches[1]!;
+  const overlap = Math.min(first.maxX, second.maxX) - Math.max(first.minX, second.minX);
+  const narrower = Math.min(first.maxX - first.minX, second.maxX - second.minX);
+  return overlap > narrower * 0.55;
 }
 
 export function pointInBounds(point: ScenePoint, bounds: MarketRoamBounds, pad = 0.05): boolean {

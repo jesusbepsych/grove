@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BotsRouteImport } from './routes/bots'
-import { Route as LedgerRouteImport } from './routes/ledger'
 import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as MemoireRouteImport } from './routes/memoire'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -41,11 +40,6 @@ const IndexRoute = IndexRouteImport.update({
 const BotsRoute = BotsRouteImport.update({
   id: '/bots',
   path: '/bots',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LedgerRoute = LedgerRouteImport.update({
-  id: '/ledger',
-  path: '/ledger',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MarketplaceRoute = MarketplaceRouteImport.update({
@@ -152,7 +146,6 @@ const ApiInvoicesInvoiceIdPdfRoute = ApiInvoicesInvoiceIdPdfRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/bots': typeof BotsRoute
-  '/ledger': typeof LedgerRoute
   '/marketplace': typeof MarketplaceRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
@@ -177,7 +170,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/bots': typeof BotsRoute
-  '/ledger': typeof LedgerRoute
   '/marketplace': typeof MarketplaceRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
@@ -203,7 +195,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/bots': typeof BotsRoute
-  '/ledger': typeof LedgerRoute
   '/marketplace': typeof MarketplaceRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
@@ -230,7 +221,6 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/bots'
-    | '/ledger'
     | '/marketplace'
     | '/memoire'
     | '/settings'
@@ -255,7 +245,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/bots'
-    | '/ledger'
     | '/marketplace'
     | '/memoire'
     | '/settings'
@@ -280,7 +269,6 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/bots'
-    | '/ledger'
     | '/marketplace'
     | '/memoire'
     | '/settings'
@@ -306,7 +294,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BotsRoute: typeof BotsRoute
-  LedgerRoute: typeof LedgerRoute
   MarketplaceRoute: typeof MarketplaceRoute
   MemoireRoute: typeof MemoireRoute
   SettingsRoute: typeof SettingsRoute
@@ -342,13 +329,6 @@ declare module '@tanstack/react-router' {
       path: '/bots'
       fullPath: '/bots'
       preLoaderRoute: typeof BotsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/ledger': {
-      id: '/ledger'
-      path: '/ledger'
-      fullPath: '/ledger'
-      preLoaderRoute: typeof LedgerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/marketplace': {
@@ -508,7 +488,6 @@ const ApiInvoicesInvoiceIdRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BotsRoute: BotsRoute,
-  LedgerRoute: LedgerRoute,
   MarketplaceRoute: MarketplaceRoute,
   MemoireRoute: MemoireRoute,
   SettingsRoute: SettingsRoute,

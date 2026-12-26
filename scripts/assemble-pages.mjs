@@ -17,7 +17,6 @@ const ROUTES = [
   ["/marketplace", "marketplace/index.html"],
   ["/memoire", "memoire/index.html"],
   ["/settings", "settings/index.html"],
-  ["/ledger", "ledger/index.html"],
 ];
 
 function tidy(html) {

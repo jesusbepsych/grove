@@ -21,13 +21,20 @@ export function useMonthLedger(month: string): LedgerState {
   const [status, setStatus] = useState<LedgerState["status"]>(staticSite ? "pages" : "loading");
   const [error, setError] = useState("");
   const [profiles, setProfiles] = useState<JobProfile[]>(staticSite ? SAMPLE_JOB_PROFILES : []);
-  const [ledger, setLedger] = useState<MonthLedger | null>(staticSite ? sampleMonthLedger(monthNow(month)) : null);
+  const [ledger, setLedger] = useState<MonthLedger | null>(() => {
+    if (!staticSite) return null;
+    const sample = sampleMonthLedger(monthNow(month));
+    return sample.invoices.length ? sample : sampleMonthLedger("2026-11");
+  });
   const [yearStrip, setYearStrip] = useState<Array<{ month: string; billed: number }>>([]);
 
   const reload = useCallback(async () => {
     if (staticSite) {
+      const requested = monthNow(month);
+      const sample = sampleMonthLedger(requested);
+      const ledger = sample.invoices.length ? sample : sampleMonthLedger("2026-11");
       setProfiles(SAMPLE_JOB_PROFILES);
-      setLedger(sampleMonthLedger(monthNow(month)));
+      setLedger(ledger);
       setYearStrip([{ month: "2026-11", billed: sampleMonthLedger("2026-11").billed }]);
       setStatus("pages");
       return;
@@ -43,7 +50,7 @@ export function useMonthLedger(month: string): LedgerState {
         profiles?: JobProfile[];
         ledger?: MonthLedger;
       };
-      if (!response.ok || body.ok === false) throw new Error(body.error || "Could not open the Counting House.");
+      if (!response.ok || body.ok === false) throw new Error(body.error || "Could not open the Market Row.");
       setProfiles(body.profiles ?? []);
       setLedger(body.ledger ?? { month: monthNow(month), billed: 0, paid: 0, unpaid: 0, hours: 0, invoices: [] });
       const yearResponse = await fetch(`/api/invoices?year=${year}`, { headers: { accept: "application/json" } });
@@ -53,7 +60,7 @@ export function useMonthLedger(month: string): LedgerState {
       setError("");
     } catch (err) {
       setStatus("error");
-      setError(err instanceof Error ? err.message : "Could not open the Counting House.");
+      setError(err instanceof Error ? err.message : "Could not open the Market Row.");
     }
   }, [month, staticSite]);
 
@@ -101,36 +108,6 @@ export async function patchJobProfile(input: { id: string; rate?: number; billin
   });
   const body = (await response.json()) as { ok?: boolean; error?: string };
   if (!response.ok || body.ok === false) throw new Error(body.error || "Could not save that job profile.");
-}
-
-export function useHomeLedger(month: string) {
-  const staticSite = isStaticPagesRuntime();
-  const [billed, setBilled] = useState(staticSite ? sampleMonthLedger("2026-11").billed : 0);
-  const [unpaidCount, setUnpaidCount] = useState(
-    staticSite ? sampleMonthLedger("2026-11").invoices.filter((invoice) => invoice.status !== "paid").length : 0,
-  );
-  const [ready, setReady] = useState(staticSite);
-
-  useEffect(() => {
-    if (staticSite) return;
-    let cancelled = false;
-    void fetch(`/api/invoices?home=1&month=${encodeURIComponent(month)}`, { headers: { accept: "application/json" } })
-      .then(async (response) => {
-        const body = (await response.json()) as { billed?: number; unpaidCount?: number };
-        if (cancelled || !response.ok) return;
-        setBilled(body.billed ?? 0);
-        setUnpaidCount(body.unpaidCount ?? 0);
-        setReady(true);
-      })
-      .catch(() => {
-        if (!cancelled) setReady(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [month, staticSite]);
-
-  return { billed, unpaidCount, ready, staticSite };
 }
 
 export async function matchDispatchInvoice(dispatch: {

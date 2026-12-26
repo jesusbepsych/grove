@@ -1,5 +1,5 @@
-import { cashPileBreakdown } from "./cash-pile.ts";
 import type { InvoiceDetail, InvoiceSummary, JobProfile, MonthLedger } from "./invoices.ts";
+import { pitchCashModel } from "./pitch-cash.ts";
 
 export const SAMPLE_JOB_PROFILES: JobProfile[] = [
   {
@@ -127,6 +127,6 @@ export function sampleHomeSnapshot() {
     month: ledger.month,
     billed: ledger.billed,
     unpaidCount: ledger.invoices.filter((invoice) => invoice.status !== "paid").length,
-    pile: cashPileBreakdown(ledger.billed, "home"),
+    pile: pitchCashModel(ledger.billed),
   };
 }

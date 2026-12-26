@@ -25,7 +25,7 @@ async function assignOwnedRows(userId: string): Promise<void> {
   try {
     await sql.query("update invoices set user_id = $1 where user_id = '' or user_id = $2", [userId, PENDING_OWNER]);
   } catch {
-    // The invoices table arrives with the Counting House migration.
+    // The invoices table arrives with the ledger invoices migration.
   }
 }
 

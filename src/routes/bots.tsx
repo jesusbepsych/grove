@@ -46,7 +46,7 @@ import { poseWithLiveRun, type BotLiveStatusView } from "@/lib/grove/live-status
 import { useBotDispatches } from "@/lib/grove/use-bot-dispatches";
 import { useBotLiveStatus } from "@/lib/grove/use-bot-live-status";
 import { DispatchArrivedBadge, LiveRunQuestTag } from "@/components/grove/live-run";
-import { CountingHouseLink } from "@/components/grove/counting-house";
+import { MarketRowLink } from "@/components/grove/market-row";
 import { resolveBotCharacter } from "@/lib/grove/bot-characters";
 
 type BotsSearch = {
@@ -372,7 +372,7 @@ function RosterCard({
                   Dispatch log
                 </button>
                 {resolveBotCharacter({ name: bot.name, id: bot.id, grokId: bot.grokId }).id === "ledger" ? (
-                  <CountingHouseLink className="inline-flex h-9 items-center rounded-full px-3 text-xs text-teal-deep hover:bg-mist" />
+                  <MarketRowLink className="inline-flex h-9 items-center rounded-full px-3 text-xs text-teal-deep hover:bg-mist" />
                 ) : null}
                 <button
                   type="button"
@@ -482,7 +482,7 @@ function RosterCard({
                 Dispatch log
               </button>
               {resolveBotCharacter({ name: bot.name, id: bot.id, grokId: bot.grokId }).id === "ledger" ? (
-                <CountingHouseLink className="inline-flex h-9 items-center rounded-full px-3 text-xs text-teal-deep hover:bg-mist" />
+                <MarketRowLink className="inline-flex h-9 items-center rounded-full px-3 text-xs text-teal-deep hover:bg-mist" />
               ) : null}
             </div>
           </div>

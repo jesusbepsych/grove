@@ -1,7 +1,7 @@
 import { requireIdentity } from "../../../cursor/identity.ts";
 import { claimGroveOwner } from "./grove-owner.server.ts";
 
-/** Signed-in person for Counting House reads and status changes. */
+/** Signed-in person for invoice reads and status changes. */
 export async function requireInvoiceViewer(request: Request): Promise<string> {
   const identity = await requireIdentity(request, { onFailure: "throw" });
   if (identity.kind !== "person") {

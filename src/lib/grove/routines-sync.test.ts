@@ -67,6 +67,36 @@ describe("routines sync payload", () => {
     assert.equal(push.routines[0]?.lastRunAt, "2026-12-17T23:00:00.000Z");
   });
 
+  it("accepts Bot Schedule SHUFFLER and its routines even before any runs exist", () => {
+    const push = readRoutinesPush({
+      syncedAt: "2026-12-26T12:00:00.000Z",
+      bots: [{ id: "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8", name: "Bot Schedule SHUFFLER" }],
+      routines: [
+        {
+          id: "riffle-shuffle",
+          botId: "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8",
+          name: "Shuffle the board",
+          state: "enabled",
+          triggerKind: "cron",
+          cron: "0 9 * * 1-5",
+          timezone: "America/Chicago",
+        },
+      ],
+    });
+    assert.equal(push.bots[0]?.id, "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8");
+    assert.equal(push.bots[0]?.name, "Bot Schedule SHUFFLER");
+    assert.equal(push.routines[0]?.botId, "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8");
+    assert.equal(isInternalBot("4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8", "Bot Schedule SHUFFLER"), false);
+    assert.equal(isInternalRoutine("riffle-shuffle", "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8", "Bot Schedule SHUFFLER"), false);
+
+    const empty = readRoutinesPush({
+      syncedAt: "2026-12-26T12:05:00.000Z",
+      bots: [{ id: "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8", name: "Bot Schedule SHUFFLER" }],
+    });
+    assert.equal(empty.bots.length, 1);
+    assert.equal(empty.routines.length, 0);
+  });
+
   it("marks the dashboard bot and Grove sync routines as internal", () => {
     assert.equal(isInternalBot(DASHBOARD_BOT_ID, "Anything"), true);
     assert.equal(isInternalBot("other", "Dashboard PRODUCTION3"), true);

@@ -37,7 +37,7 @@ describe("bot choreography cues", () => {
       assert.ok(BOT_DEPART_CUES[id].tweens.some((tween) => tween.ease.includes("power") || tween.ease.includes("sine") || tween.ease.includes("back")));
     }
     assert.equal(signatures.size, BOT_CHARACTER_IDS.length * 2);
-    assert.equal(allTapCues().length, 14);
+    assert.equal(allTapCues().length, 16);
     assert.equal(pickTapCue("bramble", 0).id, "compass-rally");
     assert.equal(pickTapCue("bramble", 1).id, "trail-stomp");
     assert.equal(pickTapCue("pippin", 2).id, "spring-leap");
@@ -62,6 +62,9 @@ describe("bot choreography cues", () => {
     assert.equal(BOT_PERSONALITY_MOTION.pippin.particle, "puff");
     assert.equal(BOT_PERSONALITY_MOTION.moss.particle, "pollen");
     assert.equal(BOT_PERSONALITY_MOTION.tallow.particle, "gear");
+    assert.equal(BOT_PERSONALITY_MOTION.riffle.particle, "card");
+    assert.equal(pickTapCue("riffle", 0).id, "card-shuffle");
+    assert.equal(pickTapCue("riffle", 1).id, "watch-check");
   });
 
   it("strips particles and collapses durations for reduced motion", () => {

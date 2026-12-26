@@ -36,6 +36,7 @@ describe("rosterOverflows", () => {
   it("detects overflow when card count exceeds visible capacity", () => {
     assert.equal(rosterOverflows(4, 3), true);
     assert.equal(rosterOverflows(7, 6), true);
+    assert.equal(rosterOverflows(8, 6), true);
     assert.equal(rosterOverflows(3, 3), false);
     assert.equal(rosterOverflows(6, 6), false);
   });

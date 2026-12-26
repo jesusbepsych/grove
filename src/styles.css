@@ -245,6 +245,13 @@
   border: 1.3px solid var(--robot-mote, #c4a15a);
 }
 
+.robot[data-mote="card"] .robot-fx i {
+  width: 7px;
+  height: 10px;
+  border-radius: 1.5px;
+  background: linear-gradient(160deg, #f4c3d2, var(--robot-mote, #d9577f));
+}
+
 .robot-emote {
   position: absolute;
   left: 50%;
@@ -467,6 +474,15 @@
   border: 1.4px solid var(--robot-mote, #c4a15a);
   background: transparent;
   box-shadow: 0 0 5px rgba(196, 161, 90, 0.45);
+}
+
+.robot[data-mote="card"] .robot-motes i {
+  width: 6px;
+  height: 8px;
+  border-radius: 1.5px;
+  background: linear-gradient(165deg, #f7d0dc, var(--robot-mote, #d9577f));
+  box-shadow: 0 0 5px rgba(217, 87, 127, 0.4);
+  transform: rotate(16deg);
 }
 
 .robot[data-status="sleeping"] .robot-sprite,

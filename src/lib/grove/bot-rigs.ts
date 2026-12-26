@@ -245,6 +245,28 @@ export const BOT_RIG_MAP: BotRigMap = {
         { name: "shellGears", type: "prop-swing", pivotX: 0.52, pivotY: 0.22, cx: 0.52, cy: 0.13, rx: 0.2, ry: 0.11, dirX: 0, dirY: -1 },
       ],
     },
+    riffle: {
+      src: "/bots/riffle.webp",
+      width: 433,
+      height: 512,
+      bbox: { minX: 0.007, maxX: 0.991, minY: 0.006, maxY: 0.992 },
+      groundY: 0.99,
+      feetPinY: 0.88,
+      hovering: false,
+      torso: { cx: 0.46, cy: 0.5, rx: 0.17, ry: 0.15 },
+      head: { pivotX: 0.46, pivotY: 0.34, cx: 0.46, cy: 0.2, rx: 0.22, ry: 0.2 },
+      eyes: {
+        left: { cx: 0.403, cy: 0.23, rx: 0.028, ry: 0.022, angleDeg: -8 },
+        right: { cx: 0.516, cy: 0.252, rx: 0.026, ry: 0.022, angleDeg: 6 },
+        lidColor: "#c4a07a",
+        lashColor: "#1a100c",
+      },
+      secondary: [
+        { name: "watch", type: "prop-swing", pivotX: 0.22, pivotY: 0.28, cx: 0.15, cy: 0.37, rx: 0.13, ry: 0.16, dirX: -0.2, dirY: 1 },
+        { name: "cards", type: "prop-swing", pivotX: 0.7, pivotY: 0.4, cx: 0.79, cy: 0.38, rx: 0.14, ry: 0.16, dirX: 1, dirY: 0.15 },
+        { name: "ears", type: "ear-twitch", pivotX: 0.48, pivotY: 0.16, cx: 0.5, cy: 0.08, rx: 0.2, ry: 0.1, dirX: 0, dirY: -1 },
+      ],
+    },
   },
 };
 
@@ -991,6 +1013,37 @@ export const BOT_TAP_REACTIONS: Record<BotCharacterId, readonly [BotTapReaction,
       });
     }),
   ],
+  riffle: [
+    reaction("card-shuffle", "Card-Shuffle Flourish", 0.86, (t) => {
+      const crouch = tapPulse(t, 0, 0.12, 0.26);
+      const riffle = tapPulse(t, 0.16, 0.34, 0.58);
+      const fan = tapPulse(t, 0.4, 0.58, 0.82);
+      return mixTap(restTapSample(), {
+        squashY: 1 - crouch * 0.08 + riffle * 0.04,
+        hop: riffle * 0.022,
+        headAngle: 0.05 * riffle - 0.04 * fan,
+        lookX: 0.01 * fan,
+        secondary: [0.5 * crouch, 2.2 * (riffle + fan * 0.6), 1.4 * fan],
+        blink: tapPulse(t, 0.5, 0.58, 0.68),
+        pinScale: 0.3,
+      });
+    }),
+    reaction("watch-check", "Pocket-Watch Check", 0.94, (t) => {
+      const lift = tapPulse(t, 0.04, 0.22, 0.46);
+      const glance = tapPulse(t, 0.28, 0.48, 0.74);
+      const nod = tapPulse(t, 0.62, 0.76, 0.92);
+      return mixTap(restTapSample(), {
+        squashY: 1 - lift * 0.03,
+        hop: lift * 0.008,
+        headAngle: -0.08 * glance + 0.05 * nod,
+        lookX: -0.012 * glance,
+        lookY: 0.01 * glance,
+        secondary: [2.0 * lift, 0.45 * glance, 1.1 * nod],
+        blink: tapPulse(t, 0.7, 0.78, 0.9),
+        pinScale: 0.62,
+      });
+    }),
+  ],
 };
 
 export function tapReactionsFor(characterId: string): readonly [BotTapReaction, BotTapReaction] {
@@ -1093,6 +1146,16 @@ export function sampleGaitMotion(
       secondary: [0.55, 0.4, 0.7 + step * 0.3],
       wingBoost: 0.35,
       pinScale: 0.5,
+    };
+  }
+  if (gait === "hare-bound") {
+    return {
+      squashY: 1 - (1 - hopLift) * 0.05,
+      hop: hopLift * 0.036,
+      headAngle: wave * 0.04,
+      secondary: [0.8 + hopLift, 1.1 + step * 0.5, 1.2 + hopLift],
+      wingBoost: 0,
+      pinScale: 0.24,
     };
   }
   return {

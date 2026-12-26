@@ -11,7 +11,8 @@ export type BotGaitKind =
   | "glide-step"
   | "frog-leap"
   | "aerial"
-  | "patrol";
+  | "patrol"
+  | "hare-bound";
 
 export type BotRoamMode = "roam" | "idle" | "work" | "sleep" | "tap" | "rest" | "anticipate" | "inspect" | "turn";
 
@@ -84,6 +85,7 @@ const REST_SPOTS: Record<BotCharacterId, ScenePoint> = {
   pippin: { x: 30, y: ROOM_FLOOR_Y },
   moss: { x: 52, y: 38 },
   tallow: { x: 62, y: ROOM_FLOOR_Y },
+  riffle: { x: 44, y: ROOM_FLOOR_Y },
 };
 
 const STRIP_REST: ScenePoint = { x: 50, y: 50 };
@@ -180,6 +182,19 @@ export const BOT_GAIT_PROFILES: Record<BotCharacterId, BotGaitProfile> = {
     pauseChance: 0.36,
     stepBob: 0.012,
     strideLean: 0.016,
+  },
+  riffle: {
+    id: "riffle",
+    gait: "hare-bound",
+    aerial: false,
+    hopArc: true,
+    speed: 16.4,
+    gaitHz: 2.95,
+    idleMs: [900, 1700],
+    workMs: [560, 1100],
+    pauseChance: 0.42,
+    stepBob: 0.034,
+    strideLean: 0.046,
   },
 };
 

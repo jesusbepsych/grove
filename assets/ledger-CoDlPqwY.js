@@ -1,1 +1,0 @@
-import{Cr as e,i as t,n,u as r}from"./index-8XsNCj1c.js";var i=e();function a(){let{month:e,invoice:a}=n.useSearch();return(0,i.jsx)(t,{children:(0,i.jsx)(r,{initialMonth:e,initialInvoiceId:a})})}export{a as component};

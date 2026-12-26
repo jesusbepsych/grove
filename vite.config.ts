@@ -148,26 +148,46 @@ function authPopupPlugin(): Plugin {
 const pages = process.env.GROVE_PAGES === "1";
 
 /**
- * GitHub Pages commits a rendered snapshot at index.html. Nitro treats that
- * file as the SSR renderer template, so a root-hosted build would request
- * /grove/assets and the published app would render as unstyled HTML.
- * Hide the snapshot while Vite builds, then restore it for the Pages publisher.
+ * GitHub Pages commits a rendered snapshot at index.html and hashed files in
+ * assets/. Nitro treats that HTML as the SSR renderer template, and it also
+ * bundles repo-root assets/ as server assets. A Pages stylesheet that contains
+ * url(/grove/ledger/...) is then imported as raw CSS and the production build
+ * fails. Hide both snapshots while Vite builds, then restore them for Pages.
  */
 function hidePagesSnapshotPlugin(): Plugin {
   const indexPath = join(process.cwd(), "index.html");
-  const hiddenPath = join(process.cwd(), ".index.pages-snapshot.html");
-  let hidden = false;
+  const hiddenIndexPath = join(process.cwd(), ".index.pages-snapshot.html");
+  const assetsPath = join(process.cwd(), "assets");
+  const hiddenAssetsPath = join(process.cwd(), ".assets.pages-snapshot");
+  let hiddenIndex = false;
+  let hiddenAssets = false;
   const hide = () => {
-    if (hidden || !existsSync(indexPath)) return;
-    const html = readFileSync(indexPath, "utf8");
-    if (!html.includes("/grove/assets/") || !html.includes("data-tsr-stream-part")) return;
-    renameSync(indexPath, hiddenPath);
-    hidden = true;
+    if (!existsSync(indexPath) && existsSync(hiddenIndexPath)) renameSync(hiddenIndexPath, indexPath);
+    if (!existsSync(assetsPath) && existsSync(hiddenAssetsPath)) renameSync(hiddenAssetsPath, assetsPath);
+    if (!hiddenIndex && existsSync(indexPath)) {
+      const html = readFileSync(indexPath, "utf8");
+      if (html.includes("/grove/assets/") && html.includes("data-tsr-stream-part")) {
+        renameSync(indexPath, hiddenIndexPath);
+        hiddenIndex = true;
+      }
+    }
+    if (!hiddenAssets && existsSync(assetsPath)) {
+      const pagesCss = readdirSync(assetsPath).some((name) => /^styles-.*\.css$/.test(name));
+      if (pagesCss) {
+        renameSync(assetsPath, hiddenAssetsPath);
+        hiddenAssets = true;
+      }
+    }
   };
   const restore = () => {
-    if (!hidden) return;
-    if (existsSync(hiddenPath) && !existsSync(indexPath)) renameSync(hiddenPath, indexPath);
-    hidden = false;
+    if (hiddenIndex && existsSync(hiddenIndexPath) && !existsSync(indexPath)) {
+      renameSync(hiddenIndexPath, indexPath);
+    }
+    hiddenIndex = false;
+    if (hiddenAssets && existsSync(hiddenAssetsPath) && !existsSync(assetsPath)) {
+      renameSync(hiddenAssetsPath, assetsPath);
+    }
+    hiddenAssets = false;
   };
   return {
     name: "grove:hide-pages-snapshot",
@@ -177,8 +197,6 @@ function hidePagesSnapshotPlugin(): Plugin {
       hide();
       process.once("exit", restore);
     },
-    closeBundle: restore,
-    buildEnd: restore,
   };
 }
 

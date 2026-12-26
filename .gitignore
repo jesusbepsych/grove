@@ -6,6 +6,7 @@ dist
 .grok
 screenshots
 .index.pages-snapshot.html
+.assets.pages-snapshot
 artifacts
 .env
 .env.*

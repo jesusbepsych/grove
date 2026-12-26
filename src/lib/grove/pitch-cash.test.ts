@@ -10,11 +10,17 @@ import {
   cashKindForAmount,
   layoutPitchCash,
   pileCountForAmount,
+  bagCountForAmount,
   pitchAriaLabel,
   pitchCashModel,
   tieConditionForStatus,
   formatCashTag,
 } from "./pitch-cash.ts";
+import {
+  MAX_CASH_IN_ROW,
+  cashItemsInHorizontalLine,
+  layoutCashCluster,
+} from "./pitch-cash-layout.ts";
 
 describe("pitch cash model", () => {
   it("keeps pile and conversion constants in one place", () => {
@@ -74,6 +80,8 @@ describe("pitch cash model", () => {
     assert.equal(cashKindForAmount(999), "piles");
     assert.equal(pitchCashModel(999).pileCount, 4);
     assert.equal(pitchCashModel(1000).kind, "bag");
+    assert.equal(pitchCashModel(1400).kind, "mixed");
+    assert.equal(pitchCashModel(999).kind, "piles");
   });
 
   it("keeps T1–T5 belly widths distinct", () => {
@@ -89,10 +97,47 @@ describe("pitch cash model", () => {
     const widths = ([1, 2, 3, 4, 5] as const).map((tier) => bagBellyWidth(tier));
     assert.deepEqual(widths, [34, 42, 50, 60, 70]);
     assert.equal(new Set(widths).size, 5);
-    const compact = ([1, 2, 3, 4, 5] as const).map((tier) => layoutPitchCash(tier === 1 ? 1000 : tier === 2 ? 1500 : tier === 3 ? 2000 : tier === 4 ? 3000 : 4000, "compact").bagWidth);
-    assert.equal(compact[0], 34);
-    assert.equal(compact[4], 60);
-    assert.notEqual(compact[0], compact[4]);
+    const compact = layoutPitchCash(1000, "compact");
+    assert.equal(compact.bagWidth, 34);
+    assert.equal(layoutPitchCash(1000, "desktop").bagWidth, 34);
+  });
+
+  it("converts every five piles into a bag and keeps leftover piles", () => {
+    assert.equal(bagCountForAmount(1000), 1);
+    assert.equal(pileCountForAmount(1000), 0);
+    assert.equal(bagCountForAmount(1400), 1);
+    assert.equal(pileCountForAmount(1400), 2);
+    assert.equal(pitchCashModel(1400).kind, "mixed");
+    assert.equal(bagCountForAmount(2400), 2);
+    assert.equal(pileCountForAmount(2400), 2);
+    assert.equal(pitchCashModel(2400).kind, "mixed");
+    assert.equal(cashKindForAmount(1400), "mixed");
+  });
+
+  it("clusters cash deterministically with at most three items in a horizontal line", () => {
+    const first = layoutCashCluster({ amount: 800, seed: "clinic", viewport: "desktop" });
+    const again = layoutCashCluster({ amount: 800, seed: "clinic", viewport: "desktop" });
+    const other = layoutCashCluster({ amount: 800, seed: "rb", viewport: "desktop" });
+    assert.deepEqual(first.items.map((item) => [item.x, item.y]), again.items.map((item) => [item.x, item.y]));
+    assert.notDeepEqual(first.items.map((item) => [item.x, item.y]), other.items.map((item) => [item.x, item.y]));
+    for (const amount of [200, 600, 1000, 1400, 2400]) {
+      for (const viewport of ["desktop", "tile"] as const) {
+        const cluster = layoutCashCluster({ amount, seed: "clinic", viewport });
+        assert.ok(cluster.items.length >= 1);
+        assert.ok(cashItemsInHorizontalLine(cluster.items) <= MAX_CASH_IN_ROW);
+        for (const item of cluster.items) {
+          assert.ok(item.x >= 0);
+          assert.ok(item.y >= 0);
+          assert.ok(item.x + item.width <= cluster.width + 0.01);
+          assert.ok(item.y + item.height <= cluster.height + 0.01);
+        }
+      }
+    }
+    const twelve = layoutCashCluster({ amount: 2400, seed: "clinic", viewport: "desktop" });
+    assert.equal(twelve.items.filter((item) => item.kind === "bag").length, 2);
+    assert.equal(twelve.items.filter((item) => item.kind === "pile").length, 2);
+    const depths = twelve.items.map((item) => item.zIndex);
+    assert.deepEqual(depths, [...depths].sort((a, b) => a - b));
   });
 
   it("reads empty as a fold, distinct from a single pile", () => {

@@ -28,6 +28,7 @@ import {
   type PitchCashStatus,
   type TieCondition,
 } from "./pitch-cash.ts";
+import { layoutCashCluster } from "./pitch-cash-layout.ts";
 
 function esc(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -37,33 +38,39 @@ export function pitchCashSvgMarkup(
   amount: number,
   status: PitchCashStatus,
   viewport: CashViewport = "desktop",
+  seed = "pitch",
 ): string {
   const model = pitchCashModel(amount, viewport);
   if (model.kind === "empty") return emptyFoldSvg(model.layout.lineWeight);
-  if (model.kind === "piles") {
-    const piles = Array.from({ length: model.pileCount }, (_, index) =>
-      notePileSvg({
-        index,
-        width: model.layout.pileWidth,
-        height: model.layout.pileHeight,
-        overlap: index > 0 ? model.layout.pileOverlap : 0,
-        lineWeight: model.layout.lineWeight,
-        oldest: index === 0,
-      }),
-    ).join("");
-    const gap = model.layout.pileOverlap ? 0 : model.layout.pileGap;
-    return `<div class="pitch-cash-piles" data-cash-piles="" style="display:flex;align-items:flex-end;gap:${gap}px">${piles}</div>`;
-  }
-  return cashBagSvg({
-    tag: model.tagValue ?? "",
-    status,
-    width: model.layout.bagWidth,
-    height: model.layout.bagHeight,
-    tier: model.bagTier ?? 1,
-    visualTier: model.layout.visualTier ?? model.bagTier ?? 1,
-    lineWeight: model.layout.lineWeight,
-    tagAboveTie: model.layout.tagAboveTie,
-  });
+  const cluster = layoutCashCluster({ amount, seed, viewport });
+  const items = cluster.items
+    .map((item) => {
+      const body =
+        item.kind === "pile"
+          ? notePileSvg({
+              index: item.index,
+              width: model.layout.pileWidth,
+              height: model.layout.pileHeight,
+              overlap: 0,
+              lineWeight: model.layout.lineWeight,
+              oldest: item.oldest,
+            })
+          : cashBagSvg({
+              tag: item.tagged ? (model.tagValue ?? "") : "",
+              status,
+              width: model.layout.bagWidth,
+              height: model.layout.bagHeight,
+              tier: model.bagTier ?? 1,
+              visualTier: model.layout.visualTier ?? model.bagTier ?? 1,
+              lineWeight: model.layout.lineWeight,
+              tagAboveTie: model.layout.tagAboveTie,
+              showTag: item.tagged,
+            });
+      return `<div class="pitch-cash-item" data-cash-item="${item.kind}" data-cash-foot="${item.footY.toFixed(2)}" style="position:absolute;left:${item.x}px;top:${item.y}px;width:${item.width}px;height:${item.height}px;z-index:${item.zIndex};transform:scale(${model.layout.scale});transform-origin:left top">${body}</div>`;
+    })
+    .join("");
+  const pilesAttr = model.pileCount > 0 ? ` data-cash-piles=""` : "";
+  return `<div class="pitch-cash-cluster" data-cash-cluster=""${pilesAttr} style="position:relative;width:${cluster.width}px;height:${cluster.height}px">${items}</div>`;
 }
 
 function emptyFoldSvg(lineWeight: number): string {
@@ -199,10 +206,12 @@ function cashBagSvg(input: {
   visualTier: 1 | 2 | 3 | 4 | 5;
   lineWeight: number;
   tagAboveTie: boolean;
+  showTag?: boolean;
 }): string {
   const neck = BAG_NECK;
-  const tagSide = input.tagAboveTie ? 0 : BAG_TAG.width + BAG_TAG.thread + 6;
-  const padTop = input.tagAboveTie ? BAG_TAG.height + BAG_TAG.thread + 6 : 4;
+  const showTag = input.showTag !== false;
+  const tagSide = !showTag || input.tagAboveTie ? 0 : BAG_TAG.width + BAG_TAG.thread + 6;
+  const padTop = showTag && input.tagAboveTie ? BAG_TAG.height + BAG_TAG.thread + 6 : 4;
   const svgW = input.width + tagSide + 10;
   const svgH = input.height + padTop + BAG_TIE_TAIL + 4;
   const bellyX = input.tagAboveTie ? 5 : tagSide + 3;
@@ -247,11 +256,15 @@ function cashBagSvg(input: {
     ${strained ? `<path d="M${neckX + 2} ${neckTop + 3} h${neck - 4}" stroke="${CASH_OUTLINE}" stroke-width="${input.lineWeight}"/>` : ""}
     <rect x="${neckX - 1}" y="${cinchY}" width="${neck + 2}" height="${BAG_TIE_CINCH}" rx="1" fill="${band}" data-tie-band="${input.status}"/>
     ${tieTailsSvg(neckX + neck / 2, cinchY + BAG_TIE_CINCH, tie, band, input.lineWeight)}
-    <line x1="${threadX1}" y1="${threadY1}" x2="${threadX2}" y2="${threadY2}" stroke="${TAG_OUTLINE}" stroke-width="${input.lineWeight}"/>
+    ${
+      showTag
+        ? `<line x1="${threadX1}" y1="${threadY1}" x2="${threadX2}" y2="${threadY2}" stroke="${TAG_OUTLINE}" stroke-width="${input.lineWeight}"/>
     <g data-cash-tag="">
       <rect x="${tagX}" y="${tagY}" width="${BAG_TAG.width}" height="${BAG_TAG.height}" rx="1.5" fill="${TAG_FILL}" stroke="${TAG_OUTLINE}" stroke-width="1" vector-effect="non-scaling-stroke"/>
       <text x="${tagX + BAG_TAG.width / 2}" y="${tagY + 10}" text-anchor="middle" fill="${CASH_OUTLINE}" font-size="${BAG_TAG.font}" font-family="Outfit, sans-serif">${esc(input.tag)}</text>
-    </g>
+    </g>`
+        : ""
+    }
   </svg>`;
 }
 

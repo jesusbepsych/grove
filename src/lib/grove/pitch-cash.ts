@@ -45,7 +45,7 @@ export const TIE_BAND = {
 } as const;
 
 export type PitchCashStatus = keyof typeof TIE_BAND;
-export type PitchCashKind = "empty" | "piles" | "bag";
+export type PitchCashKind = "empty" | "piles" | "bag" | "mixed";
 export type BagTier = 1 | 2 | 3 | 4 | 5;
 export type TieCondition = "plain" | "tight" | "frayed" | "loose";
 export type CashViewport = "desktop" | "compact" | "tile";
@@ -69,6 +69,7 @@ export type PitchCashModel = {
   amount: number;
   kind: PitchCashKind;
   pileCount: number;
+  bagCount: number;
   bagTier: BagTier | null;
   tagValue: string | null;
   layout: PitchCashLayout;
@@ -117,18 +118,29 @@ export function bagBaseRadius(tier: BagTier): number {
   return 6 - ((tier - 2) / 3) * 4;
 }
 
-export function pileCountForAmount(amount: number): number {
+export function cashUnitCount(amount: number): number {
   const dollars = money(amount);
   if (dollars <= 0) return 0;
-  if (dollars >= CONVERSION_THRESHOLD) return 0;
-  return Math.min(MAX_PILE_COUNT, Math.max(1, Math.floor(dollars / PILE_VALUE)));
+  return Math.max(1, Math.floor(dollars / PILE_VALUE));
+}
+
+export function bagCountForAmount(amount: number): number {
+  return Math.floor(cashUnitCount(amount) / CONVERSION_COUNT);
+}
+
+export function pileCountForAmount(amount: number): number {
+  const units = cashUnitCount(amount);
+  if (units <= 0) return 0;
+  return units % CONVERSION_COUNT;
 }
 
 export function cashKindForAmount(amount: number): PitchCashKind {
-  const dollars = money(amount);
-  if (dollars <= 0) return "empty";
-  if (dollars >= CONVERSION_THRESHOLD) return "bag";
-  return "piles";
+  const bags = bagCountForAmount(amount);
+  const piles = pileCountForAmount(amount);
+  if (bags <= 0 && piles <= 0) return "empty";
+  if (bags <= 0) return "piles";
+  if (piles <= 0) return "bag";
+  return "mixed";
 }
 
 export function cashViewportForWidth(width: number): CashViewport {
@@ -143,7 +155,8 @@ export function droppedBagTier(tier: BagTier): BagTier {
 
 export function layoutPitchCash(amount: number, viewport: CashViewport = "desktop"): PitchCashLayout {
   const kind = cashKindForAmount(amount);
-  const bagTier = kind === "bag" ? bagTierForAmount(amount) : null;
+  const bagCount = bagCountForAmount(amount);
+  const bagTier = bagCount > 0 ? (1 as BagTier) : null;
   const visualTier = bagTier && viewport !== "desktop" ? droppedBagTier(bagTier) : bagTier;
   const compact = viewport !== "desktop";
   const pile = compact ? PILE_COMPACT_FOOTPRINT : PILE_FOOTPRINT;
@@ -153,7 +166,7 @@ export function layoutPitchCash(amount: number, viewport: CashViewport = "deskto
     pileWidth: pile.width,
     pileHeight: pile.height,
     pileGap: compact ? 0 : PILE_GAP,
-    pileOverlap: compact && pileCount > 3 ? PILE_COMPACT_OVERLAP : 0,
+    pileOverlap: 0,
     bagWidth: visualTier ? bagBellyWidth(visualTier) : 0,
     bagHeight: bagTier ? bagHeight(bagTier) : 0,
     bagTier,
@@ -205,13 +218,15 @@ export function pitchCashModel(amount: number, viewport: CashViewport = "desktop
   const dollars = money(amount);
   const kind = cashKindForAmount(dollars);
   const pileCount = pileCountForAmount(dollars);
-  const bagTier = kind === "bag" ? bagTierForAmount(dollars) : null;
+  const bagCount = bagCountForAmount(dollars);
+  const bagTier = bagCount > 0 ? (1 as BagTier) : null;
   return {
     amount: dollars,
     kind,
     pileCount,
+    bagCount,
     bagTier,
-    tagValue: kind === "bag" ? formatCashTag(dollars) : null,
+    tagValue: bagCount > 0 ? formatCashTag(dollars) : null,
     layout: layoutPitchCash(dollars, viewport),
   };
 }

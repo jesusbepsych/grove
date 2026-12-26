@@ -29,6 +29,8 @@ import {
   rosterColumnCount,
   rosterGridPlacement,
   activityBadgeCount,
+  isRosterSortKey,
+  readRosterSort,
   rosterRoutineCount,
   runsBadgeAriaLabel,
   runsBadgeCount,
@@ -37,6 +39,7 @@ import {
   sessionsBadgeUnit,
   sortRoster,
   timerBadgeText,
+  writeRosterSort,
   type RosterSortKey,
 } from "@/lib/grove/roster-grid";
 import { cn } from "@/lib/cn";
@@ -71,6 +74,7 @@ function BotsPage() {
   const live = useBotLiveStatus();
   const roster = useGrove((state) => state.bots);
   const showSampleRunning = useGrove((state) => state.showSampleRunning);
+  const showSampleCounts = useGrove((state) => state.showSampleCounts);
   const botsSource = useGrove((state) => state.botsSource);
   const bots = useMemo(
     () => withSampleBots(roster, showSampleRunning && botsSource !== "live", now).filter((bot) => !bot.discontinued),
@@ -79,16 +83,21 @@ function BotsPage() {
   const [connect, setConnect] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<RosterSortKey>("name");
+  const reduceMotion = useReducedMotion();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [dispatchBotId, setDispatchBotId] = useState<string | null>(null);
   const dispatches = useBotDispatches(dispatchBotId);
   const columns = useRosterColumns();
   const visible = useMemo(() => {
     if (!now) return [];
-    return sortRoster(filterRoster(bots, query), sort, now);
-  }, [bots, query, sort, now]);
+    return sortRoster(filterRoster(bots, query), sort, now, showSampleCounts);
+  }, [bots, query, sort, now, showSampleCounts]);
   const expandedIndex = expandedId ? visible.findIndex((bot) => bot.id === expandedId) : -1;
   const placements = rosterGridPlacement(visible.length, expandedIndex >= 0 ? expandedIndex : null, columns);
+
+  useEffect(() => {
+    setSort(readRosterSort());
+  }, []);
 
   useEffect(() => {
     if (focusBotId && visible.some((bot) => bot.id === focusBotId) && !openDispatch) setExpandedId(focusBotId);
@@ -135,22 +144,29 @@ function BotsPage() {
           Sort
           <select
             value={sort}
-            onChange={(event) => setSort(event.target.value as RosterSortKey)}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (!isRosterSortKey(next)) return;
+              setSort(next);
+              writeRosterSort(next);
+            }}
             className="h-11 rounded-xl border border-line bg-paper px-3 text-sm text-ink outline-none focus-visible:border-teal focus-visible:ring-2 focus-visible:ring-teal/30"
             data-roster-sort=""
           >
             <option value="stage">Stage</option>
             <option value="next-run">Next run</option>
             <option value="name">Name</option>
+            <option value="runs">Runs completed</option>
           </select>
         </label>
       </div>
       {now ? (
-        <ul
+        <motion.ul
           className="roster-grid mt-6"
           data-roster-grid=""
           data-columns={columns}
           style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+          layout={!reduceMotion}
         >
           {visible.map((bot, index) => (
             <RosterCard
@@ -167,7 +183,7 @@ function BotsPage() {
               onOpenDispatch={() => setDispatchBotId(bot.id)}
             />
           ))}
-        </ul>
+        </motion.ul>
       ) : (
         <div className="mt-6 h-40 rounded-3xl bg-paper shadow-card" />
       )}
@@ -266,7 +282,7 @@ function RosterCard({
       : undefined;
 
   return (
-    <li
+    <motion.li
       ref={cardRef}
       className={cn(
         "roster-card relative rounded-3xl border border-line bg-paper shadow-card",
@@ -279,6 +295,8 @@ function RosterCard({
       data-expanded={expanded ? "true" : "false"}
       data-row={placement.row}
       data-column={placement.column}
+      layout={!reduceMotion}
+      transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 36 }}
       style={{
         gridColumn: `${placement.column} / span 1`,
         gridRow: placement.row,
@@ -488,7 +506,7 @@ function RosterCard({
           </div>
         </>
       )}
-    </li>
+    </motion.li>
   );
 }
 

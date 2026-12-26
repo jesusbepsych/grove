@@ -1,11 +1,15 @@
 import { botDescriptorText } from "./bot-descriptor.ts";
-import { nextRoutineMinutes, stageFor, stageRank } from "./model.ts";
+import { nextRoutineMinutes, sampleRunCount, stageFor, stageRank } from "./model.ts";
 import type { Bot } from "./types.ts";
 
 export const ROSTER_THREE_COL_MIN = 1400;
 export const ROSTER_TWO_COL_MIN = 1000;
 
-export type RosterSortKey = "stage" | "next-run" | "name";
+export type RosterSortKey = "stage" | "next-run" | "name" | "runs";
+
+export const DEFAULT_ROSTER_SORT: RosterSortKey = "name";
+
+export const ROSTER_SORT_STORAGE_KEY = "grove-roster-sort";
 
 export const ROSTER_DETAIL_STATS = ["Stage", "Age", "Routines"] as const;
 
@@ -51,6 +55,14 @@ export function sessionsBadgeAriaLabel(count: number): string {
 export function activityBadgeCount(bot: Pick<Bot, "manualOnly" | "manualRunCount" | "routinesCompleted" | "live" | "routines">): number {
   const manualOnly = bot.manualOnly === true || (bot.live === true && bot.routines.length === 0);
   return runsBadgeCount(manualOnly ? (bot.manualRunCount ?? 0) : (bot.routinesCompleted ?? 0));
+}
+
+export function rosterDisplayedCount(
+  bot: Pick<Bot, "id" | "manualOnly" | "manualRunCount" | "routinesCompleted" | "live" | "routines">,
+  showSampleCounts = false,
+): number {
+  if (bot.live !== true && showSampleCounts) return runsBadgeCount(sampleRunCount(bot as Bot));
+  return activityBadgeCount(bot);
 }
 
 export function rosterRoutineCount(bot: Pick<Bot, "routines">): number {
@@ -118,7 +130,38 @@ export function filterRoster(bots: Bot[], query: string): Bot[] {
   return bots.filter((bot) => rosterSearchText(bot).includes(needle));
 }
 
-export function sortRoster(bots: Bot[], key: RosterSortKey, now: Date): Bot[] {
+export function isRosterSortKey(value: unknown): value is RosterSortKey {
+  return value === "stage" || value === "next-run" || value === "name" || value === "runs";
+}
+
+export function readRosterSort(
+  storage: Pick<Storage, "getItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
+): RosterSortKey {
+  try {
+    const raw = storage?.getItem(ROSTER_SORT_STORAGE_KEY);
+    return isRosterSortKey(raw) ? raw : DEFAULT_ROSTER_SORT;
+  } catch {
+    return DEFAULT_ROSTER_SORT;
+  }
+}
+
+export function writeRosterSort(
+  key: RosterSortKey,
+  storage: Pick<Storage, "setItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
+): void {
+  try {
+    storage?.setItem(ROSTER_SORT_STORAGE_KEY, key);
+  } catch {
+    // Keep the in-memory sort for this session if storage is blocked.
+  }
+}
+
+export function compareRosterRuns(left: Bot, right: Bot, showSampleCounts = false): number {
+  const delta = rosterDisplayedCount(right, showSampleCounts) - rosterDisplayedCount(left, showSampleCounts);
+  return delta || left.name.localeCompare(right.name);
+}
+
+export function sortRoster(bots: Bot[], key: RosterSortKey, now: Date, showSampleCounts = false): Bot[] {
   const copy = [...bots];
   copy.sort((left, right) => {
     if (key === "name") return left.name.localeCompare(right.name) || left.id.localeCompare(right.id);
@@ -126,6 +169,7 @@ export function sortRoster(bots: Bot[], key: RosterSortKey, now: Date): Bot[] {
       const delta = stageRank(stageFor(right.createdAt, now)) - stageRank(stageFor(left.createdAt, now));
       return delta || left.name.localeCompare(right.name);
     }
+    if (key === "runs") return compareRosterRuns(left, right, showSampleCounts);
     const leftNext = nextRoutineMinutes(left, now);
     const rightNext = nextRoutineMinutes(right, now);
     if (leftNext == null && rightNext == null) return left.name.localeCompare(right.name);

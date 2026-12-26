@@ -1,19 +1,24 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_ROSTER_SORT,
   ROSTER_DETAIL_STATS,
+  ROSTER_SORT_STORAGE_KEY,
+  compareRosterRuns,
   filterRoster,
   rosterColumnCount,
   rosterGridPlacement,
   rosterRoutineCount,
   rosterRowsArePacked,
   activityBadgeCount,
+  readRosterSort,
   runsBadgeAriaLabel,
   runsBadgeText,
   sessionsBadgeAriaLabel,
   sessionsBadgeText,
   sortRoster,
   timerBadgeText,
+  writeRosterSort,
 } from "./roster-grid.ts";
 import type { Bot } from "./types.ts";
 
@@ -156,6 +161,84 @@ describe("sortRoster and filterRoster", () => {
       sortRoster(roster, "next-run", now).map((item) => item.id),
       ["pip", "otto", "mara"],
     );
+  });
+
+  it("sorts by runs completed, most first, and breaks ties by name", () => {
+    const counted = [
+      Object.assign(bot("pip", "Pip", "2026-12-10T08:00:00.000Z", "16:30"), { routinesCompleted: 4, live: true }),
+      Object.assign(bot("otto", "Otto", "2025-11-01T08:00:00.000Z", "08:15"), { routinesCompleted: 12, live: true }),
+      Object.assign(bot("mara", "Mara", "2026-08-01T08:00:00.000Z", "09:30"), { routinesCompleted: 4, live: true }),
+      Object.assign(bot("zero", "Zero", "2026-12-01T08:00:00.000Z", "10:00"), { routinesCompleted: 0, live: true }),
+    ];
+    assert.deepEqual(
+      sortRoster(counted, "runs", now).map((item) => item.id),
+      ["otto", "mara", "pip", "zero"],
+    );
+    assert.equal(compareRosterRuns(counted[1]!, counted[0]!) < 0, true);
+    assert.equal(compareRosterRuns(counted[2]!, counted[0]!) < 0, true);
+  });
+
+  it("sorts sample badges by the same displayed run count", () => {
+    const pip = bot("pip", "Pip", "2026-12-10T08:00:00.000Z", "16:30");
+    const mara = bot("mara", "Mara", "2026-08-01T08:00:00.000Z", "09:30");
+    const otto = bot("otto", "Otto", "2025-11-01T08:00:00.000Z", "08:15");
+    pip.routinesCompleted = 90;
+    mara.routinesCompleted = 1;
+    otto.routinesCompleted = 2;
+    assert.deepEqual(
+      sortRoster([pip, mara, otto], "runs", now, true).map((item) => item.id),
+      ["otto", "mara", "pip"],
+    );
+    assert.deepEqual(
+      sortRoster([pip, mara, otto], "runs", now, false).map((item) => item.id),
+      ["pip", "otto", "mara"],
+    );
+  });
+
+  it("ranks manual-only bots by session count and keeps zero-run bots last", () => {
+    const dash = bot("dash", "Dashboard PRODUCTION3", "2026-12-10T08:00:00.000Z", "16:30");
+    dash.live = true;
+    dash.routines = [];
+    dash.manualOnly = true;
+    dash.manualRunCount = 4;
+    dash.routinesCompleted = 99;
+    const invoices = Object.assign(bot("invoices", "Invoices", "2026-12-10T08:00:00.000Z", "09:00"), {
+      live: true,
+      routinesCompleted: 7,
+    });
+    const idle = Object.assign(bot("idle", "Idle", "2026-12-10T08:00:00.000Z", "11:00"), {
+      live: true,
+      routinesCompleted: 0,
+    });
+    const quietDash = bot("quiet", "Quiet Dashboard", "2026-12-10T08:00:00.000Z", "16:30");
+    quietDash.live = true;
+    quietDash.routines = [];
+    quietDash.manualOnly = true;
+    quietDash.manualRunCount = 0;
+    quietDash.routinesCompleted = 8;
+    assert.equal(activityBadgeCount(dash), 4);
+    assert.equal(activityBadgeCount(quietDash), 0);
+    assert.deepEqual(
+      sortRoster([dash, invoices, idle, quietDash], "runs", now).map((item) => item.id),
+      ["invoices", "dash", "idle", "quiet"],
+    );
+  });
+
+  it("defaults roster sort to name and remembers a stored choice", () => {
+    const memory = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        memory.set(key, value);
+      },
+    };
+    assert.equal(DEFAULT_ROSTER_SORT, "name");
+    assert.equal(readRosterSort(storage), "name");
+    writeRosterSort("runs", storage);
+    assert.equal(memory.get(ROSTER_SORT_STORAGE_KEY), "runs");
+    assert.equal(readRosterSort(storage), "runs");
+    memory.set(ROSTER_SORT_STORAGE_KEY, "nope");
+    assert.equal(readRosterSort(storage), "name");
   });
 
   it("searches names, roles, and routine titles", () => {

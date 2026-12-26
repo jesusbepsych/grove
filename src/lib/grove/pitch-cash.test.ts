@@ -42,6 +42,10 @@ describe("pitch cash model", () => {
     assert.equal(pitchCashModel(800).tagValue, null);
     const ui = readFileSync(new URL("./pitch-cash-svg.ts", import.meta.url), "utf8");
     assert.match(ui, /data-cash-pile=/);
+    assert.match(ui, /data-cash-bill=/);
+    assert.match(ui, /BILL_FACE/);
+    assert.match(ui, /BILL_PANEL/);
+    assert.match(ui, /BILL_INK/);
     assert.doesNotMatch(ui, /pile \{/);
   });
 
@@ -59,6 +63,7 @@ describe("pitch cash model", () => {
     assert.equal(formatCashTag(2080), "$2.1k");
     const ui = readFileSync(new URL("./pitch-cash-svg.ts", import.meta.url), "utf8");
     assert.match(ui, /data-cash-tag/);
+    assert.match(ui, /data-bag-bills/);
     assert.match(ui, /esc\(input\.tag\)/);
   });
 
@@ -100,6 +105,7 @@ describe("pitch cash model", () => {
     const ui = readFileSync(new URL("./pitch-cash-svg.ts", import.meta.url), "utf8");
     assert.match(ui, /data-cash-empty/);
     assert.match(ui, /EMPTY_FOLD/);
+    assert.match(ui, /BILL_FACE/);
   });
 
   it("maps tie condition from cash status", () => {

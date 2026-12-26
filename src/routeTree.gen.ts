@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BotsRouteImport } from './routes/bots'
+import { Route as LedgerRouteImport } from './routes/ledger'
 import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as MemoireRouteImport } from './routes/memoire'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -18,6 +19,8 @@ import { Route as ApiBotsStatusRouteImport } from './routes/api/bots/status'
 import { Route as ApiCryptoChartRouteImport } from './routes/api/crypto/chart'
 import { Route as ApiCryptoSearchRouteImport } from './routes/api/crypto/search'
 import { Route as ApiCryptoWatchlistRouteImport } from './routes/api/crypto/watchlist'
+import { Route as ApiInvoicesIndexRouteImport } from './routes/api/invoices/index'
+import { Route as ApiInvoicesInvoiceIdRouteImport } from './routes/api/invoices/$invoiceId'
 import { Route as ApiMailActionRouteImport } from './routes/api/mail/action'
 import { Route as ApiMailRenameRouteImport } from './routes/api/mail/rename'
 import { Route as ApiMailStateRouteImport } from './routes/api/mail/state'
@@ -27,6 +30,8 @@ import { Route as ApiWebhooksRoutinesSyncRouteImport } from './routes/api/webhoo
 import { Route as ApiBotsDispatchesIndexRouteImport } from './routes/api/bots/dispatches/index'
 import { Route as ApiBotsDispatchesReadRouteImport } from './routes/api/bots/dispatches/read'
 import { Route as ApiBotsDispatchesSyncRouteImport } from './routes/api/bots/dispatches/sync'
+import { Route as ApiBotsInvoicesSyncRouteImport } from './routes/api/bots/invoices/sync'
+import { Route as ApiInvoicesInvoiceIdPdfRouteImport } from './routes/api/invoices/$invoiceId/pdf'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -36,6 +41,11 @@ const IndexRoute = IndexRouteImport.update({
 const BotsRoute = BotsRouteImport.update({
   id: '/bots',
   path: '/bots',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LedgerRoute = LedgerRouteImport.update({
+  id: '/ledger',
+  path: '/ledger',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MarketplaceRoute = MarketplaceRouteImport.update({
@@ -71,6 +81,16 @@ const ApiCryptoSearchRoute = ApiCryptoSearchRouteImport.update({
 const ApiCryptoWatchlistRoute = ApiCryptoWatchlistRouteImport.update({
   id: '/api/crypto/watchlist',
   path: '/api/crypto/watchlist',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInvoicesIndexRoute = ApiInvoicesIndexRouteImport.update({
+  id: '/api/invoices/',
+  path: '/api/invoices/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInvoicesInvoiceIdRoute = ApiInvoicesInvoiceIdRouteImport.update({
+  id: '/api/invoices/$invoiceId',
+  path: '/api/invoices/$invoiceId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMailActionRoute = ApiMailActionRouteImport.update({
@@ -118,10 +138,21 @@ const ApiBotsDispatchesSyncRoute = ApiBotsDispatchesSyncRouteImport.update({
   path: '/api/bots/dispatches/sync',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBotsInvoicesSyncRoute = ApiBotsInvoicesSyncRouteImport.update({
+  id: '/api/bots/invoices/sync',
+  path: '/api/bots/invoices/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInvoicesInvoiceIdPdfRoute = ApiInvoicesInvoiceIdPdfRouteImport.update({
+  id: '/pdf',
+  path: '/pdf',
+  getParentRoute: () => ApiInvoicesInvoiceIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/bots': typeof BotsRoute
+  '/ledger': typeof LedgerRoute
   '/marketplace': typeof MarketplaceRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
@@ -129,19 +160,24 @@ export interface FileRoutesByFullPath {
   '/api/crypto/chart': typeof ApiCryptoChartRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
   '/api/crypto/watchlist': typeof ApiCryptoWatchlistRoute
+  '/api/invoices/$invoiceId': typeof ApiInvoicesInvoiceIdRouteWithChildren
   '/api/mail/action': typeof ApiMailActionRoute
   '/api/mail/rename': typeof ApiMailRenameRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
+  '/api/invoices/': typeof ApiInvoicesIndexRoute
   '/api/bots/dispatches/read': typeof ApiBotsDispatchesReadRoute
   '/api/bots/dispatches/sync': typeof ApiBotsDispatchesSyncRoute
+  '/api/bots/invoices/sync': typeof ApiBotsInvoicesSyncRoute
+  '/api/invoices/$invoiceId/pdf': typeof ApiInvoicesInvoiceIdPdfRoute
   '/api/bots/dispatches/': typeof ApiBotsDispatchesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/bots': typeof BotsRoute
+  '/ledger': typeof LedgerRoute
   '/marketplace': typeof MarketplaceRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
@@ -149,20 +185,25 @@ export interface FileRoutesByTo {
   '/api/crypto/chart': typeof ApiCryptoChartRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
   '/api/crypto/watchlist': typeof ApiCryptoWatchlistRoute
+  '/api/invoices/$invoiceId': typeof ApiInvoicesInvoiceIdRouteWithChildren
   '/api/mail/action': typeof ApiMailActionRoute
   '/api/mail/rename': typeof ApiMailRenameRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
+  '/api/invoices': typeof ApiInvoicesIndexRoute
   '/api/bots/dispatches/read': typeof ApiBotsDispatchesReadRoute
   '/api/bots/dispatches/sync': typeof ApiBotsDispatchesSyncRoute
+  '/api/bots/invoices/sync': typeof ApiBotsInvoicesSyncRoute
+  '/api/invoices/$invoiceId/pdf': typeof ApiInvoicesInvoiceIdPdfRoute
   '/api/bots/dispatches': typeof ApiBotsDispatchesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/bots': typeof BotsRoute
+  '/ledger': typeof LedgerRoute
   '/marketplace': typeof MarketplaceRoute
   '/memoire': typeof MemoireRoute
   '/settings': typeof SettingsRoute
@@ -170,14 +211,18 @@ export interface FileRoutesById {
   '/api/crypto/chart': typeof ApiCryptoChartRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
   '/api/crypto/watchlist': typeof ApiCryptoWatchlistRoute
+  '/api/invoices/$invoiceId': typeof ApiInvoicesInvoiceIdRouteWithChildren
   '/api/mail/action': typeof ApiMailActionRoute
   '/api/mail/rename': typeof ApiMailRenameRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
+  '/api/invoices/': typeof ApiInvoicesIndexRoute
   '/api/bots/dispatches/read': typeof ApiBotsDispatchesReadRoute
   '/api/bots/dispatches/sync': typeof ApiBotsDispatchesSyncRoute
+  '/api/bots/invoices/sync': typeof ApiBotsInvoicesSyncRoute
+  '/api/invoices/$invoiceId/pdf': typeof ApiInvoicesInvoiceIdPdfRoute
   '/api/bots/dispatches/': typeof ApiBotsDispatchesIndexRoute
 }
 export interface FileRouteTypes {
@@ -185,6 +230,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/bots'
+    | '/ledger'
     | '/marketplace'
     | '/memoire'
     | '/settings'
@@ -192,19 +238,24 @@ export interface FileRouteTypes {
     | '/api/crypto/chart'
     | '/api/crypto/search'
     | '/api/crypto/watchlist'
+    | '/api/invoices/$invoiceId'
     | '/api/mail/action'
     | '/api/mail/rename'
     | '/api/mail/state'
     | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
+    | '/api/invoices/'
     | '/api/bots/dispatches/read'
     | '/api/bots/dispatches/sync'
+    | '/api/bots/invoices/sync'
+    | '/api/invoices/$invoiceId/pdf'
     | '/api/bots/dispatches/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/bots'
+    | '/ledger'
     | '/marketplace'
     | '/memoire'
     | '/settings'
@@ -212,19 +263,24 @@ export interface FileRouteTypes {
     | '/api/crypto/chart'
     | '/api/crypto/search'
     | '/api/crypto/watchlist'
+    | '/api/invoices/$invoiceId'
     | '/api/mail/action'
     | '/api/mail/rename'
     | '/api/mail/state'
     | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
+    | '/api/invoices'
     | '/api/bots/dispatches/read'
     | '/api/bots/dispatches/sync'
+    | '/api/bots/invoices/sync'
+    | '/api/invoices/$invoiceId/pdf'
     | '/api/bots/dispatches'
   id:
     | '__root__'
     | '/'
     | '/bots'
+    | '/ledger'
     | '/marketplace'
     | '/memoire'
     | '/settings'
@@ -232,20 +288,25 @@ export interface FileRouteTypes {
     | '/api/crypto/chart'
     | '/api/crypto/search'
     | '/api/crypto/watchlist'
+    | '/api/invoices/$invoiceId'
     | '/api/mail/action'
     | '/api/mail/rename'
     | '/api/mail/state'
     | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
+    | '/api/invoices/'
     | '/api/bots/dispatches/read'
     | '/api/bots/dispatches/sync'
+    | '/api/bots/invoices/sync'
+    | '/api/invoices/$invoiceId/pdf'
     | '/api/bots/dispatches/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BotsRoute: typeof BotsRoute
+  LedgerRoute: typeof LedgerRoute
   MarketplaceRoute: typeof MarketplaceRoute
   MemoireRoute: typeof MemoireRoute
   SettingsRoute: typeof SettingsRoute
@@ -253,14 +314,17 @@ export interface RootRouteChildren {
   ApiCryptoChartRoute: typeof ApiCryptoChartRoute
   ApiCryptoSearchRoute: typeof ApiCryptoSearchRoute
   ApiCryptoWatchlistRoute: typeof ApiCryptoWatchlistRoute
+  ApiInvoicesInvoiceIdRoute: typeof ApiInvoicesInvoiceIdRouteWithChildren
   ApiMailActionRoute: typeof ApiMailActionRoute
   ApiMailRenameRoute: typeof ApiMailRenameRoute
   ApiMailStateRoute: typeof ApiMailStateRoute
   ApiMailSyncRoute: typeof ApiMailSyncRoute
   ApiWebhooksCalendarSyncRoute: typeof ApiWebhooksCalendarSyncRoute
   ApiWebhooksRoutinesSyncRoute: typeof ApiWebhooksRoutinesSyncRoute
+  ApiInvoicesIndexRoute: typeof ApiInvoicesIndexRoute
   ApiBotsDispatchesReadRoute: typeof ApiBotsDispatchesReadRoute
   ApiBotsDispatchesSyncRoute: typeof ApiBotsDispatchesSyncRoute
+  ApiBotsInvoicesSyncRoute: typeof ApiBotsInvoicesSyncRoute
   ApiBotsDispatchesIndexRoute: typeof ApiBotsDispatchesIndexRoute
 }
 
@@ -278,6 +342,13 @@ declare module '@tanstack/react-router' {
       path: '/bots'
       fullPath: '/bots'
       preLoaderRoute: typeof BotsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ledger': {
+      id: '/ledger'
+      path: '/ledger'
+      fullPath: '/ledger'
+      preLoaderRoute: typeof LedgerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/marketplace': {
@@ -327,6 +398,20 @@ declare module '@tanstack/react-router' {
       path: '/api/crypto/watchlist'
       fullPath: '/api/crypto/watchlist'
       preLoaderRoute: typeof ApiCryptoWatchlistRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/invoices/': {
+      id: '/api/invoices/'
+      path: '/api/invoices'
+      fullPath: '/api/invoices/'
+      preLoaderRoute: typeof ApiInvoicesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/invoices/$invoiceId': {
+      id: '/api/invoices/$invoiceId'
+      path: '/api/invoices/$invoiceId'
+      fullPath: '/api/invoices/$invoiceId'
+      preLoaderRoute: typeof ApiInvoicesInvoiceIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mail/action': {
@@ -392,12 +477,38 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBotsDispatchesSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/bots/invoices/sync': {
+      id: '/api/bots/invoices/sync'
+      path: '/api/bots/invoices/sync'
+      fullPath: '/api/bots/invoices/sync'
+      preLoaderRoute: typeof ApiBotsInvoicesSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/invoices/$invoiceId/pdf': {
+      id: '/api/invoices/$invoiceId/pdf'
+      path: '/pdf'
+      fullPath: '/api/invoices/$invoiceId/pdf'
+      preLoaderRoute: typeof ApiInvoicesInvoiceIdPdfRouteImport
+      parentRoute: typeof ApiInvoicesInvoiceIdRoute
+    }
   }
 }
+
+interface ApiInvoicesInvoiceIdRouteChildren {
+  ApiInvoicesInvoiceIdPdfRoute: typeof ApiInvoicesInvoiceIdPdfRoute
+}
+
+const ApiInvoicesInvoiceIdRouteChildren: ApiInvoicesInvoiceIdRouteChildren = {
+  ApiInvoicesInvoiceIdPdfRoute: ApiInvoicesInvoiceIdPdfRoute,
+}
+
+const ApiInvoicesInvoiceIdRouteWithChildren =
+  ApiInvoicesInvoiceIdRoute._addFileChildren(ApiInvoicesInvoiceIdRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BotsRoute: BotsRoute,
+  LedgerRoute: LedgerRoute,
   MarketplaceRoute: MarketplaceRoute,
   MemoireRoute: MemoireRoute,
   SettingsRoute: SettingsRoute,
@@ -405,14 +516,17 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCryptoChartRoute: ApiCryptoChartRoute,
   ApiCryptoSearchRoute: ApiCryptoSearchRoute,
   ApiCryptoWatchlistRoute: ApiCryptoWatchlistRoute,
+  ApiInvoicesInvoiceIdRoute: ApiInvoicesInvoiceIdRouteWithChildren,
   ApiMailActionRoute: ApiMailActionRoute,
   ApiMailRenameRoute: ApiMailRenameRoute,
   ApiMailStateRoute: ApiMailStateRoute,
   ApiMailSyncRoute: ApiMailSyncRoute,
   ApiWebhooksCalendarSyncRoute: ApiWebhooksCalendarSyncRoute,
   ApiWebhooksRoutinesSyncRoute: ApiWebhooksRoutinesSyncRoute,
+  ApiInvoicesIndexRoute: ApiInvoicesIndexRoute,
   ApiBotsDispatchesReadRoute: ApiBotsDispatchesReadRoute,
   ApiBotsDispatchesSyncRoute: ApiBotsDispatchesSyncRoute,
+  ApiBotsInvoicesSyncRoute: ApiBotsInvoicesSyncRoute,
   ApiBotsDispatchesIndexRoute: ApiBotsDispatchesIndexRoute,
 }
 export const routeTree = rootRouteImport

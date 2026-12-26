@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
 import { ArrowUp, Check, Copy, NotebookPen, ScrollText } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +21,8 @@ import { DispatchMarkdown } from "./dispatch-markdown";
 import { DispatchArrivedBadge, LiveRunBeacon, LiveRunQuestTag } from "./live-run";
 import { Robot } from "./robot";
 import { Button, useEscape } from "./ui";
+import { matchDispatchInvoice } from "@/lib/grove/use-invoices";
+import { resolveBotCharacter } from "@/lib/grove/bot-characters";
 
 export function DispatchUnreadPip({
   count,
@@ -84,6 +87,7 @@ export function DispatchCodex({
   const [actionError, setActionError] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [ledgerInvoiceId, setLedgerInvoiceId] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
@@ -103,6 +107,21 @@ export function DispatchCodex({
     [botDispatches, routineFilter],
   );
   const selected = visible.find((dispatch) => dispatch.id === selectedId) ?? visible[0] ?? null;
+  const isLedger = resolveBotCharacter({ name: bot.name, id: bot.id, grokId: bot.grokId }).id === "ledger";
+
+  useEffect(() => {
+    if (!selected || !isLedger) {
+      setLedgerInvoiceId(null);
+      return;
+    }
+    let cancelled = false;
+    void matchDispatchInvoice({ id: selected.id, routineName: selected.routineName, runAt: selected.runAt }).then((invoice) => {
+      if (!cancelled) setLedgerInvoiceId(invoice?.id ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, isLedger]);
 
   useEscape(true, onClose);
 
@@ -283,6 +302,11 @@ export function DispatchCodex({
               <h2 id="dispatch-codex-title" className="font-display text-3xl leading-none">
                 {bot.name}
               </h2>
+              {isLedger ? (
+                <Link to="/ledger" className="mt-1 inline-flex text-sm text-teal-deep" data-open-counting-house="">
+                  Open Counting House
+                </Link>
+              ) : null}
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-mute">
                 {liveRunning && liveStatus ? <LiveRunQuestTag status={liveStatus} nowMs={liveNowMs} /> : null}
                 {arrived ? <DispatchArrivedBadge /> : null}
@@ -458,6 +482,16 @@ export function DispatchCodex({
                       <Check className="size-4" aria-hidden="true" />
                       Mark all read
                     </Button>
+                    {ledgerInvoiceId ? (
+                      <Link
+                        to="/ledger"
+                        search={{ invoice: ledgerInvoiceId, month: selected.runAt.slice(0, 7) }}
+                        className="inline-flex h-9 items-center rounded-full bg-paper px-3 text-xs font-medium text-ink shadow-card"
+                        data-view-in-ledger=""
+                      >
+                        View in ledger
+                      </Link>
+                    ) : null}
                   </div>
                   {jotNote ? <p className="mt-2 text-xs text-teal-deep">{jotNote}</p> : null}
                 </div>

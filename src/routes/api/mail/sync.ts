@@ -32,6 +32,8 @@ export const Route = createFileRoute("/api/mail/sync")({
         try {
           const push = readMailSyncPush(payload);
           const { applyMailSync } = await import("@/lib/grove/mail-store.server");
+          const { enqueueMailroomWebhookFlush } = await import("@/lib/grove/mail-webhook-debounce.server");
+          enqueueMailroomWebhookFlush();
           const result = await applyMailSync(push);
           return Response.json(
             { ok: true, pendingActions: result.pendingActions },

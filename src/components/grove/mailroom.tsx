@@ -127,12 +127,23 @@ export function Mailroom({
     [state.pendingActions],
   );
 
-  async function postMailAction(action: {
-    accountEmail: string;
-    messageId?: string;
-    actionType: MailAction["actionType"];
-    payload?: Record<string, unknown>;
-  }): Promise<MailState> {
+  async function postMailAction(
+    action:
+      | {
+          accountEmail: string;
+          messageId?: string;
+          actionType: MailAction["actionType"];
+          payload?: Record<string, unknown>;
+        }
+      | {
+          actions: Array<{
+            accountEmail: string;
+            messageId?: string;
+            actionType: MailAction["actionType"];
+            payload?: Record<string, unknown>;
+          }>;
+        },
+  ): Promise<MailState> {
     const response = await fetch("/api/mail/action", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
@@ -176,10 +187,7 @@ export function Mailroom({
     setMarkAllDone(false);
     setState((current) => applyDisplayedMarkRead(current, displayed));
     try {
-      let next = snapshot;
-      for (const action of actions) {
-        next = await postMailAction(action);
-      }
+      const next = await postMailAction({ actions });
       setState(next);
       setError("");
       setMarkAllDone(true);

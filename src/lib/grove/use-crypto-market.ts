@@ -179,13 +179,6 @@ export async function searchCrypto(query: string): Promise<{ hits: Array<{ id: s
   return { hits: body.hits ?? [], stale: body.stale === true };
 }
 
-export async function loadTrending(): Promise<CryptoQuotePayload> {
-  const response = await fetch("/api/crypto/markets", { headers: { accept: "application/json" } });
-  const body = await readJson<CryptoQuotePayload & { ok?: boolean; error?: string }>(response);
-  if (!response.ok || body.ok === false) throw new Error(body.error || "Could not load today's specials.");
-  return body;
-}
-
 export async function loadCoinChart(id: string, days: "1" | "7" | "30") {
   const response = await fetch(`/api/crypto/chart?id=${encodeURIComponent(id)}&days=${days}`, {
     headers: { accept: "application/json" },

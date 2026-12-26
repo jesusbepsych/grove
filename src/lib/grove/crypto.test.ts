@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db.ts";
 import { setCalendarSqlForTests } from "./calendar-store.server.ts";
@@ -243,13 +243,45 @@ describe("crypto routes", () => {
   it("keeps marketplace routes on the claimed owner id", () => {
     const watchlist = readFileSync(new URL("../../routes/api/crypto/watchlist.ts", import.meta.url), "utf8");
     const search = readFileSync(new URL("../../routes/api/crypto/search.ts", import.meta.url), "utf8");
-    const markets = readFileSync(new URL("../../routes/api/crypto/markets.ts", import.meta.url), "utf8");
     const chart = readFileSync(new URL("../../routes/api/crypto/chart.ts", import.meta.url), "utf8");
     assert.match(watchlist, /requireCryptoOwner/);
     assert.match(watchlist, /listWatchlist\(userId\)/);
     assert.match(search, /requireCryptoOwner/);
-    assert.match(markets, /requireCryptoOwner/);
     assert.match(chart, /requireCryptoOwner/);
     assert.doesNotMatch(watchlist, /COINGECKO_DEMO_API_KEY/);
+    assert.equal(existsSync(new URL("../../routes/api/crypto/markets.ts", import.meta.url)), false);
+  });
+});
+
+describe("marketplace stall", () => {
+  it("shows only watchlist coins and drops today's specials", () => {
+    const marketplace = readFileSync(new URL("../../components/grove/marketplace.tsx", import.meta.url), "utf8");
+    const marketHook = readFileSync(new URL("./use-crypto-market.ts", import.meta.url), "utf8");
+    const gecko = readFileSync(new URL("./coingecko.server.ts", import.meta.url), "utf8");
+    const styles = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
+
+    assert.doesNotMatch(marketplace, /Today's specials/);
+    assert.doesNotMatch(marketplace, /loadTrending/);
+    assert.doesNotMatch(marketplace, /SpecialCrate/);
+    assert.doesNotMatch(marketplace, /pick a special/);
+    assert.match(marketplace, /data-crypto-watchlist/);
+    assert.match(marketplace, /data-crypto-empty/);
+    assert.match(marketplace, /The hooks are empty/);
+    assert.match(marketplace, /Search a coin above and hang it on the stall/);
+    assert.match(marketplace, /data-crypto-search/);
+    assert.match(marketplace, /data-crypto-add=\{hit\.id\}/);
+    assert.match(marketplace, /Watchlist boards/);
+    assert.match(marketplace, /HOME_PIN_LIMIT/);
+    assert.match(marketplace, /data-crypto-detail/);
+    assert.match(marketplace, /CryptoCredit/);
+    assert.match(marketplace, /data-stall-piece/);
+    assert.doesNotMatch(marketHook, /loadTrending/);
+    assert.doesNotMatch(marketHook, /\/api\/crypto\/markets/);
+    assert.doesNotMatch(gecko, /fetchTrendingQuotes/);
+    assert.doesNotMatch(gecko, /trendingCache/);
+    assert.match(gecko, /params\.set\("ids", ids\.join\(","\)\)/);
+    assert.doesNotMatch(gecko, /market_cap_desc/);
+    assert.match(styles, /\.crypto-empty \{/);
+    assert.match(styles, /\.crypto-awning \{/);
   });
 });

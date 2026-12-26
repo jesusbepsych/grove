@@ -45,7 +45,6 @@ const searchCache = new Map<string, CacheEntry<CoinSearchHit[]>>();
 const quoteCache = new Map<string, CacheEntry<CoinQuote[]>>();
 const quoteById = new Map<string, CacheEntry<CoinQuote>>();
 const chartCache = new Map<string, CacheEntry<CoinChartPoint[]>>();
-const trendingCache: { entry: CacheEntry<CoinQuote[]> | null } = { entry: null };
 
 export function setCoinGeckoFetchForTests(fetchImpl: FetchLike | null): void {
   fetchForTests = fetchImpl;
@@ -64,7 +63,6 @@ export function resetCoinGeckoCacheForTests(): void {
   quoteCache.clear();
   quoteById.clear();
   chartCache.clear();
-  trendingCache.entry = null;
   lastOutboundAt = 0;
   outboundChain = Promise.resolve();
 }
@@ -149,12 +147,7 @@ function marketsPath(ids: string[]): string {
     sparkline: "true",
     price_change_percentage: "1h,24h,7d",
   });
-  if (ids.length) params.set("ids", ids.join(","));
-  else {
-    params.set("order", "market_cap_desc");
-    params.set("per_page", "8");
-    params.set("page", "1");
-  }
+  params.set("ids", ids.join(","));
   return `/coins/markets?${params.toString()}`;
 }
 
@@ -217,35 +210,6 @@ export async function fetchQuotes(ids: string[]): Promise<CryptoQuotePayload> {
       return {
         quotes: fallback.map((entry) => entry.value),
         updatedAt: new Date(fetchedAt).toISOString(),
-        stale: true,
-        source: "stale",
-      };
-    }
-    throw error;
-  }
-}
-
-export async function fetchTrendingQuotes(): Promise<CryptoQuotePayload> {
-  const live = fresh(trendingCache.entry, PRICE_CACHE_MS);
-  if (live) {
-    return {
-      quotes: live,
-      updatedAt: new Date(trendingCache.entry!.fetchedAt).toISOString(),
-      stale: false,
-      source: "cache",
-    };
-  }
-  try {
-    const payload = await getJson(marketsPath([]));
-    const quotes = parseQuotes(payload);
-    const fetchedAt = nowMs();
-    trendingCache.entry = { value: quotes, fetchedAt };
-    return { quotes, updatedAt: new Date(fetchedAt).toISOString(), stale: false, source: "live" };
-  } catch (error) {
-    if (trendingCache.entry) {
-      return {
-        quotes: trendingCache.entry.value,
-        updatedAt: new Date(trendingCache.entry.fetchedAt).toISOString(),
         stale: true,
         source: "stale",
       };

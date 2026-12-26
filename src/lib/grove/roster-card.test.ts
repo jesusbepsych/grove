@@ -17,6 +17,13 @@ describe("roster card source", () => {
     assert.match(botPanel, /Log manual session/);
   });
 
+  it("offers Runs completed in the roster sort dropdown and remembers the choice", () => {
+    assert.match(botsPage, /<option value="runs">Runs completed<\/option>/);
+    assert.match(botsPage, /readRosterSort\(\)/);
+    assert.match(botsPage, /writeRosterSort\(next\)/);
+    assert.match(botsPage, /layout=\{!reduceMotion\}/);
+  });
+
   it("uses a three-box Stage / Age / Routines stat row", () => {
     assert.match(botsPage, /gridTemplateColumns: "repeat\(3, minmax\(0, 1fr\)\)"/);
     assert.match(botsPage, /label="Stage"/);

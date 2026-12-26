@@ -2954,267 +2954,210 @@
   }
 }
 
-.home-ledger-card {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 4.5rem;
-  padding: 0.65rem 0.85rem;
-  border-radius: 1.5rem;
-  background: var(--color-paper);
-  box-shadow: var(--shadow-card);
-  color: inherit;
-  text-decoration: none;
-}
-
-.home-ledger-envelope {
-  width: 3.4rem;
-  height: 3.4rem;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-
-.cash-pile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.15rem;
-}
-
-.cash-pile-stage {
-  position: relative;
-}
-
-.cash-pile-piece {
-  position: absolute;
-  object-fit: contain;
-  filter: drop-shadow(0 3px 2px rgba(26, 43, 40, 0.28));
-  pointer-events: none;
-}
-
-.cash-pile-more {
-  position: absolute;
-  right: 0;
-  top: 0;
-  z-index: 20;
-  min-width: 1.4rem;
-  padding: 0.1rem 0.35rem;
-  border-radius: 999px;
-  background: #c9a227;
-  color: #3b2a12;
-  font-size: 0.65rem;
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(26, 43, 40, 0.25);
-}
-
-.cash-pile-amount {
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--color-ink);
-}
-
-.counting-house {
-  min-height: calc(100dvh - 8rem);
-  margin: -1rem -0.75rem -1rem;
-  padding: 1rem 0.75rem 1.5rem;
+.market-row {
+  border-radius: 2rem;
+  padding: 1.1rem 1rem 1.25rem;
   background:
-    linear-gradient(180deg, rgba(26, 18, 12, 0.28), rgba(26, 18, 12, 0.55)),
-    url("/ledger/counting-house-desk.webp") center / cover no-repeat;
+    radial-gradient(circle at 18% 22%, rgba(122, 82, 48, 0.55) 0 10px, transparent 11px),
+    radial-gradient(circle at 62% 48%, rgba(90, 58, 34, 0.5) 0 12px, transparent 13px),
+    radial-gradient(circle at 38% 78%, rgba(132, 90, 52, 0.4) 0 9px, transparent 10px),
+    linear-gradient(180deg, #6a452c, #4a301d 62%, #3b2616);
+  box-shadow: var(--shadow-card);
+  color: #f4e9d6;
 }
 
-.counting-house-toolbar {
+.market-row-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.75rem;
 }
 
-.counting-house-note {
-  margin-bottom: 0.75rem;
-  color: #f6e7d4;
-  font-size: 0.875rem;
-}
-
-.counting-house-note.is-error {
-  color: #f3c1b0;
-}
-
-.counting-house-year {
-  display: flex;
-  gap: 0.5rem;
-  overflow-x: auto;
-  padding-bottom: 0.5rem;
-}
-
-.counting-house-year-item {
-  display: flex;
-  min-width: 7.25rem;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.3rem;
-  overflow: hidden;
-  border-radius: 1rem;
-  background: rgba(255, 252, 247, 0.16);
-  padding: 0.45rem 0.55rem 0.4rem;
-  color: #f6e7d4;
-  font-size: 0.75rem;
-}
-
-.counting-house-year-label {
-  position: relative;
-  z-index: 2;
-  white-space: nowrap;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
-.counting-house-year-item .cash-pile {
-  align-items: center;
-}
-
-.counting-house-summary-pile {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 0.35rem;
-  padding-top: 0.35rem;
-}
-
-.counting-house-year-item.is-active {
-  background: rgba(255, 252, 247, 0.32);
-}
-
-.counting-house-stage {
-  position: relative;
-  margin-top: 0.5rem;
-}
-
-.counting-house-book {
-  display: block;
-  width: 100%;
-  height: auto;
-  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.35));
-}
-
-.counting-house-owl {
-  position: absolute;
-  right: 6%;
-  top: 8%;
-  z-index: 5;
-  width: 5.5rem;
-  height: 5.5rem;
-  object-fit: contain;
-  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.35));
-}
-
-.counting-house-spread {
-  position: absolute;
-  inset: 11% 9% 16%;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4%;
-}
-
-.counting-house-page {
-  min-width: 0;
-  overflow: auto;
-  padding: 0.2rem 0.35rem 0.4rem;
-  color: #3b2d24;
-}
-
-.counting-house-kicker {
+.market-row-kicker {
   font-size: 0.68rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #823f6d;
+  color: #f4e9d6;
+  opacity: 0.8;
 }
 
-.counting-house-stats {
+.market-row-period {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.market-row-note {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  color: #f4e9d6;
+}
+
+.market-row-note.is-error {
+  color: #f3c1b0;
+}
+
+.market-row-pitches {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.4rem;
-  margin: 0.5rem 0 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(16.5rem, 1fr));
+  gap: 0.9rem;
+  margin-top: 1rem;
 }
 
-.counting-house-stats dt {
-  font-size: 0.68rem;
-  color: #6b5848;
+.market-row-pitches.is-strip {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.65rem;
+  padding-bottom: 0.35rem;
 }
 
-.counting-house-stats dd {
-  font-family: var(--font-display);
-  font-size: 1.15rem;
-  line-height: 1.1;
-}
-
-.counting-house-entries {
+.market-pitch {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  margin-top: 0.6rem;
-}
-
-.counting-house-entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 0.35rem;
-  align-items: center;
-  border-bottom: 1px solid rgba(130, 63, 109, 0.18);
-  padding-bottom: 0.4rem;
-}
-
-.counting-house-entry-main {
-  min-width: 0;
+  align-items: stretch;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #f4e9d6;
   text-align: left;
 }
 
-.counting-house-job {
-  display: block;
+.market-pitch-tile {
+  position: relative;
+  display: flex;
+  min-height: 12rem;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: 0.2rem;
+  background:
+    radial-gradient(circle at 30% 40%, rgba(255, 232, 196, 0.08), transparent 42%),
+    linear-gradient(180deg, rgba(92, 62, 38, 0.35), rgba(58, 38, 24, 0.2));
+  padding: 1.25rem 1.45rem 1.2rem;
+}
+
+.market-pitch-chalk-frame {
+  position: absolute;
+  inset: 0.15rem;
+  width: calc(100% - 0.3rem);
+  height: calc(100% - 0.3rem);
+  pointer-events: none;
+  filter: drop-shadow(0 0 0.4px rgba(244, 233, 214, 0.55));
+}
+
+.market-pitch-amount-under {
+  display: none;
+}
+
+.market-pitch:focus-visible {
+  outline: 2px solid #f4e9d6;
+  outline-offset: 3px;
+}
+
+.market-pitch-number {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  line-height: 1;
+  color: #f4e9d6;
+  opacity: 0.92;
+  text-shadow: 0 0 6px rgba(244, 233, 214, 0.28);
+}
+
+.market-pitch-name {
+  margin-top: 0.2rem;
+  max-width: calc(100% - 4.4rem);
+  font-size: 0.82rem;
   font-weight: 600;
-  font-size: 0.86rem;
 }
 
-.counting-house-meta,
-.counting-house-number {
+.market-pitch-bot {
+  position: absolute;
+  right: 0.2rem;
+  bottom: 0.55rem;
+  width: 5.5rem;
+  height: 5.5rem;
+  pointer-events: none;
+}
+
+.market-pitch-bot::after {
+  content: "";
+  position: absolute;
+  left: 18%;
+  right: 16%;
+  bottom: 0.15rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: rgba(18, 10, 6, 0.38);
+  filter: blur(2px);
+}
+
+.market-pitch-owl {
+  position: relative;
+  z-index: 1;
+  width: 5.5rem;
+  height: 5.5rem;
+}
+
+.market-pitch-cashline {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.45rem;
+  margin-top: auto;
+  padding: 0.7rem 0.2rem 0.35rem;
+}
+
+.market-pitch-chalk {
+  position: relative;
+  z-index: 1;
+  font-size: 13px;
+  line-height: 1;
+  color: #f4e9d6;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-pitch:hover .pitch-cash-lift,
+.market-pitch:focus-visible .pitch-cash-lift {
+  transform: translateY(-1px);
+}
+
+.market-pitch:hover .market-pitch-chalk,
+.market-pitch:focus-visible .market-pitch-chalk {
+  opacity: 1;
+}
+
+.pitch-cash-lift {
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+  transition: transform 140ms ease-out;
+}
+
+.pitch-cash {
+  display: flex;
+  align-items: flex-end;
+  min-height: 1.25rem;
+  pointer-events: none;
+}
+
+.pitch-cash-piles {
+  display: flex;
+  align-items: flex-end;
+}
+
+.pitch-cash-pile,
+.pitch-cash-empty,
+.pitch-cash-bag {
   display: block;
-  font-size: 0.7rem;
-  color: #6b5848;
+  overflow: visible;
 }
 
-.counting-house-seal {
-  width: 3rem;
-  height: 3rem;
-  padding: 0;
-  background: transparent;
-}
-
-.counting-house-seal img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  filter: drop-shadow(0 2px 2px rgba(26, 43, 40, 0.25));
-}
-
-.counting-house-profiles {
-  display: grid;
-  gap: 0.75rem;
-  margin-top: 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-}
-
-.counting-house-profile {
-  display: grid;
-  gap: 0.35rem;
-  border-radius: 1.25rem;
-  background: rgba(255, 248, 236, 0.94);
-  padding: 0.85rem;
-  font-size: 0.75rem;
-  box-shadow: var(--shadow-card);
-}
-
-.counting-house-detail {
+.market-invoice-sheet {
   position: fixed;
   inset: 0;
   z-index: 45;
@@ -3225,44 +3168,55 @@
   padding: 1rem;
 }
 
-.counting-house-detail-card {
-  width: min(40rem, 100%);
-  max-height: min(86dvh, 44rem);
+.market-invoice-card {
+  width: min(42rem, 100%);
+  max-height: min(86dvh, 46rem);
   overflow: auto;
   border-radius: 1.5rem;
   background: var(--color-paper);
   padding: 1rem 1.1rem 1.25rem;
   box-shadow: var(--shadow-card);
+  color: var(--color-ink);
 }
 
-.counting-house-status-pill {
+.market-invoice-entry {
+  border-radius: 1.15rem;
+  background: var(--color-cream);
+  padding: 0.85rem;
+}
+
+.market-invoice-entry.is-focused {
+  box-shadow: inset 0 0 0 2px #823f6d;
+}
+
+.market-status-pill {
   height: 2rem;
   border-radius: 999px;
   padding: 0 0.75rem;
-  background: var(--color-cream);
+  background: var(--color-paper);
   font-size: 0.75rem;
 }
 
-.counting-house-status-pill.is-active {
+.market-status-pill.is-active {
   background: #823f6d;
   color: #fff;
 }
 
-.counting-house-lines {
+.market-invoice-lines {
   width: 100%;
   margin-top: 0.85rem;
   border-collapse: collapse;
   font-size: 0.8rem;
 }
 
-.counting-house-lines th,
-.counting-house-lines td {
+.market-invoice-lines th,
+.market-invoice-lines td {
   border-bottom: 1px solid var(--color-line);
   padding: 0.35rem 0.25rem;
   text-align: left;
 }
 
-.counting-house-pdf {
+.market-invoice-pdf {
   display: inline-flex;
   height: 2.5rem;
   align-items: center;
@@ -3273,40 +3227,84 @@
   font-size: 0.8rem;
 }
 
-@media (max-width: 767px) {
-  .counting-house-book {
+@media (max-width: 899px) {
+  .market-pitch {
+    min-height: 10.5rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .market-row-pitches.is-strip .market-pitch {
+    width: 72px;
+    min-width: 72px;
+    padding: 0;
+  }
+
+  .market-row-pitches.is-strip .market-pitch-tile {
+    width: 64px;
+    height: 64px;
+    min-height: 64px;
+    padding: 0.28rem 0.22rem 0.2rem;
+  }
+
+  .market-row-pitches.is-strip .market-pitch-name,
+  .market-row-pitches.is-strip .market-pitch-chalk {
     display: none;
   }
 
-  .counting-house-spread {
-    position: relative;
-    inset: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
+  .market-row-pitches.is-strip .market-pitch-number {
+    font-size: 0.82rem;
   }
 
-  .counting-house-page {
-    border-radius: 1.25rem;
-    background: rgba(255, 248, 236, 0.94);
-    padding: 0.85rem;
-    box-shadow: var(--shadow-card);
+  .market-row-pitches.is-strip .market-pitch-bot {
+    top: 0.08rem;
+    right: 0.02rem;
+    bottom: auto;
+    width: 1.35rem;
+    height: 1.35rem;
   }
 
-  .counting-house-summary-pile {
-    justify-content: center;
-    margin-top: 0.75rem;
-    padding-top: 0.5rem;
-    border-top: 1px solid rgba(130, 63, 109, 0.16);
+  .market-row-pitches.is-strip .market-pitch-owl {
+    width: 1.35rem;
+    height: 1.35rem;
   }
 
-  .counting-house-detail {
+  .market-row-pitches.is-strip .market-pitch-bot::after {
+    display: none;
+  }
+
+  .market-row-pitches.is-strip .market-pitch-cashline {
+    margin-top: auto;
+    padding: 0;
+  }
+
+  .market-row-pitches.is-strip .market-pitch-amount-under {
+    display: block;
+    margin-top: 0.28rem;
+    width: 64px;
+    color: #f4e9d6;
+    font-size: 11px;
+    line-height: 1.15;
+    text-align: center;
+    opacity: 0.95;
+  }
+
+  .market-invoice-sheet {
     align-items: stretch;
   }
 }
 
-@media (min-width: 768px) {
-  .counting-house-detail {
+@media (min-width: 640px) {
+  .market-invoice-sheet {
     align-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pitch-cash-lift,
+  .market-pitch:hover .pitch-cash-lift,
+  .market-pitch:focus-visible .pitch-cash-lift {
+    transform: none;
+    transition: none;
   }
 }

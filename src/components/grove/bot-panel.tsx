@@ -40,7 +40,7 @@ import { BotDescriptor } from "./bot-descriptor";
 import { useNow } from "./clock";
 import { Robot } from "./robot";
 import { Button, fieldClass, useEscape } from "./ui";
-import { CountingHouseLink } from "./counting-house";
+import { MarketRowLink } from "./market-row";
 import { resolveBotCharacter } from "@/lib/grove/bot-characters";
 
 export function BotPanel() {
@@ -108,7 +108,7 @@ export function BotPanel() {
         </dl>
         {resolveBotCharacter({ name: bot.name, id: bot.id, grokId: bot.grokId }).id === "ledger" ? (
           <div className="px-5 pt-3">
-            <CountingHouseLink className="inline-flex h-10 items-center rounded-full bg-mist px-4 text-sm font-medium text-teal-deep" />
+            <MarketRowLink className="inline-flex h-10 items-center rounded-full bg-mist px-4 text-sm font-medium text-teal-deep" />
           </div>
         ) : null}
         <div className="px-5 pt-3">

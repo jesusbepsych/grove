@@ -18,9 +18,20 @@ import { loadCoinChart, searchCrypto, useCryptoMarket } from "@/lib/grove/use-cr
 import { CryptoCredit } from "./crypto-credit";
 import { CryptoSparkline } from "./crypto-sparkline";
 import { ensureGsapClient, prefersReducedMotion, useGSAP } from "./gsap-setup";
+import { MarketRow } from "./market-row";
 import { Button, useEscape } from "./ui";
 
-export function Marketplace({ initialCoinId = null }: { initialCoinId?: string | null }) {
+export function Marketplace({
+  initialCoinId = null,
+  initialMonth,
+  initialInvoiceId,
+  initialProfileId,
+}: {
+  initialCoinId?: string | null;
+  initialMonth?: string;
+  initialInvoiceId?: string;
+  initialProfileId?: string;
+}) {
   const market = useCryptoMarket();
   const reduceMotion = useReducedMotion();
   const stallRef = useRef<HTMLDivElement>(null);
@@ -141,18 +152,22 @@ export function Marketplace({ initialCoinId = null }: { initialCoinId?: string |
 
   if (market.status === "pages") {
     return (
-      <div className="crypto-stall rounded-[2rem] p-6 shadow-card" data-marketplace="pages">
-        <p className="text-xs uppercase tracking-[0.18em] text-mute">Village market</p>
-        <h1 className="font-display text-4xl">Marketplace</h1>
-        <p className="mt-2 max-w-lg text-sm text-mute">This published copy waits for the live Grove app to hang live prices.</p>
-        <div className="mt-4">
-          <CryptoCredit />
+      <div className="space-y-4">
+        <div className="crypto-stall rounded-[2rem] p-6 shadow-card" data-marketplace="pages">
+          <p className="text-xs uppercase tracking-[0.18em] text-mute">Village market</p>
+          <h1 className="font-display text-4xl">Marketplace</h1>
+          <p className="mt-2 max-w-lg text-sm text-mute">This published copy waits for the live Grove app to hang live prices.</p>
+          <div className="mt-4">
+            <CryptoCredit />
+          </div>
         </div>
+        <MarketRow initialMonth={initialMonth} initialInvoiceId={initialInvoiceId} initialProfileId={initialProfileId} />
       </div>
     );
   }
 
   return (
+    <div className="space-y-4">
     <div ref={stallRef} className="crypto-stall overflow-hidden rounded-[2rem] shadow-card" data-marketplace="true">
       <div className="crypto-awning" data-stall-piece="" aria-hidden="true" />
       <div className="relative px-4 pb-5 pt-4 sm:px-6">
@@ -279,6 +294,8 @@ export function Marketplace({ initialCoinId = null }: { initialCoinId?: string |
           />
         ) : null}
       </AnimatePresence>
+    </div>
+    <MarketRow initialMonth={initialMonth} initialInvoiceId={initialInvoiceId} initialProfileId={initialProfileId} />
     </div>
   );
 }

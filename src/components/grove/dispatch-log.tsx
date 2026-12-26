@@ -303,8 +303,8 @@ export function DispatchCodex({
                 {bot.name}
               </h2>
               {isLedger ? (
-                <Link to="/ledger" className="mt-1 inline-flex text-sm text-teal-deep" data-open-counting-house="">
-                  Open Counting House
+                <Link to="/marketplace" className="mt-1 inline-flex text-sm text-teal-deep" data-open-market-row="">
+                  Open Market Row
                 </Link>
               ) : null}
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-mute">
@@ -484,12 +484,12 @@ export function DispatchCodex({
                     </Button>
                     {ledgerInvoiceId ? (
                       <Link
-                        to="/ledger"
+                        to="/marketplace"
                         search={{ invoice: ledgerInvoiceId, month: selected.runAt.slice(0, 7) }}
                         className="inline-flex h-9 items-center rounded-full bg-paper px-3 text-xs font-medium text-ink shadow-card"
                         data-view-in-ledger=""
                       >
-                        View in ledger
+                        View in Market Row
                       </Link>
                     ) : null}
                   </div>

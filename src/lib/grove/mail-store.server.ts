@@ -15,6 +15,7 @@ import {
   type MailState,
   type MailSyncPush,
 } from "./mail.ts";
+import { resolveMailCharacterName } from "./mail-character-name.ts";
 import { enqueueMailroomWebhookFlush, noteMailroomWebhookPending, setMailWebhookSqlForTests } from "./mail-webhook-debounce.server.ts";
 
 let sqlForTests: Sql | null = null;
@@ -44,6 +45,7 @@ type AccountRow = {
   last_synced_at: string | Date | null;
   unread_count: number;
   updated_at: string | Date | null;
+  display_name?: string | null;
 };
 
 type MessageRow = {
@@ -89,14 +91,16 @@ function personaOf(value: string, email: string): MailPersona {
 }
 
 function rowToAccount(row: AccountRow): MailAccount {
+  const persona = personaOf(row.persona, row.email);
   return {
     email: row.email,
     label: row.label,
-    persona: personaOf(row.persona, row.email),
+    persona,
     connected: row.connected === true,
     lastSyncedAt: iso(row.last_synced_at),
     unreadCount: Number(row.unread_count ?? 0),
     updatedAt: iso(row.updated_at),
+    displayName: resolveMailCharacterName(persona, row.display_name),
   };
 }
 
@@ -178,7 +182,7 @@ export async function readMailState(userId?: string): Promise<MailState> {
   const sql = await db();
   const ownerParams = userId ? [userId] : [];
   const accounts = await sql.query<AccountRow>(
-    `select email, label, persona, connected, last_synced_at, unread_count, updated_at from mail_accounts${
+    `select email, label, persona, connected, last_synced_at, unread_count, updated_at, display_name from mail_accounts${
       userId ? " where user_id = $1" : ""
     }`,
     ownerParams,
@@ -203,6 +207,30 @@ export async function readMailState(userId?: string): Promise<MailState> {
     pendingActions,
     pendingActionCount: pendingActions.length,
   };
+}
+
+export async function renameMailCharacter(
+  input: { persona: MailPersona; name: string | null },
+  userId?: string,
+): Promise<MailState> {
+  if (userId) {
+    const { claimGroveOwner } = await import("./grove-owner.server.ts");
+    await claimGroveOwner(userId);
+  }
+  await ensureMailAccounts(userId);
+  const sql = await db();
+  const ownerId = userId ?? (await ownerIdForWrite());
+  const seed = MAIL_ACCOUNT_SEEDS.find((item) => item.persona === input.persona);
+  if (!seed) throw new Error("Unknown mail courier.");
+  const rows = await sql.query<{ email: string }>(
+    `update mail_accounts
+     set display_name = $1, updated_at = now()
+     where persona = $2${userId ? " and user_id = $3" : ""}
+     returning email`,
+    userId ? [input.name, input.persona, ownerId] : [input.name, input.persona],
+  );
+  if (rows.length === 0) throw new Error("Could not rename that courier.");
+  return readMailState(userId);
 }
 
 async function queueOneMailAction(

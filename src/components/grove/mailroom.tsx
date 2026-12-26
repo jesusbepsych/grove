@@ -20,8 +20,10 @@ import {
   type MailAction,
   type MailFilter,
   type MailMessage,
+  type MailPersona,
   type MailState,
 } from "@/lib/grove/mail";
+import { defaultMailCharacterName } from "@/lib/grove/mail-character-name";
 import {
   idleMailSearchPulse,
   MAIL_SEARCH_PULSE_MS,
@@ -250,6 +252,38 @@ export function Mailroom({
             setReplyOpen(false);
             setJotNote("");
             setMarkAllDone(false);
+          }}
+          onRename={async (persona, name) => {
+            if (staticSite) return;
+            const snapshot = state;
+            setState((current) => ({
+              ...current,
+              accounts: (current.accounts.length ? current.accounts : FALLBACK_ACCOUNTS).map((account) =>
+                account.persona === persona
+                  ? { ...account, displayName: name ?? defaultMailCharacterName(persona) }
+                  : account,
+              ),
+            }));
+            try {
+              const response = await fetch("/api/mail/rename", {
+                method: "POST",
+                headers: { "content-type": "application/json", accept: "application/json" },
+                body: JSON.stringify(name == null ? { persona, reset: true } : { persona, name }),
+              });
+              const body = (await response.json()) as MailState & { ok?: boolean; error?: string };
+              if (!response.ok || body.ok === false) throw new Error(body.error || "Could not rename that courier.");
+              setState({
+                accounts: body.accounts ?? [],
+                messages: body.messages ?? [],
+                pendingActions: body.pendingActions ?? [],
+                pendingActionCount: body.pendingActionCount ?? 0,
+              });
+              setError("");
+            } catch (err) {
+              setState(snapshot);
+              setError(err instanceof Error ? err.message : "Could not rename that courier.");
+              throw err;
+            }
           }}
         />
         <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-mute">
@@ -665,8 +699,17 @@ function optimistic(state: MailState, messageId: string, actionType: MailAction[
   return { ...state, messages, accounts };
 }
 
-function fallbackAccount(email: string, label: string, persona: MailAccount["persona"]): MailAccount {
-  return { email, label, persona, connected: false, lastSyncedAt: null, unreadCount: 0, updatedAt: null };
+function fallbackAccount(email: string, label: string, persona: MailPersona): MailAccount {
+  return {
+    email,
+    label,
+    persona,
+    connected: false,
+    lastSyncedAt: null,
+    unreadCount: 0,
+    updatedAt: null,
+    displayName: defaultMailCharacterName(persona),
+  };
 }
 
 function relative(iso: string): string {

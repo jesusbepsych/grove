@@ -41,6 +41,7 @@ async function withMailDb(run: (ctx: {
   await pg.exec(readFileSync(new URL("../../../migrations/0007_bot_dispatches.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0009_mail_dispatch_owner.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0011_mail_webhook_debounce.sql", import.meta.url), "utf8"));
+  await pg.exec(readFileSync(new URL("../../../migrations/0012_mail_character_names.sql", import.meta.url), "utf8"));
   const sql = toSql(pg);
   const store = await import("./mail-store.server.ts");
   const owner = await import("./grove-owner.server.ts");

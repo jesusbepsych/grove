@@ -54,6 +54,7 @@ export type MailAccount = {
   lastSyncedAt: string | null;
   unreadCount: number;
   updatedAt: string | null;
+  displayName: string;
 };
 
 export type MailMessage = {

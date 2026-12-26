@@ -30,6 +30,7 @@ describe("grove owner authorization", () => {
     await pg.exec(readFileSync(new URL("../../../migrations/0006_mailroom.sql", import.meta.url), "utf8"));
     await pg.exec(readFileSync(new URL("../../../migrations/0007_bot_dispatches.sql", import.meta.url), "utf8"));
     await pg.exec(readFileSync(new URL("../../../migrations/0009_mail_dispatch_owner.sql", import.meta.url), "utf8"));
+    await pg.exec(readFileSync(new URL("../../../migrations/0012_mail_character_names.sql", import.meta.url), "utf8"));
     const sql = toSql(pg);
     setCalendarSqlForTests(sql);
     setGroveOwnerSqlForTests(sql);
@@ -68,12 +69,15 @@ describe("grove owner authorization", () => {
   it("keeps the mail and dispatch routes on the claimed owner id", () => {
     const mailState = readFileSync(new URL("../../routes/api/mail/state.ts", import.meta.url), "utf8");
     const mailAction = readFileSync(new URL("../../routes/api/mail/action.ts", import.meta.url), "utf8");
+    const mailRename = readFileSync(new URL("../../routes/api/mail/rename.ts", import.meta.url), "utf8");
     const dispatches = readFileSync(new URL("../../routes/api/bots/dispatches/index.ts", import.meta.url), "utf8");
     const dispatchRead = readFileSync(new URL("../../routes/api/bots/dispatches/read.ts", import.meta.url), "utf8");
     assert.match(mailState, /requireMailOwner/);
     assert.match(mailState, /readMailState\(userId\)/);
     assert.match(mailAction, /requireMailOwner/);
     assert.match(mailAction, /queueMailActions\(inputs, userId\)/);
+    assert.match(mailRename, /requireMailOwner/);
+    assert.match(mailRename, /renameMailCharacter\(input, userId\)/);
     assert.match(dispatches, /requireDispatchOwner/);
     assert.match(dispatches, /listDispatches\(query, userId\)/);
     assert.match(dispatchRead, /requireDispatchOwner/);

@@ -19,6 +19,7 @@ import { Route as ApiCryptoChartRouteImport } from './routes/api/crypto/chart'
 import { Route as ApiCryptoSearchRouteImport } from './routes/api/crypto/search'
 import { Route as ApiCryptoWatchlistRouteImport } from './routes/api/crypto/watchlist'
 import { Route as ApiMailActionRouteImport } from './routes/api/mail/action'
+import { Route as ApiMailRenameRouteImport } from './routes/api/mail/rename'
 import { Route as ApiMailStateRouteImport } from './routes/api/mail/state'
 import { Route as ApiMailSyncRouteImport } from './routes/api/mail/sync'
 import { Route as ApiWebhooksCalendarSyncRouteImport } from './routes/api/webhooks/calendar-sync'
@@ -77,6 +78,11 @@ const ApiMailActionRoute = ApiMailActionRouteImport.update({
   path: '/api/mail/action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMailRenameRoute = ApiMailRenameRouteImport.update({
+  id: '/api/mail/rename',
+  path: '/api/mail/rename',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMailStateRoute = ApiMailStateRouteImport.update({
   id: '/api/mail/state',
   path: '/api/mail/state',
@@ -124,6 +130,7 @@ export interface FileRoutesByFullPath {
   '/api/crypto/search': typeof ApiCryptoSearchRoute
   '/api/crypto/watchlist': typeof ApiCryptoWatchlistRoute
   '/api/mail/action': typeof ApiMailActionRoute
+  '/api/mail/rename': typeof ApiMailRenameRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
@@ -143,6 +150,7 @@ export interface FileRoutesByTo {
   '/api/crypto/search': typeof ApiCryptoSearchRoute
   '/api/crypto/watchlist': typeof ApiCryptoWatchlistRoute
   '/api/mail/action': typeof ApiMailActionRoute
+  '/api/mail/rename': typeof ApiMailRenameRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
@@ -163,6 +171,7 @@ export interface FileRoutesById {
   '/api/crypto/search': typeof ApiCryptoSearchRoute
   '/api/crypto/watchlist': typeof ApiCryptoWatchlistRoute
   '/api/mail/action': typeof ApiMailActionRoute
+  '/api/mail/rename': typeof ApiMailRenameRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
@@ -184,6 +193,7 @@ export interface FileRouteTypes {
     | '/api/crypto/search'
     | '/api/crypto/watchlist'
     | '/api/mail/action'
+    | '/api/mail/rename'
     | '/api/mail/state'
     | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
@@ -203,6 +213,7 @@ export interface FileRouteTypes {
     | '/api/crypto/search'
     | '/api/crypto/watchlist'
     | '/api/mail/action'
+    | '/api/mail/rename'
     | '/api/mail/state'
     | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
@@ -222,6 +233,7 @@ export interface FileRouteTypes {
     | '/api/crypto/search'
     | '/api/crypto/watchlist'
     | '/api/mail/action'
+    | '/api/mail/rename'
     | '/api/mail/state'
     | '/api/mail/sync'
     | '/api/webhooks/calendar-sync'
@@ -242,6 +254,7 @@ export interface RootRouteChildren {
   ApiCryptoSearchRoute: typeof ApiCryptoSearchRoute
   ApiCryptoWatchlistRoute: typeof ApiCryptoWatchlistRoute
   ApiMailActionRoute: typeof ApiMailActionRoute
+  ApiMailRenameRoute: typeof ApiMailRenameRoute
   ApiMailStateRoute: typeof ApiMailStateRoute
   ApiMailSyncRoute: typeof ApiMailSyncRoute
   ApiWebhooksCalendarSyncRoute: typeof ApiWebhooksCalendarSyncRoute
@@ -323,6 +336,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMailActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mail/rename': {
+      id: '/api/mail/rename'
+      path: '/api/mail/rename'
+      fullPath: '/api/mail/rename'
+      preLoaderRoute: typeof ApiMailRenameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mail/state': {
       id: '/api/mail/state'
       path: '/api/mail/state'
@@ -386,6 +406,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCryptoSearchRoute: ApiCryptoSearchRoute,
   ApiCryptoWatchlistRoute: ApiCryptoWatchlistRoute,
   ApiMailActionRoute: ApiMailActionRoute,
+  ApiMailRenameRoute: ApiMailRenameRoute,
   ApiMailStateRoute: ApiMailStateRoute,
   ApiMailSyncRoute: ApiMailSyncRoute,
   ApiWebhooksCalendarSyncRoute: ApiWebhooksCalendarSyncRoute,

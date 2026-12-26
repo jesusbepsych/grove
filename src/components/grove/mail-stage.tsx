@@ -2,6 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { courierPose, type MailAccount, type MailPersona } from "@/lib/grove/mail";
 import {
+  createMailHouseClickGate,
+  defaultMailCharacterName,
+  mailCharacterNamePlacement,
+} from "@/lib/grove/mail-character-name";
+import {
   HOUSE_UNREAD_BADGE_ANCHOR,
   formatHouseUnreadBadge,
   houseUnreadBadgeLabel,
@@ -18,17 +23,18 @@ import {
 import { LaneSignpost } from "./lane-signpost";
 import { MailCourier } from "./mail-couriers";
 import { MailNeighborhood } from "./mail-neighborhood";
-
-const SHORT_LABEL: Record<MailPersona, string> = {
-  everyday: "Everyday",
-  scholar: "Scholar",
-  studio: "Studio",
-};
+import { MailRenameEditor } from "./mail-rename";
 
 const COTTAGE_HIT: Record<MailPersona, { left: string; top: string; width: string; height: string }> = {
   everyday: { left: "6.8%", top: "18%", width: "14%", height: "24%" },
   scholar: { left: "42.4%", top: "14%", width: "15.5%", height: "26%" },
   studio: { left: "78%", top: "18.5%", width: "14.5%", height: "23.5%" },
+};
+
+const NAMEPLATE_ALIGN: Record<MailPersona, "start" | "center" | "end"> = {
+  everyday: "start",
+  scholar: "center",
+  studio: "end",
 };
 
 export function MailStage({
@@ -37,12 +43,14 @@ export function MailStage({
   unreadFor,
   speechFor,
   onSelect,
+  onRename,
 }: {
   accounts: MailAccount[];
   selectedEmail: string | null;
   unreadFor: (email: string) => number;
   speechFor: (email: string) => string;
   onSelect: (email: string) => void;
+  onRename: (persona: MailPersona, name: string | null) => Promise<void> | void;
 }) {
   const reducedMotion = usePrefersReducedMotion();
   const courierKey = accounts.map((account) => `${account.email}:${account.persona}`).join("|");
@@ -59,7 +67,10 @@ export function MailStage({
     [courierKey],
   );
   const [scene, setScene] = useState<MailScene>(() => createMailScene(couriers));
+  const [renaming, setRenaming] = useState<MailPersona | null>(null);
+  const [savedPersona, setSavedPersona] = useState<MailPersona | null>(null);
   const sceneRef = useRef(scene);
+  const gatesRef = useRef(new Map<MailPersona, ReturnType<typeof createMailHouseClickGate>>());
   const inputRef = useRef({
     unreadById: unreadMap(accounts, unreadFor),
     selectedId: selectedEmail,
@@ -100,6 +111,47 @@ export function MailStage({
     return () => window.cancelAnimationFrame(frame);
   }, [reducedMotion]);
 
+  useEffect(() => {
+    const gates = gatesRef.current;
+    return () => {
+      for (const gate of gates.values()) gate.cancel();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!savedPersona) return;
+    const timer = window.setTimeout(() => setSavedPersona(null), reducedMotion ? 0 : 900);
+    return () => window.clearTimeout(timer);
+  }, [savedPersona, reducedMotion]);
+
+  function gateFor(persona: MailPersona) {
+    const existing = gatesRef.current.get(persona);
+    if (existing) return existing;
+    const created = createMailHouseClickGate();
+    gatesRef.current.set(persona, created);
+    return created;
+  }
+
+  function handleHouseClick(account: MailAccount, inside: boolean) {
+    if (renaming) return;
+    gateFor(account.persona).click(performance.now(), {
+      onSingle: () => {
+        if (inside) onSelect(account.email);
+      },
+      onDouble: () => setRenaming(account.persona),
+    });
+  }
+
+  async function saveName(persona: MailPersona, name: string | null) {
+    try {
+      await onRename(persona, name);
+      setRenaming(null);
+      setSavedPersona(persona);
+    } catch {
+      // Keep the editor open so the owner can retry after a failed save.
+    }
+  }
+
   const actors = scene.actors;
 
   return (
@@ -116,33 +168,67 @@ export function MailStage({
         const showBadge = houseUnreadBadgeVisible(inside, unread);
         const hit = COTTAGE_HIT[account.persona];
         const chip = COTTAGES[account.persona].chip;
+        const displayName = account.displayName || defaultMailCharacterName(account.persona);
+        const placement = mailCharacterNamePlacement(inside);
+        const editing = renaming === account.persona;
+        const anchor = HOUSE_UNREAD_BADGE_ANCHOR[account.persona];
+        const align = NAMEPLATE_ALIGN[account.persona];
         return (
           <span key={`cottage-${account.email}`}>
-            {inside ? (
-              <>
-                <button
-                  type="button"
-                  className={cn("mail-cottage-hit", selected && "is-selected")}
-                  style={hit}
-                  aria-pressed={selected}
-                  aria-label={`${account.label} is inside the cottage`}
-                  data-mail-cottage={account.persona}
-                  onClick={() => onSelect(account.email)}
-                />
-                <button
-                  type="button"
-                  className={cn("mail-cottage-chip", selected && "is-selected")}
-                  style={{ left: `${chip.x}%`, top: `${chip.y}%` }}
-                  aria-pressed={selected}
-                  aria-label={`${account.label}, inside`}
-                  data-mail-indoor-chip={account.persona}
-                  onClick={() => onSelect(account.email)}
-                >
-                  {SHORT_LABEL[account.persona]} · inside
-                </button>
-              </>
+            <button
+              type="button"
+              className={cn("mail-cottage-hit", selected && inside && "is-selected")}
+              style={hit}
+              aria-pressed={inside ? selected : undefined}
+              aria-label={inside ? `${displayName} is inside the cottage` : `${displayName}'s cottage`}
+              data-mail-cottage={account.persona}
+              onClick={() => handleHouseClick(account, inside)}
+            />
+            {inside && !editing ? (
+              <button
+                type="button"
+                className={cn("mail-cottage-chip", selected && "is-selected")}
+                style={{ left: `${chip.x}%`, top: `${chip.y}%` }}
+                aria-pressed={selected}
+                aria-label={`${displayName}, inside`}
+                data-mail-indoor-chip={account.persona}
+                onClick={() => handleHouseClick(account, true)}
+              >
+                inside
+              </button>
             ) : null}
-            <HouseUnreadBadge persona={account.persona} unread={unread} visible={showBadge} />
+            {editing ? (
+              <span className="mail-rename-anchor" style={hit} data-align={align} data-mail-rename-anchor={account.persona}>
+                <MailRenameEditor
+                  persona={account.persona}
+                  currentName={displayName}
+                  align={align}
+                  onSave={(name) => void saveName(account.persona, name)}
+                  onReset={() => void saveName(account.persona, null)}
+                  onCancel={() => setRenaming(null)}
+                />
+              </span>
+            ) : placement === "house" ? (
+              <HouseNamePlate
+                persona={account.persona}
+                name={displayName}
+                unread={unread}
+                showBadge={showBadge}
+                selected={selected}
+                saved={savedPersona === account.persona}
+                align={align}
+                anchor={anchor}
+                onHouseClick={() => handleHouseClick(account, inside)}
+              />
+            ) : savedPersona === account.persona ? (
+              <span
+                className="mail-house-saved"
+                style={{ left: `${anchor.x}%`, top: `${anchor.y}%` }}
+                data-align={align}
+                data-mail-rename-saved={account.persona}
+                aria-hidden="true"
+              />
+            ) : null}
           </span>
         );
       })}
@@ -157,6 +243,8 @@ export function MailStage({
           (actor.mode === "roam" || actor.mode === "to-cottage" || actor.mode === "enter" || actor.mode === "exit");
         const speech = speechFor(account.email);
         const hidden = actor.indoor && actor.opacity < 0.08 && !selected;
+        const displayName = account.displayName || defaultMailCharacterName(account.persona);
+        const showCourierName = mailCharacterNamePlacement(actor.indoor) === "courier";
         return (
           <button
             key={account.email}
@@ -173,7 +261,7 @@ export function MailStage({
             aria-expanded={selected}
             aria-hidden={hidden}
             tabIndex={hidden ? -1 : 0}
-            aria-label={`${account.label}, ${speech}`}
+            aria-label={`${displayName}, ${speech}`}
             data-mail-courier={account.persona}
             data-pose={pose}
             data-mode={actor.mode}
@@ -202,18 +290,63 @@ export function MailStage({
               indoor={actor.indoor}
               label=""
             />
-            <span className="mail-courier-pill">
-              <span>{SHORT_LABEL[account.persona]}</span>
-              {unread > 0 ? (
-                <span className="mail-unread-badge" data-unread-badge="true">
-                  {unread}
-                </span>
-              ) : null}
-            </span>
+            {showCourierName ? (
+              <span className="mail-courier-pill" data-mail-courier-name={account.persona}>
+                <span>{displayName}</span>
+                {unread > 0 ? (
+                  <span className="mail-unread-badge" data-unread-badge="true">
+                    {unread}
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
           </button>
         );
       })}
     </div>
+  );
+}
+
+function HouseNamePlate({
+  persona,
+  name,
+  unread,
+  showBadge,
+  selected,
+  saved,
+  align,
+  anchor,
+  onHouseClick,
+}: {
+  persona: MailPersona;
+  name: string;
+  unread: number;
+  showBadge: boolean;
+  selected: boolean;
+  saved: boolean;
+  align: "start" | "center" | "end";
+  anchor: { x: number; y: number };
+  onHouseClick: () => void;
+}) {
+  return (
+    <span
+      className={cn("mail-house-nameplate", selected && "is-selected", saved && "is-saved")}
+      style={{ left: `${anchor.x}%`, top: `${anchor.y}%` }}
+      data-align={align}
+      data-mail-house-name={persona}
+      data-placement="house"
+    >
+      <button
+        type="button"
+        className="mail-house-name"
+        data-mail-house-name-label={persona}
+        aria-label={`${name}, inside`}
+        onClick={onHouseClick}
+      >
+        {name}
+      </button>
+      <HouseUnreadBadge persona={persona} unread={unread} visible={showBadge} />
+    </span>
   );
 }
 
@@ -250,14 +383,12 @@ function HouseUnreadBadge({
   }, [visible, unread]);
 
   if (!visible && !exiting) return null;
-  const anchor = HOUSE_UNREAD_BADGE_ANCHOR[persona];
   const displayUnread = visible ? unread : shownUnread;
   const label = formatHouseUnreadBadge(displayUnread);
   return (
     <span
       key={popToken}
       className={cn("mail-house-unread", !visible && exiting && "is-leaving")}
-      style={{ left: `${anchor.x}%`, top: `${anchor.y}%` }}
       data-mail-house-unread={persona}
       data-visible={visible ? "true" : "false"}
       data-count={label}

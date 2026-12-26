@@ -1,15 +1,24 @@
 import { layeredWorld, type LayeredMotion } from "./layered-pose.ts";
-import { layeredPartSrc, type LayeredPilotId } from "./layered-rig.ts";
+import { layeredPartSrc, type LayeredPilotId, type LayeredRig } from "./layered-rig.ts";
 
-export type LayeredImages = Record<string, HTMLImageElement>;
+export type LayeredImages = Record<string, CanvasImageSource>;
 
 const cache = new Map<string, Promise<LayeredImages>>();
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+function loadImage(src: string): Promise<CanvasImageSource> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.decoding = "async";
-    image.onload = () => resolve(image);
+    image.onload = () => {
+      const decoded = image.decode ? image.decode().catch(() => undefined) : Promise.resolve();
+      decoded.then(() => {
+        if (typeof createImageBitmap === "function") {
+          createImageBitmap(image).then(resolve).catch(() => resolve(image));
+        } else {
+          resolve(image);
+        }
+      });
+    };
     image.onerror = () => reject(new Error(src));
     image.src = src;
   });
@@ -47,9 +56,10 @@ export function drawLayeredRig(
   ctx.imageSmoothingQuality = "high";
   ctx.translate(Math.round(originX), Math.round(originY));
   const face = motion.facingBlend;
-  ctx.scale(face === 0 ? 0.04 : face, motion.scaleY);
+  const width = Math.abs(face) < 0.08 ? (face < 0 ? -0.08 : 0.08) : face;
+  ctx.scale(width, motion.scaleY);
   ctx.scale(scale, scale);
-  const ordered = [...rig.parts].sort((a, b) => a.zOrder - b.zOrder);
+  const ordered = orderedParts(rig);
   for (const part of ordered) {
     const image = images[part.id];
     const joint = world[part.id];
@@ -63,4 +73,31 @@ export function drawLayeredRig(
     ctx.restore();
   }
   ctx.restore();
+}
+
+const orderCache = new WeakMap<object, LayeredRig["parts"]>();
+
+function orderedParts(rig: LayeredRig) {
+  const cached = orderCache.get(rig);
+  if (cached) return cached;
+  const ordered = [...rig.parts].sort((a, b) => a.zOrder - b.zOrder);
+  orderCache.set(rig, ordered);
+  return ordered;
+}
+
+/** Draw a layered pilot into its card canvas. The caller reuses one 2D context per card. */
+export function blitLayeredRig(
+  dest: CanvasRenderingContext2D,
+  motion: LayeredMotion,
+  images: LayeredImages,
+  cssW: number,
+  cssH: number,
+  pad: number,
+  dpr: number,
+) {
+  const pixelW = Math.max(1, dest.canvas.width);
+  const pixelH = Math.max(1, dest.canvas.height);
+  dest.setTransform(dpr, 0, 0, dpr, 0, 0);
+  dest.clearRect(0, 0, pixelW / dpr, pixelH / dpr);
+  drawLayeredRig(dest, motion, images, cssW, cssH, pad);
 }

@@ -82,6 +82,12 @@ export function applyRigCaveats(id: LayeredPilotId, parts: LayeredPart[]): Layer
       if (leg) leg.restOffset.y -= 4;
     }
   }
+  if (id === "bramble" || id === "barnaby" || id === "flick") {
+    for (const side of ["l", "r"] as const) {
+      const knee = byId[`lower_leg_${side}`];
+      if (knee) knee.rotationRange = [Math.min(knee.rotationRange[0], -36), knee.rotationRange[1]];
+    }
+  }
   if (id === "moss") {
     const arm = byId.upper_arm_l;
     if (arm) arm.restOffset.x += 22;
@@ -91,9 +97,13 @@ export function applyRigCaveats(id: LayeredPilotId, parts: LayeredPart[]): Layer
   return next;
 }
 
+const rigCache = new Map<LayeredPilotId, LayeredRig>();
+
 export function layeredRigFor(id: LayeredPilotId): LayeredRig {
+  const cached = rigCache.get(id);
+  if (cached) return cached;
   const raw = RAW[id];
-  return {
+  const rig: LayeredRig = {
     character: id,
     naturalFacing: "right",
     assembledSize: raw.assembledSize,
@@ -101,6 +111,8 @@ export function layeredRigFor(id: LayeredPilotId): LayeredRig {
     parts: applyRigCaveats(id, raw.parts),
     flying: id === "moss",
   };
+  rigCache.set(id, rig);
+  return rig;
 }
 
 export function layeredPartSrc(id: LayeredPilotId, partId: string): string {

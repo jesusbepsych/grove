@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { CashViewport } from "@/lib/grove/pitch-cash";
-import { drawLayeredRig, loadLayeredImages, type LayeredImages } from "@/lib/grove/layered-draw";
+import { blitLayeredRig, loadLayeredImages, type LayeredImages } from "@/lib/grove/layered-draw";
 import { createLayeredMotion, stepLayeredMotion, type LayeredMotion } from "@/lib/grove/layered-pose";
 import { layeredRigFor, type LayeredPilotId } from "@/lib/grove/layered-rig";
 import {
@@ -51,6 +51,7 @@ type KeeperRuntime = {
   trip: KeeperTrip | null;
   lastX: number;
   lastY: number;
+  ctx: CanvasRenderingContext2D | null;
 };
 
 const KEEPER_PAD = 28;
@@ -96,6 +97,7 @@ export function MarketKeepers({
         trip: null,
         lastX: 0,
         lastY: 0,
+        ctx: null,
       };
       runtime.lastX = runtime.actor.x;
       runtime.lastY = runtime.actor.y;
@@ -164,6 +166,8 @@ export function MarketKeepers({
           speed: dtSec > 0 ? travelPx / dtSec : 0,
           travelPx,
           stridePx,
+          drawScale: scale,
+          turnMs: personalityFor(runtime.actor.id).turnMs,
           reducedMotion: reducedNow,
           now,
           tap: runtime.figure.dataset.react === "1",
@@ -189,11 +193,10 @@ export function MarketKeepers({
       runtime.sprite.style.height = `${cssH}px`;
       runtime.sprite.style.right = "auto";
       runtime.sprite.style.bottom = "auto";
-      const ctx2d = runtime.sprite.getContext("2d");
+      if (!runtime.ctx) runtime.ctx = runtime.sprite.getContext("2d");
+      const ctx2d = runtime.ctx;
       if (!ctx2d) return;
-      ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx2d.clearRect(0, 0, cssW, cssH);
-      drawLayeredRig(ctx2d, runtime.layered, runtime.images, size.width, size.height, KEEPER_PAD);
+      blitLayeredRig(ctx2d, runtime.layered, runtime.images, size.width, size.height, KEEPER_PAD, dpr);
       runtime.sprite.hidden = false;
       runtime.still.hidden = true;
       runtime.sprite.dataset.walkFrame = runtime.layered.footfall ? "footfall" : runtime.layered.machine.state;

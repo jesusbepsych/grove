@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { solveLayeredRig, solveLegIk } from "./layered-fk.ts";
+import { footWorldFromJoints, solveLayeredRig, solveLegIk } from "./layered-fk.ts";
 import { applyRigCaveats, layeredRigFor } from "./layered-rig.ts";
-import { createLayeredMotion, secondaryStillMoving, stepLayeredMotion, WALK_VARIANTS } from "./layered-pose.ts";
+import { createLayeredMotion, layeredWorld, secondaryStillMoving, stepLayeredMotion, WALK_VARIANTS } from "./layered-pose.ts";
 import {
   createMotionMachine,
   findMotionEdge,
@@ -142,6 +142,154 @@ describe("layered pose", () => {
     assert.equal(reduced.rootX, 0);
     assert.equal(reduced.scaleY, 1);
     assert.equal(secondaryStillMoving(reduced), false);
+  });
+
+  it("keeps a planted foot within 0.5px per frame at walk and run speeds", () => {
+    for (const id of ["bramble", "barnaby", "flick"] as const) {
+      for (const hz of [30, 60, 120]) {
+        for (const state of ["walk", "run"] as const) {
+          const speed = state === "run" ? 96 : 48;
+          const scale = 0.22;
+          let motion = createLayeredMotion(id);
+          let body = 0;
+          let prev: number | null = null;
+          let prevSide: "l" | "r" | null = null;
+          let maxDrift = 0;
+          for (let i = 0; i < hz; i += 1) {
+            const travel = speed / hz;
+            body += travel;
+            motion = stepLayeredMotion(
+              motion,
+              {
+                desired: state,
+                facing: 1,
+                speed,
+                travelPx: travel,
+                stridePx: 40,
+                drawScale: scale,
+                reducedMotion: false,
+                now: i / hz,
+                tap: false,
+              },
+              1 / hz,
+            );
+            const world = layeredWorld(motion);
+            for (const side of ["l", "r"] as const) {
+              if (!motion.feet[side].planted) {
+                if (prevSide === side) {
+                  prev = null;
+                  prevSide = null;
+                }
+                continue;
+              }
+              const foot = footWorldFromJoints(motion.rig, world, side);
+              assert.ok(foot);
+              const screen = body + foot.x * scale;
+              if (prevSide === side && prev !== null) maxDrift = Math.max(maxDrift, Math.abs(screen - prev));
+              prev = screen;
+              prevSide = side;
+            }
+          }
+          assert.ok(maxDrift <= 0.5, `${id} ${state} ${hz}Hz drift ${maxDrift}`);
+        }
+      }
+    }
+  });
+
+  it("turns by narrowing the silhouette instead of mirroring in one frame", () => {
+    let motion = createLayeredMotion("bramble");
+    let prev = motion.facingBlend;
+    let sawNarrow = false;
+    let flipped = false;
+    for (let i = 0; i < 16; i += 1) {
+      motion = stepLayeredMotion(
+        motion,
+        {
+          desired: i < 12 ? "turn" : "walk",
+          facing: i < 11 ? 1 : -1,
+          speed: 0,
+          travelPx: 0,
+          stridePx: 40,
+          drawScale: 0.22,
+          turnMs: 180,
+          reducedMotion: false,
+          now: i / 60,
+          tap: false,
+        },
+        1 / 60,
+      );
+      const width = Math.abs(motion.facingBlend);
+      if (width < 0.35) sawNarrow = true;
+      if (motion.facingBlend < 0) flipped = true;
+      const widthJump = Math.abs(Math.abs(motion.facingBlend) - Math.abs(prev));
+      assert.ok(widthJump < 0.35, `turn width snap ${prev} -> ${motion.facingBlend}`);
+      if (Math.sign(motion.facingBlend) !== Math.sign(prev) && prev !== 0) {
+        assert.ok(Math.abs(motion.facingBlend) < 0.25, `flip before narrow ${prev} -> ${motion.facingBlend}`);
+      }
+      prev = motion.facingBlend;
+    }
+    assert.equal(sawNarrow, true);
+    assert.equal(flipped, true);
+    assert.equal(motion.facingBlend, -1);
+  });
+
+  it("holds the finished turn until the caller catches up, without a mirror snap", () => {
+    let motion = createLayeredMotion("moss");
+    let prev = motion.facingBlend;
+    for (let i = 0; i < 24; i += 1) {
+      const holding = i < 20;
+      motion = stepLayeredMotion(
+        motion,
+        {
+          desired: holding && i > 0 ? "turn" : "walk",
+          facing: holding ? 1 : -1,
+          speed: holding ? 0 : 40,
+          travelPx: holding ? 0 : 0.7,
+          stridePx: 40,
+          drawScale: 0.22,
+          turnMs: 150,
+          reducedMotion: false,
+          now: i / 60,
+          tap: false,
+        },
+        1 / 60,
+      );
+      const widthJump = Math.abs(Math.abs(motion.facingBlend) - Math.abs(prev));
+      assert.ok(widthJump < 0.35, `held turn snap ${prev} -> ${motion.facingBlend}`);
+      if (Math.sign(motion.facingBlend) !== Math.sign(prev) && prev !== 0) {
+        assert.ok(Math.abs(prev) < 0.25 && Math.abs(motion.facingBlend) < 0.25, `held flip ${prev} -> ${motion.facingBlend}`);
+      }
+      assert.ok(Math.abs(motion.facingBlend - prev) < 0.5, `held mirror ${prev} -> ${motion.facingBlend}`);
+      prev = motion.facingBlend;
+    }
+    assert.equal(motion.facingBlend, -1);
+  });
+
+  it("eases react_urgent instead of jumping the arm in one frame", () => {
+    let motion = createLayeredMotion("bramble");
+    for (let i = 0; i < 8; i += 1) {
+      motion = stepLayeredMotion(
+        motion,
+        { desired: "idle", facing: 1, speed: 0, travelPx: 0, stridePx: 40, reducedMotion: false, now: i / 60, tap: false },
+        1 / 60,
+      );
+    }
+    const before = motion.angles.upper_arm_r ?? 0;
+    motion = stepLayeredMotion(
+      motion,
+      { desired: "idle", facing: 1, speed: 0, travelPx: 0, stridePx: 40, reducedMotion: false, now: 0.2, tap: true },
+      1 / 60,
+    );
+    const first = motion.angles.upper_arm_r ?? 0;
+    assert.ok(Math.abs(first - before) < 8, `react arm jumped ${before} -> ${first}`);
+    for (let i = 0; i < 10; i += 1) {
+      motion = stepLayeredMotion(
+        motion,
+        { desired: "idle", facing: 1, speed: 0, travelPx: 0, stridePx: 40, reducedMotion: false, now: 0.22 + i / 60, tap: true },
+        1 / 60,
+      );
+    }
+    assert.ok((motion.angles.upper_arm_r ?? 0) < before - 10);
   });
 
   it("solves a reachable knee without NaN", () => {

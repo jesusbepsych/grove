@@ -2684,12 +2684,26 @@
   box-shadow: inset 0 0 0 3px #c9a36a, inset 0 0 0 6px #8a5530;
 }
 
-.crypto-crate,
 .crypto-board,
+.crypto-empty,
 .crypto-arrival {
   background: #fff8ee;
   color: #1a2b28;
   box-shadow: inset 0 0 0 1px rgba(122, 74, 38, 0.14);
+}
+
+.crypto-empty {
+  box-shadow:
+    inset 0 0 0 1px rgba(122, 74, 38, 0.14),
+    0 10px 24px rgba(62, 38, 22, 0.16);
+}
+
+.crypto-empty .crypto-board-hook {
+  position: relative;
+  top: 0;
+  left: auto;
+  display: block;
+  margin: 0 auto;
 }
 
 .crypto-board {

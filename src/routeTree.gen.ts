@@ -16,7 +16,6 @@ import { Route as MemoireRouteImport } from './routes/memoire'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ApiBotsStatusRouteImport } from './routes/api/bots/status'
 import { Route as ApiCryptoChartRouteImport } from './routes/api/crypto/chart'
-import { Route as ApiCryptoMarketsRouteImport } from './routes/api/crypto/markets'
 import { Route as ApiCryptoSearchRouteImport } from './routes/api/crypto/search'
 import { Route as ApiCryptoWatchlistRouteImport } from './routes/api/crypto/watchlist'
 import { Route as ApiMailActionRouteImport } from './routes/api/mail/action'
@@ -61,11 +60,6 @@ const ApiBotsStatusRoute = ApiBotsStatusRouteImport.update({
 const ApiCryptoChartRoute = ApiCryptoChartRouteImport.update({
   id: '/api/crypto/chart',
   path: '/api/crypto/chart',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiCryptoMarketsRoute = ApiCryptoMarketsRouteImport.update({
-  id: '/api/crypto/markets',
-  path: '/api/crypto/markets',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCryptoSearchRoute = ApiCryptoSearchRouteImport.update({
@@ -127,7 +121,6 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/crypto/chart': typeof ApiCryptoChartRoute
-  '/api/crypto/markets': typeof ApiCryptoMarketsRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
   '/api/crypto/watchlist': typeof ApiCryptoWatchlistRoute
   '/api/mail/action': typeof ApiMailActionRoute
@@ -147,7 +140,6 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/crypto/chart': typeof ApiCryptoChartRoute
-  '/api/crypto/markets': typeof ApiCryptoMarketsRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
   '/api/crypto/watchlist': typeof ApiCryptoWatchlistRoute
   '/api/mail/action': typeof ApiMailActionRoute
@@ -168,7 +160,6 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/crypto/chart': typeof ApiCryptoChartRoute
-  '/api/crypto/markets': typeof ApiCryptoMarketsRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
   '/api/crypto/watchlist': typeof ApiCryptoWatchlistRoute
   '/api/mail/action': typeof ApiMailActionRoute
@@ -190,7 +181,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/api/bots/status'
     | '/api/crypto/chart'
-    | '/api/crypto/markets'
     | '/api/crypto/search'
     | '/api/crypto/watchlist'
     | '/api/mail/action'
@@ -210,7 +200,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/api/bots/status'
     | '/api/crypto/chart'
-    | '/api/crypto/markets'
     | '/api/crypto/search'
     | '/api/crypto/watchlist'
     | '/api/mail/action'
@@ -230,7 +219,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/api/bots/status'
     | '/api/crypto/chart'
-    | '/api/crypto/markets'
     | '/api/crypto/search'
     | '/api/crypto/watchlist'
     | '/api/mail/action'
@@ -251,7 +239,6 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   ApiBotsStatusRoute: typeof ApiBotsStatusRoute
   ApiCryptoChartRoute: typeof ApiCryptoChartRoute
-  ApiCryptoMarketsRoute: typeof ApiCryptoMarketsRoute
   ApiCryptoSearchRoute: typeof ApiCryptoSearchRoute
   ApiCryptoWatchlistRoute: typeof ApiCryptoWatchlistRoute
   ApiMailActionRoute: typeof ApiMailActionRoute
@@ -313,13 +300,6 @@ declare module '@tanstack/react-router' {
       path: '/api/crypto/chart'
       fullPath: '/api/crypto/chart'
       preLoaderRoute: typeof ApiCryptoChartRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/crypto/markets': {
-      id: '/api/crypto/markets'
-      path: '/api/crypto/markets'
-      fullPath: '/api/crypto/markets'
-      preLoaderRoute: typeof ApiCryptoMarketsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/crypto/search': {
@@ -403,7 +383,6 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   ApiBotsStatusRoute: ApiBotsStatusRoute,
   ApiCryptoChartRoute: ApiCryptoChartRoute,
-  ApiCryptoMarketsRoute: ApiCryptoMarketsRoute,
   ApiCryptoSearchRoute: ApiCryptoSearchRoute,
   ApiCryptoWatchlistRoute: ApiCryptoWatchlistRoute,
   ApiMailActionRoute: ApiMailActionRoute,

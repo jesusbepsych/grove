@@ -14,7 +14,7 @@ import {
   type CoinSearchHit,
   type WatchlistCoin,
 } from "@/lib/grove/crypto";
-import { loadCoinChart, loadTrending, searchCrypto, useCryptoMarket } from "@/lib/grove/use-crypto-market";
+import { loadCoinChart, searchCrypto, useCryptoMarket } from "@/lib/grove/use-crypto-market";
 import { CryptoCredit } from "./crypto-credit";
 import { CryptoSparkline } from "./crypto-sparkline";
 import { ensureGsapClient, prefersReducedMotion, useGSAP } from "./gsap-setup";
@@ -28,8 +28,6 @@ export function Marketplace({ initialCoinId = null }: { initialCoinId?: string |
   const [hits, setHits] = useState<CoinSearchHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
-  const [specials, setSpecials] = useState<CoinQuote[]>([]);
-  const [specialsStale, setSpecialsStale] = useState(false);
   const [openId, setOpenId] = useState<string | null>(initialCoinId);
   const [busyId, setBusyId] = useState("");
   const prevPrices = useRef<Record<string, number>>({});
@@ -54,23 +52,6 @@ export function Marketplace({ initialCoinId = null }: { initialCoinId?: string |
     },
     { scope: stallRef },
   );
-
-  useEffect(() => {
-    if (market.staticSite) return;
-    let cancelled = false;
-    void loadTrending()
-      .then((payload) => {
-        if (cancelled) return;
-        setSpecials(payload.quotes);
-        setSpecialsStale(payload.stale);
-      })
-      .catch(() => {
-        if (!cancelled) setSpecials([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [market.staticSite]);
 
   useEffect(() => {
     if (market.staticSite) return;
@@ -156,7 +137,7 @@ export function Marketplace({ initialCoinId = null }: { initialCoinId?: string |
   }
 
   const openCoin = market.coins.find((coin) => coin.coinId === openId) ?? null;
-  const openQuote = openId ? quotesById.get(openId) ?? specials.find((quote) => quote.id === openId) ?? null : null;
+  const openQuote = openId ? quotesById.get(openId) ?? null : null;
 
   if (market.status === "pages") {
     return (
@@ -184,7 +165,7 @@ export function Marketplace({ initialCoinId = null }: { initialCoinId?: string |
             </p>
           </div>
           <p className="text-xs text-[#f6e7d4]" data-crypto-updated="">
-            {market.stale || specialsStale ? "Showing last prices · " : ""}
+            {market.stale ? "Showing last prices · " : ""}
             {updatedAgoLabel(market.updatedAt)}
           </p>
         </div>
@@ -234,26 +215,7 @@ export function Marketplace({ initialCoinId = null }: { initialCoinId?: string |
           </ul>
         ) : null}
 
-        <section className="mt-6" data-stall-piece="">
-          <h2 className="font-display text-2xl text-[#fff8ee]">Today's specials</h2>
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {specials.map((quote) => (
-              <li key={quote.id}>
-                <SpecialCrate
-                  quote={quote}
-                  watched={watched.has(quote.id)}
-                  busy={busyId === quote.id}
-                  onAdd={() =>
-                    void addCoin({ id: quote.id, symbol: quote.symbol, name: quote.name, iconUrl: quote.image })
-                  }
-                  onOpen={() => setOpenId(quote.id)}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="mt-6" data-stall-piece="">
+        <section className="mt-5" data-stall-piece="" data-crypto-watchlist="">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <h2 className="font-display text-2xl text-[#fff8ee]">Watchlist boards</h2>
             <p className="text-xs text-[#f6e7d4]/80">
@@ -261,11 +223,17 @@ export function Marketplace({ initialCoinId = null }: { initialCoinId?: string |
             </p>
           </div>
           {market.status === "error" && !market.coins.length ? <p className="mt-3 text-sm text-[#f6c7a8]">{market.error}</p> : null}
-          {market.status === "loading" ? <div className="mt-3 h-28 rounded-3xl bg-[#fff8ee]/20" /> : null}
+          {market.status === "loading" ? <div className="mt-3 h-36 rounded-3xl bg-[#fff8ee]/20" /> : null}
           {market.coins.length === 0 && market.status === "ready" ? (
-            <p className="mt-3 text-sm text-[#f6e7d4]/80">The stall is empty. Search a coin or pick a special.</p>
-          ) : (
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="crypto-empty mt-4 rounded-[1.6rem] px-5 py-8 text-center sm:px-8" data-crypto-empty="">
+              <div className="crypto-board-hook mb-5" aria-hidden="true" />
+              <p className="font-display text-3xl text-ink">The hooks are empty</p>
+              <p className="mx-auto mt-2 max-w-md text-sm text-mute">
+                Search a coin above and hang it on the stall. The boards you add are the ones that show here.
+              </p>
+            </div>
+          ) : market.coins.length ? (
+            <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-crypto-boards="">
               {market.coins.map((coin) => (
                 <li key={coin.coinId}>
                   <PriceBoard
@@ -280,7 +248,7 @@ export function Marketplace({ initialCoinId = null }: { initialCoinId?: string |
                 </li>
               ))}
             </ul>
-          )}
+          ) : null}
         </section>
 
         <div className="mt-5">
@@ -311,45 +279,6 @@ export function Marketplace({ initialCoinId = null }: { initialCoinId?: string |
           />
         ) : null}
       </AnimatePresence>
-    </div>
-  );
-}
-
-function SpecialCrate({
-  quote,
-  watched,
-  busy,
-  onAdd,
-  onOpen,
-}: {
-  quote: CoinQuote;
-  watched: boolean;
-  busy: boolean;
-  onAdd: () => void;
-  onOpen: () => void;
-}) {
-  const tone = changeTone(quote.change24h);
-  return (
-    <div className="crypto-crate rounded-2xl p-3">
-      <button type="button" className="flex w-full items-center gap-2 text-left" onClick={onOpen}>
-        {quote.image ? <img src={quote.image} alt="" className="size-8 rounded-full bg-paper" /> : null}
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium">{quote.name}</p>
-          <p className="text-xs text-mute">{quote.symbol}</p>
-        </div>
-      </button>
-      <p className="mt-2 font-display text-xl tabular-nums">{formatUsd(quote.price)}</p>
-      <div className="mt-1 flex items-center justify-between gap-2">
-        <span className={tone === "up" ? "text-teal-deep" : tone === "down" ? "text-clay" : "text-mute"}>{formatChange(quote.change24h)}</span>
-        <CryptoSparkline values={quote.sparkline} tone={tone} />
-      </div>
-      {watched ? (
-        <p className="mt-2 text-xs text-teal-deep">Already hanging</p>
-      ) : (
-        <Button variant="quiet" className="mt-2 h-9 w-full" disabled={busy} onClick={onAdd} data-crypto-add={quote.id}>
-          Hang on stall
-        </Button>
-      )}
     </div>
   );
 }

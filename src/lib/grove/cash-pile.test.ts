@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { cashPileBreakdown } from "./cash-pile.ts";
+import { cashPileBreakdown, cashPileMaxCoverage, layoutCashPile } from "./cash-pile.ts";
 
 describe("cash pile breakdown", () => {
   it("shows nothing at $0", () => {
@@ -65,5 +65,27 @@ describe("cash pile breakdown", () => {
       pile.visible.map((piece) => piece.src),
       again.visible.map((piece) => piece.src),
     );
+  });
+
+  it("lays out every visible piece so none is more than 60% covered", () => {
+    for (const amount of [0, 99, 100, 249, 250, 999, 1000, 1080, 2100, 2652, 20000]) {
+      const pile = cashPileBreakdown(amount, "month-2026-11");
+      for (const size of ["sm", "md", "lg"] as const) {
+        const layout = layoutCashPile(pile.visible, size);
+        assert.equal(layout.items.length, pile.visible.length);
+        assert.equal(layout.items.filter((item) => item.kind === "bag").length, pile.visible.filter((piece) => piece.kind === "bag").length);
+        assert.equal(layout.items.filter((item) => item.kind === "stack").length, pile.visible.filter((piece) => piece.kind === "stack").length);
+        const looseVisible = pile.visible.filter((piece) => piece.kind === "fan" || piece.kind === "bill").length;
+        assert.equal(layout.items.filter((item) => item.kind === "fan" || item.kind === "bill").length, looseVisible);
+        assert.ok(cashPileMaxCoverage(layout) <= 0.6, `${amount} ${size} coverage ${cashPileMaxCoverage(layout)}`);
+      }
+    }
+    const november = cashPileBreakdown(2652, "month-2026-11");
+    assert.equal(november.bags, 2);
+    assert.equal(november.stacks, 2);
+    assert.equal(november.loose, "fan");
+    const layout = layoutCashPile(november.visible, "lg");
+    assert.equal(layout.items.filter((item) => item.kind === "bag").length, 2);
+    assert.ok(Math.abs(layout.items[0]!.left - layout.items[1]!.left) > layout.items[0]!.width * 0.4);
   });
 });

@@ -184,7 +184,9 @@ export function CountingHouse({
                 void navigate({ to: "/ledger", search: { month: entry.month } });
               }}
             >
-              <span>{format(parseISO(`${entry.month}-01`), "MMM")}</span>
+              <span className="counting-house-year-label">
+                {format(parseISO(`${entry.month}-01`), "MMM")} · {formatUsd(entry.billed).replace(/\.00$/, "")}
+              </span>
               <CashPile amount={entry.billed} seed={`year-${entry.month}`} size="sm" showAmount={false} />
             </button>
           ))}
@@ -265,7 +267,9 @@ function MonthSummary({ ledger }: { ledger: ReturnType<typeof useMonthLedger>["l
           <dd>{ledger.hours.toFixed(2)}</dd>
         </div>
       </dl>
-      <CashPile amount={ledger.billed} seed={`month-${ledger.month}`} size="lg" />
+      <div className="counting-house-summary-pile">
+        <CashPile amount={ledger.billed} seed={`month-${ledger.month}`} size="lg" />
+      </div>
     </div>
   );
 }

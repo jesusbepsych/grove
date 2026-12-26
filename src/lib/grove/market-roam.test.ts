@@ -17,6 +17,7 @@ import {
   planKeeperPath,
   pointInAmountZone,
   resolveKeeperTarget,
+  separationPct,
   settleMarketKeeper,
   stepMarketKeeper,
   type MarketKeeperActor,
@@ -120,6 +121,33 @@ describe("market keeper roam paths", () => {
     const path = planKeeperPath(flick, layout, () => 0.2, barnaby);
     const end = path[path.length - 1]!;
     assert.equal(keepersTooClose(end, barnaby, layout) && end.x !== flick.x, false);
+  });
+
+  it("keeps stacked and narrow home pitches far enough apart to start a stroll", () => {
+    const stacked = defaultMarketLayout(2, "compact");
+    stacked.groundWidthPx = 496;
+    stacked.pitches = [
+      { index: 0, minX: 0, maxX: 100, minY: 2, maxY: 46, amountZone: { minX: 0, maxX: 42, minY: 76, maxY: 96 } },
+      { index: 1, minX: 0, maxX: 100, minY: 50, maxY: 96, amountZone: { minX: 0, maxX: 42, minY: 76, maxY: 96 } },
+    ];
+    stacked.bounds = { minX: 4, maxX: 96, minY: 8, maxY: 90 };
+    const stackedBarnaby = homeSpotForKeeper("barnaby", stacked);
+    const stackedFlick = homeSpotForKeeper("flick", stacked);
+    assert.equal(keepersTooClose(stackedBarnaby, stackedFlick, stacked), false);
+    assert.ok(stackedBarnaby.x < stackedFlick.x);
+
+    const tile = defaultMarketLayout(2, "tile");
+    tile.groundWidthPx = 334;
+    tile.groundHeightPx = 164;
+    tile.pitches = [
+      { index: 0, minX: 0, maxX: 21.56, minY: 0, maxY: 39, amountZone: { minX: -2, maxX: 23.16, minY: 33.67, maxY: 53.37 } },
+      { index: 1, minX: 24.67, maxX: 46.22, minY: 0, maxY: 39, amountZone: { minX: 22.67, maxX: 47.83, minY: 33.67, maxY: 53.37 } },
+    ];
+    tile.bounds = { minX: 4, maxX: 96, minY: 57.4, maxY: 94 };
+    const tileBarnaby = homeSpotForKeeper("barnaby", tile);
+    const tileFlick = homeSpotForKeeper("flick", tile);
+    assert.equal(keepersTooClose(tileBarnaby, tileFlick, tile), false);
+    assert.ok(tileFlick.x - tileBarnaby.x >= separationPct(tile));
   });
 
   it("gives Barnaby slower heavier motion than Flick", () => {

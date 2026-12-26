@@ -218,14 +218,18 @@ export function MarketKeepers({
             const neighbor = runtimes.find((item) => item !== runtime)?.actor ?? null;
             const next = clampFootToLane(runtime.actor.id, { x: proxy.x, y: proxy.y }, layout);
             if (neighbor && keepersTooClose(next, neighbor, layout)) {
-              runtime.tween?.pause();
-              runtime.tween = null;
-              runtime.actor.mode = "idle";
-              runtime.actor.facing = runtime.actor.x <= neighbor.x ? -1 : 1;
-              place(runtime);
-              const timer = window.setTimeout(() => scheduleTrip(runtime), 380);
-              timers.push(timer);
-              return;
+              const currentGap = Math.abs(runtime.actor.x - neighbor.x);
+              const nextGap = Math.abs(next.x - neighbor.x);
+              if (nextGap <= currentGap + 0.05) {
+                runtime.tween?.pause();
+                runtime.tween = null;
+                runtime.actor.mode = "idle";
+                runtime.actor.facing = runtime.actor.x <= neighbor.x ? -1 : 1;
+                place(runtime);
+                const timer = window.setTimeout(() => scheduleTrip(runtime), 380);
+                timers.push(timer);
+                return;
+              }
             }
             runtime.actor.x = next.x;
             runtime.actor.y = next.y;
@@ -429,8 +433,8 @@ function measureLayout(root: HTMLElement, pitchCount: number, viewport: CashView
   if (viewport === "tile") {
     const amountBottom = Math.max(...layout.pitches.map((pitch) => pitch.amountZone.maxY), 58);
     layout.bounds = {
-      minX: Math.max(4, (layout.pitches[0]?.minX ?? 6) - 1),
-      maxX: Math.min(96, (layout.pitches[layout.pitches.length - 1]?.maxX ?? 94) + 1),
+      minX: 4,
+      maxX: 96,
       minY: Math.min(92, amountBottom + 4),
       maxY: 94,
     };

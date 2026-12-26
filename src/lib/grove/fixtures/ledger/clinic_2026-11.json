@@ -1,0 +1,59 @@
+{
+  "employee_name": "Jesus Garcia",
+  "month": 11,
+  "year": 2026,
+  "days": {
+    "2026-11-02": {
+      "hours": 2.0,
+      "services": [
+        "SLP"
+      ]
+    },
+    "2026-11-03": {
+      "hours": 2.0,
+      "services": []
+    },
+    "2026-11-04": {
+      "hours": 3.0,
+      "services": []
+    },
+    "2026-11-05": {
+      "hours": 2.0,
+      "services": []
+    },
+    "2026-11-09": {
+      "hours": 2.0,
+      "services": [
+        "SLP"
+      ]
+    },
+    "2026-11-10": {
+      "hours": 3.0,
+      "services": []
+    },
+    "2026-11-11": {
+      "hours": 3.0,
+      "services": []
+    },
+    "2026-11-17": {
+      "hours": 2.0,
+      "services": []
+    },
+    "2026-11-18": {
+      "hours": 3.0,
+      "services": []
+    },
+    "2026-11-20": {
+      "hours": 1.0,
+      "services": []
+    },
+    "2026-11-24": {
+      "hours": 2.0,
+      "services": []
+    },
+    "2026-11-25": {
+      "hours": 1.0,
+      "services": []
+    }
+  }
+}

@@ -22,6 +22,11 @@ async function assignOwnedRows(userId: string): Promise<void> {
   await sql.query("update mail_messages set user_id = $1 where user_id = '' or user_id = $2", [userId, PENDING_OWNER]);
   await sql.query("update mail_actions set user_id = $1 where user_id = '' or user_id = $2", [userId, PENDING_OWNER]);
   await sql.query("update bot_dispatches set user_id = $1 where user_id = '' or user_id = $2", [userId, PENDING_OWNER]);
+  try {
+    await sql.query("update invoices set user_id = $1 where user_id = '' or user_id = $2", [userId, PENDING_OWNER]);
+  } catch {
+    // The invoices table arrives with the Counting House migration.
+  }
 }
 
 /** Claim the single Grove owner and attach unowned mail and dispatch rows to that person. */

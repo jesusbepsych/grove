@@ -1,0 +1,42 @@
+{
+  "employee_name": "Jesus Garcia",
+  "month_name": "November",
+  "year": 2026,
+  "start_day": 17,
+  "end_day": 30,
+  "rate": 20.0,
+  "entries": [
+    {
+      "date": "11/17/2026",
+      "hours": 5.5
+    },
+    {
+      "date": "11/19/2026",
+      "hours": 5.5
+    },
+    {
+      "date": "11/21/2026",
+      "hours": 10.0
+    },
+    {
+      "date": "11/22/2026",
+      "hours": 4.0
+    },
+    {
+      "date": "11/24/2026",
+      "hours": 5.5
+    },
+    {
+      "date": "11/26/2026",
+      "hours": 5.5
+    },
+    {
+      "date": "11/28/2026",
+      "hours": 10.0
+    },
+    {
+      "date": "11/29/2026",
+      "hours": 4.0
+    }
+  ]
+}

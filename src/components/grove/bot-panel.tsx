@@ -40,6 +40,8 @@ import { BotDescriptor } from "./bot-descriptor";
 import { useNow } from "./clock";
 import { Robot } from "./robot";
 import { Button, fieldClass, useEscape } from "./ui";
+import { CountingHouseLink } from "./counting-house";
+import { resolveBotCharacter } from "@/lib/grove/bot-characters";
 
 export function BotPanel() {
   const now = useNow();
@@ -104,6 +106,11 @@ export function BotPanel() {
           <Stat label="Age" value={ageLabel(bot.createdAt, now)} />
           <Stat label="Bond" value={`${bond}`} />
         </dl>
+        {resolveBotCharacter({ name: bot.name, id: bot.id, grokId: bot.grokId }).id === "ledger" ? (
+          <div className="px-5 pt-3">
+            <CountingHouseLink className="inline-flex h-10 items-center rounded-full bg-mist px-4 text-sm font-medium text-teal-deep" />
+          </div>
+        ) : null}
         <div className="px-5 pt-3">
           <div className="h-2 overflow-hidden rounded-full bg-mist">
             <div className="h-full rounded-full bg-teal" style={{ width: `${bond}%` }} />

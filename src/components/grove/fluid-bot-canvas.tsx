@@ -4,7 +4,6 @@ import { cn } from "@/lib/cn";
 import {
   arriveCueFor,
   departCueFor,
-  personalityMotionFor,
   pickTapCue,
   routineCueFor,
   turnCueFor,
@@ -73,10 +72,6 @@ import {
 } from "@/lib/grove/bot-spritesheets";
 import { createBotGsapHandle, readPerfSample, type BotGsapHandle, type BotStageTargets } from "./bot-gsap-runtime";
 import { ensureGsapClient, gsap } from "./gsap-setup";
-import { blitLayeredRig, loadLayeredImages, type LayeredImages } from "@/lib/grove/layered-draw";
-import { createLayeredMotion, stepLayeredMotion, type LayeredMotion } from "@/lib/grove/layered-pose";
-import { isLayeredPilot, layeredRigFor, type LayeredPilotId } from "@/lib/grove/layered-rig";
-import type { MotionState } from "@/lib/grove/motion-machine";
 
 type FluidBotCanvasProps = {
   src: string;
@@ -165,19 +160,6 @@ type InstanceRuntime = {
   xTo: ((value: number) => void) | null;
   yTo: ((value: number) => void) | null;
   shadowXTo: ((value: number) => void) | null;
-  layered: LayeredMotion | null;
-  layeredImages: LayeredImages | null;
-  walkCtx: CanvasRenderingContext2D | null;
-  measuredW: number;
-  measuredH: number;
-  robotEl: HTMLElement | null;
-  actorEl: HTMLElement | null;
-  shadowEl: HTMLElement | null;
-  emoteEl: HTMLElement | null;
-  roomW: number;
-  roomH: number;
-  overlayCtx: CanvasRenderingContext2D | null;
-  walkCleared: boolean;
 };
 
 const imageCache = new Map<string, Promise<LoadedSprite>>();
@@ -200,12 +182,8 @@ function loadSprite(src: string): Promise<LoadedSprite> {
   return pending;
 }
 
-let reducedMotionQuery: MediaQueryList | null = null;
-
 function prefersReducedMotion() {
-  if (typeof window === "undefined") return false;
-  reducedMotionQuery ??= window.matchMedia("(prefers-reduced-motion: reduce)");
-  return reducedMotionQuery.matches;
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function deviceDpr() {
@@ -609,9 +587,8 @@ function syncChoreography(runtime: InstanceRuntime) {
 }
 
 function applyRoamPresentation(runtime: InstanceRuntime) {
-  const robot = runtime.robotEl ?? runtime.host.closest<HTMLElement>(".robot");
+  const robot = runtime.host.closest<HTMLElement>(".robot");
   if (!robot) return;
-  runtime.robotEl = robot;
   const actor = runtime.roam;
   const profile = gaitProfileFor(actor.characterId);
   robot.dataset.roam = runtime.roamStage;
@@ -625,8 +602,7 @@ function applyRoamPresentation(runtime: InstanceRuntime) {
   robot.style.setProperty("--bot-lift", actor.hopLift.toFixed(3));
   robot.dataset.inspect = actor.inspectKind ?? "";
   robot.dataset.landmark = actor.landmarkId ?? "";
-  const emote = runtime.emoteEl ?? robot.querySelector<HTMLElement>(".robot-emote");
-  runtime.emoteEl = emote;
+  const emote = robot.querySelector<HTMLElement>(".robot-emote");
   if (emote && actor.mode !== "tap") {
     if (actor.emote) {
       emote.textContent = actor.emote;
@@ -635,27 +611,22 @@ function applyRoamPresentation(runtime: InstanceRuntime) {
       emote.dataset.open = "0";
     }
   }
-  const actorEl = runtime.actorEl ?? robot.querySelector<HTMLElement>(".robot-actor");
-  runtime.actorEl = actorEl;
+  const actorEl = robot.querySelector<HTMLElement>(".robot-actor");
   if (runtime.roamStage === "room" && actorEl) {
-    const roomW = runtime.roomW || 1;
-    const roomH = runtime.roomH || 1;
+    const roomW = robot.clientWidth || 1;
+    const roomH = robot.clientHeight || 1;
     const xPx = (actor.x / 100) * roomW;
     const strideLift = runtime.walkBlend > 0.55 ? 0 : actor.hopLift;
     const yPx = profile.aerial
       ? (actor.y / 100) * roomH - roomH * 0.5 - runtime.flightLift * roomH * 0.045
       : -strideLift * roomH * 0.08;
-    if (runtime.layered) {
-      actorEl.style.transform = `translate(${Math.round(xPx)}px, ${Math.round(yPx)}px)`;
-    } else {
-      if (!runtime.xTo && runtime.gsapHandle) {
-        runtime.xTo = gsap.quickTo(actorEl, "x", { duration: 0.18, ease: "power2.out" });
-        runtime.yTo = gsap.quickTo(actorEl, "y", { duration: 0.18, ease: "power2.out" });
-      }
-      runtime.xTo?.(xPx);
-      runtime.yTo?.(yPx);
-      gsap.set(actorEl, { scaleX: actor.facing });
+    if (!runtime.xTo && runtime.gsapHandle) {
+      runtime.xTo = gsap.quickTo(actorEl, "x", { duration: 0.18, ease: "power2.out" });
+      runtime.yTo = gsap.quickTo(actorEl, "y", { duration: 0.18, ease: "power2.out" });
     }
+    runtime.xTo?.(xPx);
+    runtime.yTo?.(yPx);
+    gsap.set(actorEl, { scaleX: actor.facing });
     robot.style.setProperty("--bot-x", `${actor.x.toFixed(2)}%`);
     robot.style.setProperty("--bot-y", `${actor.y.toFixed(2)}%`);
     robot.style.setProperty("--bot-bottom", profile.aerial ? "auto" : "8%");
@@ -676,10 +647,8 @@ function applyRoamPresentation(runtime: InstanceRuntime) {
 }
 
 function updateShadow(runtime: InstanceRuntime, hop: number) {
-  const robot = runtime.robotEl ?? runtime.host.closest<HTMLElement>(".robot");
-  runtime.robotEl = robot;
-  const shadow = runtime.shadowEl ?? robot?.querySelector<HTMLElement>(".robot-shadow") ?? null;
-  runtime.shadowEl = shadow;
+  const robot = runtime.host.closest(".robot");
+  const shadow = robot?.querySelector<HTMLElement>(".robot-shadow");
   if (!shadow) return;
   const strideLift = runtime.walkBlend > 0.55 ? 0 : runtime.roam.hopLift;
   const lift = Math.max(0, hop) * 180 + strideLift * 18;
@@ -689,17 +658,14 @@ function updateShadow(runtime: InstanceRuntime, hop: number) {
   const shadowScale = scale * (perf?.shadowScale ?? 1);
   const shadowOpacity = Math.min(opacity, perf?.shadowOpacity ?? opacity);
   if (runtime.roamStage === "room") {
-    const roomW = runtime.roomW || 1;
+    const robotEl = runtime.host.closest<HTMLElement>(".robot");
+    const roomW = robotEl?.clientWidth || 1;
     const xPx = (runtime.roam.x / 100) * roomW;
+    if (!runtime.shadowXTo) runtime.shadowXTo = gsap.quickTo(shadow, "x", { duration: 0.18, ease: "power2.out" });
+    runtime.shadowXTo(xPx);
     const altitude = runtime.rig.hovering ? Math.max(0, 70 - runtime.roam.y) : runtime.roam.hopLift * 18;
     const altitudeScale = Math.max(0.55, 1 - altitude * 0.012);
-    if (runtime.layered) {
-      shadow.style.transform = `translateX(calc(-50% + ${Math.round(xPx)}px)) scale(${(shadowScale * altitudeScale).toFixed(3)}, ${((0.72 + shadowScale * 0.28) * altitudeScale).toFixed(3)})`;
-    } else {
-      if (!runtime.shadowXTo) runtime.shadowXTo = gsap.quickTo(shadow, "x", { duration: 0.18, ease: "power2.out" });
-      runtime.shadowXTo(xPx);
-      shadow.style.transform = `translateX(-50%) scale(${(shadowScale * altitudeScale).toFixed(3)}, ${((0.72 + shadowScale * 0.28) * altitudeScale).toFixed(3)})`;
-    }
+    shadow.style.transform = `translateX(-50%) scale(${(shadowScale * altitudeScale).toFixed(3)}, ${((0.72 + shadowScale * 0.28) * altitudeScale).toFixed(3)})`;
   } else {
     shadow.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(3)}, ${(0.72 + shadowScale * 0.28).toFixed(3)})`;
   }
@@ -719,20 +685,16 @@ function ensureMesh(runtime: InstanceRuntime, size: number) {
 }
 
 function resizeRuntime(runtime: InstanceRuntime) {
-  if (runtime.measuredW <= 0 || runtime.measuredH <= 0) {
-    const rect = runtime.host.getBoundingClientRect();
-    runtime.measuredW = rect.width;
-    runtime.measuredH = rect.height;
-  }
-  const cssW = Math.max(1, runtime.measuredW);
-  const cssH = Math.max(1, runtime.measuredH);
+  const rect = runtime.host.getBoundingClientRect();
+  const cssW = Math.max(1, rect.width);
+  const cssH = Math.max(1, rect.height);
   const dpr = deviceDpr();
   runtime.cssW = cssW;
   runtime.cssH = cssH;
   runtime.dpr = dpr;
   const pixelW = Math.max(1, Math.round(cssW * dpr));
   const pixelH = Math.max(1, Math.round(cssH * dpr));
-  const walkPad = runtime.rig.hovering || runtime.layered ? hoverWalkOverflowPad(cssW, cssH) : 0;
+  const walkPad = runtime.rig.hovering ? hoverWalkOverflowPad(cssW, cssH) : 0;
   runtime.walkPad = walkPad;
   const walkCssW = cssW + walkPad * 2;
   const walkCssH = cssH + walkPad * 2;
@@ -762,7 +724,7 @@ function resizeRuntime(runtime: InstanceRuntime) {
     runtime.walkCanvas.style.maxWidth = "none";
     runtime.walkCanvas.style.maxHeight = "none";
   }
-  if (!runtime.layered) ensureMesh(runtime, Math.min(cssW, cssH));
+  ensureMesh(runtime, Math.min(cssW, cssH));
 }
 
 function drawWalkSheet(runtime: InstanceRuntime) {
@@ -770,8 +732,7 @@ function drawWalkSheet(runtime: InstanceRuntime) {
   const sprite = runtime.walkSprite;
   const clip = runtime.walkClip;
   if (!canvas || !sprite || !clip) return;
-  if (!runtime.walkCtx) runtime.walkCtx = canvas.getContext("2d");
-  const ctx = runtime.walkCtx;
+  const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const frame = spriteFrameIndex(runtime.walkPhase, 1, clip.frames);
   const source = spriteFrameSourceRect(clip, frame);
@@ -809,79 +770,7 @@ function applyWalkCrossfade(runtime: InstanceRuntime) {
   runtime.host.dataset.spriteLocomotion = walkOpacity > 0.5 ? "walk" : "rig";
 }
 
-function desiredPilotState(runtime: InstanceRuntime): MotionState {
-  if (runtime.roam.mode === "tap" || runtime.click.active) return "react_urgent";
-  if (runtime.roam.mode === "turn") return "turn";
-  if (runtime.roam.mode === "anticipate" || runtime.roam.mode === "roam") return "walk";
-  if (runtime.roam.mode === "inspect") return "arrive";
-  if (runtime.pose === "working" || runtime.roam.mode === "work") return "work";
-  return "idle";
-}
-
-function tickLayeredPilot(runtime: InstanceRuntime, now: number, dt: number) {
-  if (!runtime.layered || !runtime.layeredImages || !runtime.walkCanvas) return;
-  resizeRuntime(runtime);
-  runtime.reducedMotion = prefersReducedMotion();
-  if (runtime.reducedMotion) {
-    runtime.roam = settleBotRoam(runtime.roam, { pose: runtime.pose, reducedMotion: true, now: now * 1000 });
-  } else {
-    runtime.roam = stepBotRoam(runtime.roam, dt * 1000, {
-      pose: runtime.pose,
-      reducedMotion: false,
-      now: now * 1000,
-    });
-  }
-  const roomW = runtime.roomW || runtime.cssW;
-  const travelPct = Math.hypot(runtime.roam.x - runtime.lastRoamX, runtime.roam.y - runtime.lastRoamY);
-  const travelPx = (travelPct / 100) * roomW;
-  runtime.lastRoamX = runtime.roam.x;
-  runtime.lastRoamY = runtime.roam.y;
-  const rig = layeredRigFor(runtime.layered.id);
-  const scale = Math.min((runtime.cssW * 0.92) / rig.assembledSize.width, (runtime.cssH * 0.96) / rig.assembledSize.height);
-  const stridePx = rig.flying ? Math.max(18, runtime.cssH * 0.7) : Math.max(16, 210 * scale);
-  const speed = dt > 0 ? travelPx / dt : 0;
-  const turnMs = personalityMotionFor(runtime.layered.id).turnMs;
-  if (runtime.click.active && now - runtime.click.startedAt > 0.45) runtime.click.active = false;
-  runtime.layered = stepLayeredMotion(
-    runtime.layered,
-    {
-      desired: desiredPilotState(runtime),
-      facing: runtime.roam.facing,
-      speed,
-      travelPx,
-      stridePx,
-      drawScale: scale,
-      turnMs,
-      reducedMotion: runtime.reducedMotion,
-      now,
-      tap: runtime.click.active || runtime.roam.mode === "tap",
-    },
-    dt,
-  );
-  const canvas = runtime.walkCanvas;
-  if (!runtime.walkCtx) runtime.walkCtx = canvas.getContext("2d");
-  const ctx = runtime.walkCtx;
-  if (ctx) {
-    blitLayeredRig(ctx, runtime.layered, runtime.layeredImages, runtime.cssW, runtime.cssH, runtime.walkPad, runtime.dpr);
-  }
-  runtime.canvas.style.opacity = "0";
-  runtime.overlay.style.opacity = "0";
-  canvas.style.opacity = "1";
-  runtime.host.dataset.spriteLocomotion = "layered";
-  runtime.host.dataset.motionState = runtime.layered.machine.state;
-  runtime.host.dataset.cycleVariant = String(runtime.layered.variant);
-  runtime.host.dataset.walkFrame = runtime.layered.footfall ? "footfall" : "";
-  runtime.walkBlend = 1;
-  applyRoamPresentation(runtime);
-  updateShadow(runtime, runtime.layered.rootY < 0 ? 0.2 : 0);
-}
-
 function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
-  if (runtime.layered && runtime.layeredImages) {
-    if (!runtime.visible) return;
-    tickLayeredPilot(runtime, now, dt);
-    return;
-  }
   if (!runtime.visible || runtime.reducedMotion || !runtime.sprite || !runtime.mesh || !runtime.weights) return;
   resizeRuntime(runtime);
   if (runtime.blend < 1) runtime.blend = Math.min(1, runtime.blend + dt / STATE_CROSSFADE_SEC);
@@ -943,15 +832,11 @@ function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
       ? crossfadeToward(runtime.sheetFps || targetFps, targetFps, dt, HOVER_FLIGHT_EASE_SEC)
       : targetFps;
     runtime.walkPhase += dt * runtime.sheetFps;
-    runtime.walkCleared = false;
     drawWalkSheet(runtime);
   } else if (runtime.walkCanvas && runtime.walkBlend <= 0.001) {
-    if (!runtime.walkCleared) {
-      if (!runtime.walkCtx) runtime.walkCtx = runtime.walkCanvas.getContext("2d");
-      runtime.walkCtx?.setTransform(1, 0, 0, 1, 0, 0);
-      runtime.walkCtx?.clearRect(0, 0, runtime.walkCanvas.width, runtime.walkCanvas.height);
-      runtime.walkCleared = true;
-    }
+    const walkCtx = runtime.walkCanvas.getContext("2d");
+    walkCtx?.setTransform(1, 0, 0, 1, 0, 0);
+    walkCtx?.clearRect(0, 0, runtime.walkCanvas.width, runtime.walkCanvas.height);
     runtime.host.dataset.walkFrame = "";
   }
   applyWalkCrossfade(runtime);
@@ -1018,8 +903,7 @@ function tickInstance(runtime: InstanceRuntime, now: number, dt: number) {
     }
   }
 
-  if (!runtime.overlayCtx) runtime.overlayCtx = runtime.overlay.getContext("2d");
-  const overlay = runtime.overlayCtx;
+  const overlay = runtime.overlay.getContext("2d");
   if (overlay) {
     overlay.setTransform(1, 0, 0, 1, 0, 0);
     overlay.clearRect(0, 0, runtime.overlay.width, runtime.overlay.height);
@@ -1109,8 +993,7 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
     const measure = () => {
       const rect = host.getBoundingClientRect();
       const size = Math.min(rect.width, rect.height);
-      const pilot = isLayeredPilot(characterId);
-      setMode((!reduced || pilot) && size >= TINY_ICON_PX ? "fluid" : "static");
+      setMode(!reduced && size >= TINY_ICON_PX ? "fluid" : "static");
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -1161,7 +1044,7 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       rest: new Float32Array(0),
       deformed: new Float32Array(0),
       pixels: new Float32Array(0),
-      visible: false,
+      visible: true,
       reducedMotion: prefersReducedMotion(),
       dpr: deviceDpr(),
       cssW: 1,
@@ -1193,19 +1076,6 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       xTo: null,
       yTo: null,
       shadowXTo: null,
-      layered: isLayeredPilot(characterId) ? createLayeredMotion(characterId, prefersReducedMotion()) : null,
-      layeredImages: null,
-      walkCtx: null,
-      measuredW: 0,
-      measuredH: 0,
-      robotEl: null,
-      actorEl: null,
-      shadowEl: null,
-      emoteEl: null,
-      roomW: 1,
-      roomH: 1,
-      overlayCtx: null,
-      walkCleared: false,
     };
     runtime.lastRoamX = runtime.roam.x;
     runtime.lastRoamY = runtime.roam.y;
@@ -1215,32 +1085,12 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
     resizeRuntime(runtime);
     const gsapCtx = gsap.context(() => undefined, host);
 
-    const sizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      runtime.measuredW = entry.contentRect.width;
-      runtime.measuredH = entry.contentRect.height;
-    });
-    sizeObserver.observe(host);
-    const roomObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      runtime.roomW = entry.contentRect.width;
-      runtime.roomH = entry.contentRect.height;
-    });
-    const roomEl = host.closest<HTMLElement>(".robot");
-    if (roomEl) {
-      runtime.robotEl = roomEl;
-      runtime.roomW = roomEl.clientWidth || 1;
-      runtime.roomH = roomEl.clientHeight || 1;
-      roomObserver.observe(roomEl);
-    }
     const io = new IntersectionObserver(
       (entries) => {
         runtime.visible = entries.some((entry) => entry.isIntersecting);
         if (runtime.visible) ensureLoop();
       },
-      { rootMargin: "0px" },
+      { rootMargin: "40px" },
     );
     io.observe(host);
 
@@ -1275,7 +1125,7 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
 
     let cancelled = false;
     host.dataset.walkSheet = walkSrc ? "loading" : "none";
-    if (!isLayeredPilot(characterId)) loadSprite(src)
+    loadSprite(src)
       .then((sprite) => {
         if (cancelled) return;
         runtime.sprite = sprite;
@@ -1289,25 +1139,7 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
       .catch(() => {
         runtime.visible = false;
       });
-    if (isLayeredPilot(characterId)) {
-      const pilotId = characterId as LayeredPilotId;
-      const rig = layeredRigFor(pilotId);
-      loadLayeredImages(
-        pilotId,
-        rig.parts.map((part) => part.id),
-      )
-        .then((images) => {
-          if (cancelled) return;
-          runtime.layeredImages = images;
-          runtime.sprite = runtime.sprite ?? { image: new Image(), width: 1, height: 1 };
-          setReady(true);
-          ensureLoop();
-        })
-        .catch(() => {
-          runtime.layered = null;
-        });
-    }
-    if (walkSrc && !isLayeredPilot(characterId)) {
+    if (walkSrc) {
       loadSprite(walkSrc)
         .then((sprite) => {
           if (cancelled) return;
@@ -1324,8 +1156,6 @@ export function FluidBotCanvas({ src, characterId, pose, className, personality,
     return () => {
       cancelled = true;
       io.disconnect();
-      sizeObserver.disconnect();
-      roomObserver.disconnect();
       hoverHost.removeEventListener("pointerenter", onMove);
       hoverHost.removeEventListener("pointermove", onMove);
       hoverHost.removeEventListener("pointerleave", onLeave);

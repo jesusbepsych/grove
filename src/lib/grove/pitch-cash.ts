@@ -158,7 +158,24 @@ export function layoutPitchCash(amount: number, viewport: CashViewport = "deskto
 
 export function formatCashTag(amount: number): string {
   const dollars = money(amount);
-  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
+  const full = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: Number.isInteger(dollars) ? 0 : 2,
+    minimumFractionDigits: Number.isInteger(dollars) ? 0 : 2,
+  }).format(dollars);
+  if (cashTagFits(full)) return full;
+  return compactCashTag(dollars);
+}
+
+export function cashTagFits(label: string): boolean {
+  return label.length <= 5;
+}
+
+export function compactCashTag(amount: number): string {
+  const thousands = money(amount) / 1000;
+  const rounded = Math.round(thousands * 10) / 10;
+  return Number.isInteger(rounded) ? `$${rounded}k` : `$${rounded.toFixed(1)}k`;
 }
 
 export function formatChalkAmount(amount: number): string {
@@ -216,7 +233,7 @@ export function pileScatterDeg(pileIndex: number, noteIndex: number): number {
 }
 
 export function pileNoteCount(pileIndex: number): number {
-  return 3 + (pileIndex % 3);
+  return 4 + (pileIndex % 2);
 }
 
 export function oldestPileShade(): number {

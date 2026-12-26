@@ -13,6 +13,7 @@ import {
   pitchAriaLabel,
   pitchCashModel,
   tieConditionForStatus,
+  formatCashTag,
 } from "./pitch-cash.ts";
 
 describe("pitch cash model", () => {
@@ -24,8 +25,10 @@ describe("pitch cash model", () => {
     assert.match(source, /export const PILE_VALUE = 200/);
     assert.match(source, /export const CONVERSION_COUNT = 5/);
     const cashUi = readFileSync(new URL("../../components/grove/pitch-cash.tsx", import.meta.url), "utf8");
+    const cashSvg = readFileSync(new URL("./pitch-cash-svg.ts", import.meta.url), "utf8");
     const market = readFileSync(new URL("../../components/grove/market-row.tsx", import.meta.url), "utf8");
     assert.doesNotMatch(cashUi, /PILE_VALUE\s*=/);
+    assert.doesNotMatch(cashSvg, /PILE_VALUE\s*=/);
     assert.doesNotMatch(market, /\b1000\b/);
     assert.doesNotMatch(cashUi, /\$1,000/);
   });
@@ -37,8 +40,8 @@ describe("pitch cash model", () => {
     assert.equal(pileCountForAmount(800), 4);
     assert.equal(pitchCashModel(200).kind, "piles");
     assert.equal(pitchCashModel(800).tagValue, null);
-    const ui = readFileSync(new URL("../../components/grove/pitch-cash.tsx", import.meta.url), "utf8");
-    assert.match(ui, /data-cash-pile=\{index\}/);
+    const ui = readFileSync(new URL("./pitch-cash-svg.ts", import.meta.url), "utf8");
+    assert.match(ui, /data-cash-pile=/);
     assert.doesNotMatch(ui, /pile \{/);
   });
 
@@ -51,10 +54,12 @@ describe("pitch cash model", () => {
     assert.equal(bag.kind, "bag");
     assert.equal(bag.pileCount, 0);
     assert.equal(bag.bagTier, 1);
-    assert.equal(bag.tagValue, "$1000");
-    const ui = readFileSync(new URL("../../components/grove/pitch-cash.tsx", import.meta.url), "utf8");
+    assert.equal(bag.tagValue, "$1k");
+    assert.equal(formatCashTag(1000), "$1k");
+    assert.equal(formatCashTag(2080), "$2.1k");
+    const ui = readFileSync(new URL("./pitch-cash-svg.ts", import.meta.url), "utf8");
     assert.match(ui, /data-cash-tag/);
-    assert.match(ui, /\{tag\}/);
+    assert.match(ui, /esc\(input\.tag\)/);
   });
 
   it("crosses the threshold both ways", () => {
@@ -92,7 +97,7 @@ describe("pitch cash model", () => {
     const one = pitchCashModel(200);
     assert.equal(one.kind, "piles");
     assert.equal(one.pileCount, 1);
-    const ui = readFileSync(new URL("../../components/grove/pitch-cash.tsx", import.meta.url), "utf8");
+    const ui = readFileSync(new URL("./pitch-cash-svg.ts", import.meta.url), "utf8");
     assert.match(ui, /data-cash-empty/);
     assert.match(ui, /EMPTY_FOLD/);
   });
@@ -102,7 +107,7 @@ describe("pitch cash model", () => {
     assert.equal(tieConditionForStatus("sent"), "frayed");
     assert.equal(tieConditionForStatus("overdue"), "loose");
     assert.equal(tieConditionForStatus("draft"), "plain");
-    const ui = readFileSync(new URL("../../components/grove/pitch-cash.tsx", import.meta.url), "utf8");
+    const ui = readFileSync(new URL("./pitch-cash-svg.ts", import.meta.url), "utf8");
     assert.match(ui, /data-tie-condition="tight"/);
     assert.match(ui, /data-tie-condition="frayed"/);
     assert.match(ui, /data-tie-condition="loose"/);

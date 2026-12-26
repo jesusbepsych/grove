@@ -199,17 +199,37 @@ function PitchButton({
       aria-label={pitchAriaLabel({ pitch, name: profile.name, amount, status, invoiceCount })}
       onClick={onOpen}
     >
-      <span className="market-pitch-number" aria-hidden="true">
-        {pitch}
+      <span className="market-pitch-tile">
+        <svg className="market-pitch-chalk-frame" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path
+            d="M3.2 5.4 C 8 2.6, 22 3.8, 36 3.2 S 62 2.4, 76 3.6 S 94 3.2, 96.4 8 S 97.6 36, 96.8 52 S 97.8 78, 95.6 92 S 72 97.2, 50 96.4 S 22 97.6, 6.2 93 S 2.4 72, 3.4 52 S 2.2 24, 3.2 5.4"
+            fill="none"
+            stroke="#f4e9d6"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            opacity="0.9"
+          />
+          <path
+            d="M6 8 C 20 4.5, 44 5.2, 66 4.6 S 90 6.4, 94 12"
+            fill="none"
+            stroke="#f4e9d6"
+            strokeWidth="0.8"
+            opacity="0.32"
+          />
+        </svg>
+        <span className="market-pitch-number" aria-hidden="true">
+          {pitch}
+        </span>
+        <span className="market-pitch-name">{profile.name}</span>
+        <span className="market-pitch-bot" aria-hidden="true">
+          <Robot bot={LEDGER_BOT} now={now} status="idle" roam="portrait" className="market-pitch-owl" />
+        </span>
+        <span className="market-pitch-cashline">
+          <span className="market-pitch-chalk">{formatChalkAmount(amount)}</span>
+          <PitchCash amount={amount} status={status} viewport={viewport} />
+        </span>
       </span>
-      <span className="market-pitch-name">{profile.name}</span>
-      <span className="market-pitch-bot" aria-hidden="true">
-        <Robot bot={LEDGER_BOT} now={now} status="idle" roam="portrait" className="market-pitch-owl" />
-      </span>
-      <span className="market-pitch-cashline">
-        <span className="market-pitch-chalk">{formatChalkAmount(amount)}</span>
-        <PitchCash amount={amount} status={status} viewport={viewport} />
-      </span>
+      <span className="market-pitch-amount-under">{formatChalkAmount(amount)}</span>
     </button>
   );
 }

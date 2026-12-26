@@ -2958,8 +2958,10 @@
   border-radius: 2rem;
   padding: 1.1rem 1rem 1.25rem;
   background:
-    radial-gradient(circle at 18% 12%, rgba(244, 233, 214, 0.12), transparent 36%),
-    linear-gradient(180deg, #6b4428, #4e301c 58%, #3f2718);
+    radial-gradient(circle at 18% 22%, rgba(122, 82, 48, 0.55) 0 10px, transparent 11px),
+    radial-gradient(circle at 62% 48%, rgba(90, 58, 34, 0.5) 0 12px, transparent 13px),
+    radial-gradient(circle at 38% 78%, rgba(132, 90, 52, 0.4) 0 9px, transparent 10px),
+    linear-gradient(180deg, #6a452c, #4a301d 62%, #3b2616);
   box-shadow: var(--shadow-card);
   color: #f4e9d6;
 }
@@ -3013,19 +3015,41 @@
 .market-pitch {
   position: relative;
   display: flex;
-  min-height: 11.5rem;
   flex-direction: column;
   align-items: stretch;
   overflow: visible;
   border: 0;
-  border-radius: 0.35rem;
-  background:
-    linear-gradient(180deg, rgba(90, 69, 48, 0.18), rgba(62, 42, 28, 0.08)),
-    repeating-linear-gradient(90deg, rgba(244, 233, 214, 0.05) 0 11px, transparent 11px 22px);
-  box-shadow: inset 0 0 0 2px rgba(244, 233, 214, 0.72);
-  padding: 0.7rem 0.75rem 0.65rem;
+  background: transparent;
+  padding: 0;
   color: #f4e9d6;
   text-align: left;
+}
+
+.market-pitch-tile {
+  position: relative;
+  display: flex;
+  min-height: 12rem;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: 0.2rem;
+  background:
+    radial-gradient(circle at 30% 40%, rgba(255, 232, 196, 0.08), transparent 42%),
+    linear-gradient(180deg, rgba(92, 62, 38, 0.35), rgba(58, 38, 24, 0.2));
+  padding: 1.25rem 1.45rem 1.2rem;
+}
+
+.market-pitch-chalk-frame {
+  position: absolute;
+  inset: 0.15rem;
+  width: calc(100% - 0.3rem);
+  height: calc(100% - 0.3rem);
+  pointer-events: none;
+  filter: drop-shadow(0 0 0.4px rgba(244, 233, 214, 0.55));
+}
+
+.market-pitch-amount-under {
+  display: none;
 }
 
 .market-pitch:focus-visible {
@@ -3034,11 +3058,14 @@
 }
 
 .market-pitch-number {
+  position: relative;
+  z-index: 1;
   font-family: var(--font-display);
-  font-size: 1.35rem;
+  font-size: 1.45rem;
   line-height: 1;
   color: #f4e9d6;
-  opacity: 0.9;
+  opacity: 0.92;
+  text-shadow: 0 0 6px rgba(244, 233, 214, 0.28);
 }
 
 .market-pitch-name {
@@ -3050,16 +3077,30 @@
 
 .market-pitch-bot {
   position: absolute;
-  right: 0.15rem;
-  bottom: 1.55rem;
-  width: 4.4rem;
-  height: 4.4rem;
+  right: 0.2rem;
+  bottom: 0.55rem;
+  width: 5.5rem;
+  height: 5.5rem;
   pointer-events: none;
 }
 
+.market-pitch-bot::after {
+  content: "";
+  position: absolute;
+  left: 18%;
+  right: 16%;
+  bottom: 0.15rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: rgba(18, 10, 6, 0.38);
+  filter: blur(2px);
+}
+
 .market-pitch-owl {
-  width: 4.4rem;
-  height: 4.4rem;
+  position: relative;
+  z-index: 1;
+  width: 5.5rem;
+  height: 5.5rem;
 }
 
 .market-pitch-cashline {
@@ -3067,10 +3108,12 @@
   align-items: flex-end;
   gap: 0.45rem;
   margin-top: auto;
-  padding-top: 0.7rem;
+  padding: 0.7rem 0.2rem 0.35rem;
 }
 
 .market-pitch-chalk {
+  position: relative;
+  z-index: 1;
   font-size: 13px;
   line-height: 1;
   color: #f4e9d6;
@@ -3192,11 +3235,16 @@
 
 @media (max-width: 639px) {
   .market-row-pitches.is-strip .market-pitch {
+    width: 72px;
+    min-width: 72px;
+    padding: 0;
+  }
+
+  .market-row-pitches.is-strip .market-pitch-tile {
     width: 64px;
-    min-width: 64px;
     height: 64px;
     min-height: 64px;
-    padding: 0.28rem 0.28rem 0.22rem;
+    padding: 0.28rem 0.22rem 0.2rem;
   }
 
   .market-row-pitches.is-strip .market-pitch-name,
@@ -3204,16 +3252,41 @@
     display: none;
   }
 
+  .market-row-pitches.is-strip .market-pitch-number {
+    font-size: 0.82rem;
+  }
+
   .market-row-pitches.is-strip .market-pitch-bot {
-    right: -0.15rem;
-    bottom: 0.85rem;
-    width: 1.7rem;
-    height: 1.7rem;
+    top: 0.08rem;
+    right: 0.02rem;
+    bottom: auto;
+    width: 1.35rem;
+    height: 1.35rem;
   }
 
   .market-row-pitches.is-strip .market-pitch-owl {
-    width: 1.7rem;
-    height: 1.7rem;
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+
+  .market-row-pitches.is-strip .market-pitch-bot::after {
+    display: none;
+  }
+
+  .market-row-pitches.is-strip .market-pitch-cashline {
+    margin-top: auto;
+    padding: 0;
+  }
+
+  .market-row-pitches.is-strip .market-pitch-amount-under {
+    display: block;
+    margin-top: 0.28rem;
+    width: 64px;
+    color: #f4e9d6;
+    font-size: 11px;
+    line-height: 1.15;
+    text-align: center;
+    opacity: 0.95;
   }
 
   .market-invoice-sheet {

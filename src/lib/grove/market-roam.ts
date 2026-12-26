@@ -44,6 +44,37 @@ export type MarketRowLayout = {
 export const KEEPER_SEPARATION_PX = 40;
 export const HEADER_CLEARANCE_PX = 6;
 
+/** Previous idle windows, kept so the slower dwell stays a documented 35–40% increase. */
+export const BARNABY_IDLE_MS_BEFORE: readonly [number, number] = [2800, 4800];
+export const FLICK_IDLE_MS_BEFORE: readonly [number, number] = [800, 1600];
+export const KEEPER_DWELL_SCALE = 1.375;
+
+function scaledDwellMs(ms: number): number {
+  return Math.round(ms * KEEPER_DWELL_SCALE);
+}
+
+function scaledIdleMs(span: readonly [number, number]): [number, number] {
+  return [scaledDwellMs(span[0]), scaledDwellMs(span[1])];
+}
+
+export const BARNABY_IDLE_MS = scaledIdleMs(BARNABY_IDLE_MS_BEFORE);
+export const FLICK_IDLE_MS = scaledIdleMs(FLICK_IDLE_MS_BEFORE);
+export const KEEPER_PAUSE_RETRY_MS = scaledDwellMs(420);
+export const KEEPER_CROSS_PAUSE_MS = scaledDwellMs(380);
+export const KEEPER_START_DELAY_MS = scaledDwellMs(400);
+export const BARNABY_START_JITTER_MS = scaledDwellMs(900);
+export const FLICK_START_JITTER_MS = scaledDwellMs(280);
+
+export function idleDurationMs(id: MarketKeeperId, random: () => number = Math.random): number {
+  const [min, max] = id === "barnaby" ? BARNABY_IDLE_MS : FLICK_IDLE_MS;
+  return min + random() * (max - min);
+}
+
+export function startDelayMs(id: MarketKeeperId, random: () => number = Math.random): number {
+  const jitter = id === "barnaby" ? BARNABY_START_JITTER_MS : FLICK_START_JITTER_MS;
+  return KEEPER_START_DELAY_MS + random() * jitter;
+}
+
 export type MarketKeeperPersonality = {
   id: MarketKeeperId;
   speed: number;
@@ -89,7 +120,7 @@ export const MARKET_KEEPER_PERSONALITIES: Record<MarketKeeperId, MarketKeeperPer
     speed: 7.4,
     tripMin: 6,
     tripMax: 16,
-    idleMs: [2800, 4800],
+    idleMs: BARNABY_IDLE_MS,
     turnMs: 320,
     homeBias: 0.62,
     swayDeg: 3.4,
@@ -101,7 +132,7 @@ export const MARKET_KEEPER_PERSONALITIES: Record<MarketKeeperId, MarketKeeperPer
     speed: 17.8,
     tripMin: 14,
     tripMax: 38,
-    idleMs: [800, 1600],
+    idleMs: FLICK_IDLE_MS,
     turnMs: 90,
     homeBias: 0.28,
     swayDeg: 0.8,
@@ -486,9 +517,8 @@ function stepTravel(
     actor.x = actor.targetX;
     actor.y = actor.targetY;
     actor.hopLift = 0;
-    const span = personality.idleMs;
     actor.mode = "idle";
-    actor.modeUntil = now + span[0] + rand() * (span[1] - span[0]);
+    actor.modeUntil = now + idleDurationMs(actor.id, rand);
     return clampActor(avoidActorAmount(actor, layout), layout);
   }
   if (Math.abs(dx) > 0.3) actor.facing = dx >= 0 ? 1 : -1;

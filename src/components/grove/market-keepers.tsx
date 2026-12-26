@@ -22,11 +22,15 @@ import {
   createMarketKeeper,
   defaultMarketLayout,
   homeSpotForKeeper,
+  idleDurationMs,
+  KEEPER_CROSS_PAUSE_MS,
+  KEEPER_PAUSE_RETRY_MS,
   keepersTooClose,
   personalityFor,
   planKeeperPath,
   resolveKeeperTarget,
   settleMarketKeeper,
+  startDelayMs,
   type MarketKeeperActor,
   type MarketRowLayout,
 } from "@/lib/grove/market-roam";
@@ -195,7 +199,7 @@ export function MarketKeepers({
       if (resolved.pause) {
         runtime.actor.mode = "idle";
         place(runtime);
-        const timer = window.setTimeout(() => scheduleTrip(runtime), 420);
+        const timer = window.setTimeout(() => scheduleTrip(runtime), KEEPER_PAUSE_RETRY_MS);
         timers.push(timer);
         return;
       }
@@ -226,7 +230,7 @@ export function MarketKeepers({
                 runtime.actor.mode = "idle";
                 runtime.actor.facing = runtime.actor.x <= neighbor.x ? -1 : 1;
                 place(runtime);
-                const timer = window.setTimeout(() => scheduleTrip(runtime), 380);
+                const timer = window.setTimeout(() => scheduleTrip(runtime), KEEPER_CROSS_PAUSE_MS);
                 timers.push(timer);
                 return;
               }
@@ -247,8 +251,7 @@ export function MarketKeepers({
             runtime.phase = 0;
             runtime.figure.style.setProperty("--keeper-sway", "0deg");
             place(runtime);
-            const idleMs = personality.idleMs[0] + Math.random() * (personality.idleMs[1] - personality.idleMs[0]);
-            const timer = window.setTimeout(() => scheduleTrip(runtime), idleMs);
+            const timer = window.setTimeout(() => scheduleTrip(runtime), idleDurationMs(runtime.actor.id));
             timers.push(timer);
           },
         });
@@ -290,11 +293,7 @@ export function MarketKeepers({
       for (const runtime of runtimes) {
         runtime.actor.mode = "idle";
         place(runtime);
-        const personality = personalityFor(runtime.actor.id);
-        const timer = window.setTimeout(
-          () => scheduleTrip(runtime),
-          400 + Math.random() * (personality.id === "barnaby" ? 900 : 280),
-        );
+        const timer = window.setTimeout(() => scheduleTrip(runtime), startDelayMs(runtime.actor.id));
         timers.push(timer);
       }
     }

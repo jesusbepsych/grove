@@ -19,6 +19,7 @@ import {
   botAvatarLayout,
   botLineLabel,
 } from "@/lib/grove/week-grid";
+import { BotSignatureChip } from "./bot-signature-chip";
 import { EventOverflowChip } from "./event-overflow";
 import { Robot } from "./robot";
 import { statusFor } from "@/lib/grove/model";
@@ -373,7 +374,11 @@ function BotRunsButton({
                           setOpen(false);
                         }}
                       >
-                        {bot ? <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-6 shrink-0" /> : null}
+                        {bot ? (
+                          <BotSignatureChip bot={bot} size={24}>
+                            <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-6 shrink-0" />
+                          </BotSignatureChip>
+                        ) : null}
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium">{bot?.name ?? run.botName ?? run.title}</span>
                           <span className="block text-mute">
@@ -421,14 +426,15 @@ function BotGlyph({
       aria-hidden="true"
     >
       {shown.map((bot, index) => (
-        <span
+        <BotSignatureChip
           key={`${bot.id}-${index}`}
+          bot={bot}
+          size={BOT_AVATAR_PX}
           className="inline-flex shrink-0"
           data-bot-avatar="true"
-          style={{ width: BOT_AVATAR_PX, height: BOT_AVATAR_PX }}
         >
-          <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-4 rounded-full bg-paper" />
-        </span>
+          <Robot bot={bot} now={now} status={statusFor(bot, now)} className="size-4 rounded-full" />
+        </BotSignatureChip>
       ))}
       {layout.overflowCount > 0 ? (
         <span className="shrink-0 text-[11px] font-medium leading-none text-mute" data-bot-overflow="true">

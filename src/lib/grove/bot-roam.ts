@@ -1,6 +1,7 @@
 import { BOT_CHARACTER_IDS, type BotCharacterId } from "./bot-characters.ts";
 import { landmarkAt, personalityMotionFor, type BotInspectKind } from "./bot-choreography.ts";
 import { TINY_ICON_PX, isBotCharacterId, type BotPose } from "./bot-rigs.ts";
+import { isLayeredPilot } from "./layered-rig.ts";
 
 export type BotRoamStage = "room" | "strip" | "portrait" | "chip";
 
@@ -526,8 +527,10 @@ function stepTravel(
   const speed = actor.pose === "working" ? profile.speed * 1.12 : actor.pose === "preparing" ? profile.speed * 0.92 : profile.speed;
   const arrived = moveToward(actor, actor.targetX, actor.targetY, speed * dt, profile, dt);
   if (!arrived) return clampActor(actor);
-  actor.x = actor.targetX;
-  actor.y = actor.targetY;
+  if (!isLayeredPilot(actor.characterId)) {
+    actor.x = actor.targetX;
+    actor.y = actor.targetY;
+  }
   actor.hopLift = 0;
   return beginInspectOrNext(actor, now, rand, profile);
 }
@@ -565,14 +568,15 @@ function moveToward(
   const dx = tx - actor.x;
   const dy = ty - actor.y;
   const dist = Math.hypot(dx, dy);
-  if (dist <= 0.85) {
+  const pilot = isLayeredPilot(actor.characterId);
+  if (dist <= (pilot ? Math.max(0.2, distance) : 0.85)) {
     actor.x = tx;
     actor.y = ty;
     actor.hopLift = 0;
     actor.climb = 0;
     return true;
   }
-  if (Math.abs(dx) > 0.35) actor.facing = dx >= 0 ? 1 : -1;
+  if (!pilot && Math.abs(dx) > 0.35) actor.facing = dx >= 0 ? 1 : -1;
   actor.climb = dy < -0.2 ? 1 : dy > 0.2 ? -1 : 0;
   actor.gaitPhase += dt * profile.gaitHz * (actor.climb > 0 ? 1.28 : actor.climb < 0 ? 0.78 : 1);
 
@@ -588,7 +592,7 @@ function moveToward(
     return Math.hypot(tx - actor.x, ty - actor.y) <= 0.85;
   }
 
-  const ease = 0.55 + 0.45 * Math.min(1, dist / 12);
+  const ease = pilot ? 0.28 + 0.72 * Math.min(1, dist / 10) : 0.55 + 0.45 * Math.min(1, dist / 12);
   const step = Math.min(dist, Math.max(0, distance) * ease);
   actor.x += (dx / dist) * step;
   if (profile.aerial) {

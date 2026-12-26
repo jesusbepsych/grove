@@ -322,6 +322,12 @@
   opacity: 0;
 }
 
+.fluid-bot[data-sprite-locomotion="layered"] .fluid-bot-walk,
+.market-keeper-sprite {
+  will-change: transform;
+  transform: translateZ(0);
+}
+
 .robot-shadow {
   position: absolute;
   z-index: 1;
@@ -3040,9 +3046,10 @@
 
 .market-keeper {
   position: absolute;
-  pointer-events: none;
+  pointer-events: auto;
   transform: translate(-50%, -100%) rotate(var(--keeper-sway, 0deg));
   transform-origin: 50% 100%;
+  overflow: visible;
 }
 
 .market-keeper-shadow {
@@ -3077,6 +3084,7 @@
 .market-keeper-sprite {
   position: absolute;
   inset: 0;
+  overflow: visible;
 }
 
 .market-pitch {

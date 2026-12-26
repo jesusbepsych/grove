@@ -2958,9 +2958,9 @@
   border-radius: 2rem;
   padding: 1.1rem 1rem 1.25rem;
   background:
-    radial-gradient(circle at 18% 22%, rgba(122, 82, 48, 0.55) 0 10px, transparent 11px),
-    radial-gradient(circle at 62% 48%, rgba(90, 58, 34, 0.5) 0 12px, transparent 13px),
-    radial-gradient(circle at 38% 78%, rgba(132, 90, 52, 0.4) 0 9px, transparent 10px),
+    radial-gradient(circle at 18% 22%, rgba(122, 82, 48, 0.18) 0 18px, transparent 34px),
+    radial-gradient(circle at 62% 48%, rgba(90, 58, 34, 0.16) 0 20px, transparent 38px),
+    radial-gradient(circle at 38% 78%, rgba(132, 90, 52, 0.14) 0 16px, transparent 32px),
     linear-gradient(180deg, #6a452c, #4a301d 62%, #3b2616);
   box-shadow: var(--shadow-card);
   color: #f4e9d6;
@@ -2998,18 +2998,81 @@
   color: #f3c1b0;
 }
 
+.market-row-ground {
+  position: relative;
+  margin-top: 1rem;
+  overflow: visible;
+}
+
+.market-row-ground.is-strip {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-top: 0;
+  padding-bottom: 4.85rem;
+}
+
 .market-row-pitches {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16.5rem, 1fr));
   gap: 0.9rem;
-  margin-top: 1rem;
 }
 
 .market-row-pitches.is-strip {
   display: flex;
-  overflow-x: auto;
+  overflow: visible;
   gap: 0.65rem;
   padding-bottom: 0.35rem;
+  width: max-content;
+  min-width: 100%;
+}
+
+.market-row-keepers {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.market-keeper {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -100%) rotate(var(--keeper-sway, 0deg));
+  transform-origin: 50% 100%;
+}
+
+.market-keeper-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -0.12rem;
+  width: 78%;
+  height: auto;
+  transform: translateX(-50%);
+  filter: blur(1.4px);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.market-keeper[data-market-keeper="flick"] .market-keeper-shadow {
+  width: 58%;
+  filter: blur(1.1px);
+}
+
+.market-keeper-still,
+.market-keeper-sprite {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  pointer-events: none;
+}
+
+.market-keeper-sprite {
+  position: absolute;
+  inset: 0;
 }
 
 .market-pitch {
@@ -3028,14 +3091,14 @@
 .market-pitch-tile {
   position: relative;
   display: flex;
-  min-height: 12rem;
+  min-height: 14rem;
   flex-direction: column;
   align-items: stretch;
   overflow: hidden;
   border-radius: 0.2rem;
   background:
-    radial-gradient(circle at 30% 40%, rgba(255, 232, 196, 0.08), transparent 42%),
-    linear-gradient(180deg, rgba(92, 62, 38, 0.35), rgba(58, 38, 24, 0.2));
+    radial-gradient(circle at 30% 40%, rgba(255, 232, 196, 0.07), transparent 46%),
+    linear-gradient(180deg, rgba(78, 52, 32, 0.72), rgba(52, 34, 22, 0.62));
   padding: 1.25rem 1.45rem 1.2rem;
 }
 
@@ -3073,34 +3136,6 @@
   max-width: calc(100% - 4.4rem);
   font-size: 0.82rem;
   font-weight: 600;
-}
-
-.market-pitch-bot {
-  position: absolute;
-  right: 0.2rem;
-  bottom: 0.55rem;
-  width: 5.5rem;
-  height: 5.5rem;
-  pointer-events: none;
-}
-
-.market-pitch-bot::after {
-  content: "";
-  position: absolute;
-  left: 18%;
-  right: 16%;
-  bottom: 0.15rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: rgba(18, 10, 6, 0.38);
-  filter: blur(2px);
-}
-
-.market-pitch-owl {
-  position: relative;
-  z-index: 1;
-  width: 5.5rem;
-  height: 5.5rem;
 }
 
 .market-pitch-cashline {
@@ -3229,7 +3264,11 @@
 
 @media (max-width: 899px) {
   .market-pitch {
-    min-height: 10.5rem;
+    min-height: 12.5rem;
+  }
+
+  .market-pitch-tile {
+    min-height: 12.5rem;
   }
 }
 
@@ -3237,6 +3276,7 @@
   .market-row-pitches.is-strip .market-pitch {
     width: 72px;
     min-width: 72px;
+    min-height: 0;
     padding: 0;
   }
 
@@ -3256,21 +3296,9 @@
     font-size: 0.82rem;
   }
 
-  .market-row-pitches.is-strip .market-pitch-bot {
-    top: 0.08rem;
-    right: 0.02rem;
-    bottom: auto;
-    width: 1.35rem;
-    height: 1.35rem;
-  }
-
-  .market-row-pitches.is-strip .market-pitch-owl {
-    width: 1.35rem;
-    height: 1.35rem;
-  }
-
-  .market-row-pitches.is-strip .market-pitch-bot::after {
-    display: none;
+  .market-row-ground.is-strip .market-keeper-shadow {
+    filter: blur(0.8px);
+    opacity: 0.55;
   }
 
   .market-row-pitches.is-strip .market-pitch-cashline {
@@ -3291,6 +3319,12 @@
 
   .market-invoice-sheet {
     align-items: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .market-keeper {
+    transform: translate(-50%, -100%);
   }
 }
 

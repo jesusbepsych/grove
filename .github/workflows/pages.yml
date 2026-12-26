@@ -34,7 +34,7 @@ jobs:
           git config user.name "grove-pages"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git rm -r --ignore-unmatch ledger
-          git add -A -- index.html 404.html .nojekyll favicon.svg og.jpg assets __grok bots mailroom marketplace memoire settings
+          git add -A -- index.html 404.html .nojekyll favicon.svg og.jpg assets __grok bots mailroom market marketplace memoire settings
           if git diff --cached --quiet; then
             echo "snapshot unchanged"
           else

@@ -18,11 +18,14 @@ import {
   type MarketKeeperId,
 } from "@/lib/grove/market-spritesheets";
 import {
+  clampFootToLane,
   createMarketKeeper,
   defaultMarketLayout,
   homeSpotForKeeper,
+  keepersTooClose,
   personalityFor,
   planKeeperPath,
+  resolveKeeperTarget,
   settleMarketKeeper,
   type MarketKeeperActor,
   type MarketRowLayout,
@@ -40,7 +43,7 @@ type KeeperRuntime = {
   walkLoaded: boolean;
   idleLoaded: boolean;
   phase: number;
-  tween: { kill: () => void } | null;
+  tween: { kill: () => void; pause: () => void } | null;
 };
 
 export function MarketKeepers({
@@ -110,6 +113,7 @@ export function MarketKeepers({
       runtime.figure.dataset.keeperX = runtime.actor.x.toFixed(2);
       runtime.figure.dataset.keeperY = runtime.actor.y.toFixed(2);
       runtime.figure.dataset.keeperFacing = runtime.actor.facing === 1 ? "right" : "left";
+      runtime.figure.style.zIndex = String(20 + Math.round(runtime.actor.y * 10));
       const flip = marketWalkSheetFlip(runtime.actor.facing, "right");
       runtime.sprite.style.transform = flip < 0 ? "scaleX(-1)" : "none";
       runtime.still.style.transform = flip < 0 ? "scaleX(-1)" : "none";
@@ -184,8 +188,18 @@ export function MarketKeepers({
       if (cancelled || prefersReducedMotion() || !gsap) return;
       layout = measureLayout(root, pitchCount, viewport);
       const personality = personalityFor(runtime.actor.id);
-      const path = planKeeperPath(runtime.actor, layout);
-      const target = path[path.length - 1] ?? homeSpotForKeeper(runtime.actor.id, layout);
+      const other = runtimes.find((item) => item !== runtime)?.actor ?? null;
+      const path = planKeeperPath(runtime.actor, layout, Math.random, other ? { x: other.x, y: other.y } : null);
+      const planned = path[path.length - 1] ?? homeSpotForKeeper(runtime.actor.id, layout);
+      const resolved = resolveKeeperTarget(runtime.actor, planned, other ? { x: other.x, y: other.y } : null, layout);
+      if (resolved.pause) {
+        runtime.actor.mode = "idle";
+        place(runtime);
+        const timer = window.setTimeout(() => scheduleTrip(runtime), 420);
+        timers.push(timer);
+        return;
+      }
+      const target = clampFootToLane(runtime.actor.id, resolved.target, layout);
       const nextFacing: 1 | -1 = target.x >= runtime.actor.x ? 1 : -1;
       const startTravel = () => {
         if (cancelled || prefersReducedMotion()) return;
@@ -201,8 +215,20 @@ export function MarketKeepers({
           duration,
           ease: personality.ease,
           onUpdate: () => {
-            runtime.actor.x = proxy.x;
-            runtime.actor.y = proxy.y;
+            const neighbor = runtimes.find((item) => item !== runtime)?.actor ?? null;
+            const next = clampFootToLane(runtime.actor.id, { x: proxy.x, y: proxy.y }, layout);
+            if (neighbor && keepersTooClose(next, neighbor, layout)) {
+              runtime.tween?.pause();
+              runtime.tween = null;
+              runtime.actor.mode = "idle";
+              runtime.actor.facing = runtime.actor.x <= neighbor.x ? -1 : 1;
+              place(runtime);
+              const timer = window.setTimeout(() => scheduleTrip(runtime), 380);
+              timers.push(timer);
+              return;
+            }
+            runtime.actor.x = next.x;
+            runtime.actor.y = next.y;
             runtime.actor.hopLift = Math.abs(Math.sin(runtime.phase * Math.PI * 2)) * personality.hop;
             const sway = Math.sin(runtime.phase * Math.PI * 2) * personality.swayDeg;
             runtime.figure.style.setProperty("--keeper-sway", `${sway}deg`);
@@ -388,12 +414,33 @@ function measureLayout(root: HTMLElement, pitchCount: number, viewport: CashView
     };
   });
   layout.pitchCount = layout.pitches.length;
-  const tileFloor = Math.min(...layout.pitches.map((pitch) => pitch.maxY - 1), 92);
-  layout.bounds = {
-    minX: Math.max(4, (layout.pitches[0]?.minX ?? 6) - 1),
-    maxX: Math.min(96, (layout.pitches[layout.pitches.length - 1]?.maxX ?? 94) + 1),
-    minY: viewport === "tile" ? Math.max(18, (layout.pitches[0]?.minY ?? 28) - 8) : 24,
-    maxY: viewport === "tile" ? tileFloor : 68,
-  };
+  layout.groundWidthPx = groundBox.width;
+  layout.groundHeightPx = groundBox.height;
+  const headerEl = ground.closest("[data-market-row]")?.querySelector<HTMLElement>("[data-market-header]");
+  const headerBox = headerEl?.getBoundingClientRect();
+  layout.header = headerBox
+    ? {
+        left: ((headerBox.left - groundBox.left) / groundBox.width) * 100,
+        right: ((headerBox.right - groundBox.left) / groundBox.width) * 100,
+        top: ((headerBox.top - groundBox.top) / groundBox.height) * 100,
+        bottom: ((headerBox.bottom - groundBox.top) / groundBox.height) * 100,
+      }
+    : fallback.header;
+  if (viewport === "tile") {
+    const amountBottom = Math.max(...layout.pitches.map((pitch) => pitch.amountZone.maxY), 58);
+    layout.bounds = {
+      minX: Math.max(4, (layout.pitches[0]?.minX ?? 6) - 1),
+      maxX: Math.min(96, (layout.pitches[layout.pitches.length - 1]?.maxX ?? 94) + 1),
+      minY: Math.min(92, amountBottom + 4),
+      maxY: 94,
+    };
+  } else {
+    layout.bounds = {
+      minX: Math.max(4, (layout.pitches[0]?.minX ?? 6) - 1),
+      maxX: Math.min(96, (layout.pitches[layout.pitches.length - 1]?.maxX ?? 94) + 1),
+      minY: 8,
+      maxY: 90,
+    };
+  }
   return layout;
 }

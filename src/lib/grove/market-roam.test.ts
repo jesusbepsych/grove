@@ -8,15 +8,24 @@ import {
   homePitchIndexForKeeper,
   homeSpotForKeeper,
   keeperForPitchOrder,
+  figureBoxFor,
+  figureIntersectsHeader,
+  figureWidthPct,
+  keepersTooClose,
   pathInsideBounds,
   personalityFor,
   planKeeperPath,
   pointInAmountZone,
+  resolveKeeperTarget,
   settleMarketKeeper,
   stepMarketKeeper,
   type MarketKeeperActor,
   type MarketRoamInput,
 } from "./market-roam.ts";
+
+function figureWidthFor(id: "barnaby" | "flick", layout: ReturnType<typeof defaultMarketLayout>): number {
+  return (figureWidthPct(id, layout) / 100) * layout.groundWidthPx;
+}
 
 function input(partial: Partial<MarketRoamInput> = {}): MarketRoamInput {
   return {
@@ -72,8 +81,45 @@ describe("market keeper roam paths", () => {
         const moved = simulate(createMarketKeeper(id, layout, 19), 240, { layout, random: () => 0.81 });
         assert.equal(actorInRowBounds(moved, layout), true);
         assert.equal(pointInAmountZone({ x: moved.x, y: moved.y }, layout), false);
+        assert.equal(figureIntersectsHeader(id, { x: moved.x, y: moved.y }, layout), false);
       }
     }
+  });
+
+  it("keeps each figure's bounding box out of the Market Row header", () => {
+    for (const viewport of ["desktop", "compact", "tile"] as const) {
+      const layout = defaultMarketLayout(2, viewport);
+      for (const id of ["barnaby", "flick"] as const) {
+        let actor = createMarketKeeper(id, layout, 5);
+        for (let step = 0; step < 180; step += 1) {
+          actor = stepMarketKeeper(actor, 32, input({ layout, now: step * 32, random: () => 0.63 }));
+          const box = figureBoxFor(id, { x: actor.x, y: actor.y }, layout);
+          assert.equal(figureIntersectsHeader(id, { x: actor.x, y: actor.y }, layout), false, `${id} ${viewport} header`);
+          assert.ok(box.top >= layout.header.bottom - 0.05, `${id} ${viewport} head`);
+          assert.ok(box.left >= -0.2, `${id} ${viewport} left clip`);
+          assert.ok(box.right <= 100.2, `${id} ${viewport} right clip`);
+        }
+      }
+    }
+  });
+
+  it("keeps about 40px of horizontal separation and pauses a crossing path", () => {
+    const layout = defaultMarketLayout(2, "desktop");
+    const barnaby = createMarketKeeper("barnaby", layout);
+    const flick = { ...createMarketKeeper("flick", layout), x: barnaby.x + 1.2, y: barnaby.y };
+    assert.equal(keepersTooClose(barnaby, flick, layout), true);
+    const resolved = resolveKeeperTarget(flick, { x: barnaby.x, y: flick.y }, barnaby, layout);
+    if (resolved.pause) {
+      assert.equal(resolved.target.x, flick.x);
+    } else {
+      assert.equal(keepersTooClose(resolved.target, barnaby, layout), false);
+      const gapPx = (Math.abs(resolved.target.x - barnaby.x) / 100) * layout.groundWidthPx
+        - (figureWidthFor("barnaby", layout) + figureWidthFor("flick", layout)) / 2;
+      assert.ok(gapPx >= 39, `gap ${gapPx}`);
+    }
+    const path = planKeeperPath(flick, layout, () => 0.2, barnaby);
+    const end = path[path.length - 1]!;
+    assert.equal(keepersTooClose(end, barnaby, layout) && end.x !== flick.x, false);
   });
 
   it("gives Barnaby slower heavier motion than Flick", () => {
@@ -114,6 +160,8 @@ describe("market row keeper contract", () => {
     assert.match(market, /<MarketKeepers/);
     assert.match(keepers, /pointer-events: none|aria-hidden="true"/);
     assert.match(keepers, /data-market-keeper=\{id\}/);
+    assert.match(market, /data-market-header/);
+    assert.match(keepers, /zIndex/);
     assert.match(bots, /resolveBotCharacter/);
     assert.match(bots, /ledger/);
   });

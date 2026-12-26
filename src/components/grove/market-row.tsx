@@ -89,7 +89,7 @@ export function MarketRow({
 
   return (
     <section className="market-row" data-market-row="" data-market-month={month}>
-      <div className="market-row-toolbar">
+      <div className="market-row-toolbar" data-market-header="">
         <div>
           <p className="market-row-kicker">Market Row</p>
           <h2 className="font-display text-3xl text-[#f4e9d6]">Invoice pitches</h2>

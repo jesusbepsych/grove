@@ -1,4 +1,4 @@
-import { MARKET_KEEPER_IDS, type MarketKeeperId } from "./market-spritesheets.ts";
+import { MARKET_KEEPER_IDS, marketFigureSize, type MarketKeeperId } from "./market-spritesheets.ts";
 
 export type ScenePoint = { x: number; y: number };
 
@@ -24,12 +24,25 @@ export type MarketPitchSpot = {
   amountZone: MarketAmountZone;
 };
 
+export type MarketBox = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
+
 export type MarketRowLayout = {
   viewport: MarketRoamViewport;
   pitchCount: number;
   bounds: MarketRoamBounds;
   pitches: MarketPitchSpot[];
+  header: MarketBox;
+  groundWidthPx: number;
+  groundHeightPx: number;
 };
+
+export const KEEPER_SEPARATION_PX = 40;
+export const HEADER_CLEARANCE_PX = 6;
 
 export type MarketKeeperPersonality = {
   id: MarketKeeperId;
@@ -111,10 +124,12 @@ export function personalityFor(id: MarketKeeperId): MarketKeeperPersonality {
 
 export function defaultMarketLayout(pitchCount: number, viewport: MarketRoamViewport = "desktop"): MarketRowLayout {
   const count = Math.max(0, Math.floor(pitchCount));
+  const groundWidthPx = viewport === "tile" ? 334 : viewport === "compact" ? 760 : 976;
+  const groundHeightPx = viewport === "tile" ? 168 : viewport === "compact" ? 200 : 224;
   const bounds: MarketRoamBounds =
     viewport === "tile"
-      ? { minX: 6, maxX: 94, minY: 28, maxY: 58 }
-      : { minX: 7, maxX: 93, minY: 28, maxY: 72 };
+      ? { minX: 6, maxX: 94, minY: 62, maxY: 92 }
+      : { minX: 7, maxX: 93, minY: 58, maxY: 90 };
   const pitches: MarketPitchSpot[] = [];
   for (let index = 0; index < count; index += 1) {
     const span = 100 / Math.max(1, count);
@@ -122,18 +137,121 @@ export function defaultMarketLayout(pitchCount: number, viewport: MarketRoamView
     const maxX = (index + 1) * span - 2;
     const amountZone: MarketAmountZone =
       viewport === "tile"
-        ? { minX, maxX, minY: 68, maxY: 96 }
+        ? { minX, maxX, minY: 42, maxY: 58 }
         : { minX, maxX: minX + (maxX - minX) * 0.42, minY: 76, maxY: 96 };
     pitches.push({
       index,
       minX,
       maxX,
-      minY: viewport === "tile" ? 8 : 10,
-      maxY: viewport === "tile" ? 64 : 90,
+      minY: viewport === "tile" ? 4 : 2,
+      maxY: viewport === "tile" ? 40 : 96,
       amountZone,
     });
   }
-  return { viewport, pitchCount: count, bounds, pitches };
+  const layout: MarketRowLayout = {
+    viewport,
+    pitchCount: count,
+    bounds,
+    pitches,
+    header: { left: 0, top: viewport === "tile" ? -78 : -48, right: 100, bottom: viewport === "tile" ? -8 : -6 },
+    groundWidthPx,
+    groundHeightPx,
+  };
+  const barnabyLane = groundLaneFor(layout, "barnaby");
+  const flickLane = groundLaneFor(layout, "flick");
+  layout.bounds = {
+    minX: bounds.minX,
+    maxX: bounds.maxX,
+    minY: Math.min(barnabyLane.minY, flickLane.minY),
+    maxY: Math.max(barnabyLane.maxY, flickLane.maxY),
+  };
+  return layout;
+}
+
+export function figureHeightPct(id: MarketKeeperId, layout: MarketRowLayout): number {
+  const size = marketFigureSize(id, layout.viewport);
+  return (size.height / Math.max(1, layout.groundHeightPx)) * 100;
+}
+
+export function figureWidthPct(id: MarketKeeperId, layout: MarketRowLayout): number {
+  const size = marketFigureSize(id, layout.viewport);
+  return (size.width / Math.max(1, layout.groundWidthPx)) * 100;
+}
+
+export function separationPct(layout: MarketRowLayout): number {
+  const halfWidths = (figureWidthPct("barnaby", layout) + figureWidthPct("flick", layout)) / 2;
+  return halfWidths + (KEEPER_SEPARATION_PX / Math.max(1, layout.groundWidthPx)) * 100;
+}
+
+export function groundLaneFor(layout: MarketRowLayout, id: MarketKeeperId = "flick"): MarketRoamBounds {
+  const pitchTop = layout.pitches[0]?.minY ?? 2;
+  const pitchBottom = layout.viewport === "tile" ? 96 : (layout.pitches[0]?.maxY ?? 96);
+  const chalkInset = (10 / Math.max(1, layout.groundHeightPx)) * 100;
+  const headerFloor = layout.header.bottom + figureHeightPct(id, layout) + (HEADER_CLEARANCE_PX / Math.max(1, layout.groundHeightPx)) * 100;
+  const chalkFloor = pitchTop + chalkInset + figureHeightPct(id, layout);
+  const minY = Math.max(pitchTop + 1, headerFloor, chalkFloor, layout.viewport === "tile" ? 62 : 58);
+  const maxY = layout.viewport === "tile" ? Math.min(94, pitchBottom - 2) : Math.min(88, pitchBottom - 10);
+  const halfW = figureWidthPct(id, layout) / 2 + 0.6;
+  const minX = Math.max(layout.bounds.minX, halfW + 1);
+  const maxX = Math.min(layout.bounds.maxX, 100 - halfW - 1);
+  return {
+    minX,
+    maxX: Math.max(minX + 4, maxX),
+    minY,
+    maxY: Math.max(minY + 2, maxY),
+  };
+}
+
+export function rowBoundsFor(layout: MarketRowLayout): MarketRoamBounds {
+  return layout.bounds;
+}
+
+export function figureBoxFor(
+  id: MarketKeeperId,
+  foot: ScenePoint,
+  layout: MarketRowLayout,
+): MarketBox {
+  const width = figureWidthPct(id, layout);
+  const height = figureHeightPct(id, layout);
+  return {
+    left: foot.x - width / 2,
+    right: foot.x + width / 2,
+    top: foot.y - height,
+    bottom: foot.y,
+  };
+}
+
+export function boxesIntersect(a: MarketBox, b: MarketBox): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+export function figureIntersectsHeader(id: MarketKeeperId, foot: ScenePoint, layout: MarketRowLayout): boolean {
+  return boxesIntersect(figureBoxFor(id, foot, layout), layout.header);
+}
+
+export function keepersTooClose(a: ScenePoint, b: ScenePoint, layout: MarketRowLayout): boolean {
+  return Math.abs(a.x - b.x) < separationPct(layout);
+}
+
+export function resolveKeeperTarget(
+  actor: MarketKeeperActor,
+  target: ScenePoint,
+  other: ScenePoint | null,
+  layout: MarketRowLayout,
+): { target: ScenePoint; pause: boolean } {
+  const lane = groundLaneFor(layout, actor.id);
+  let next = avoidAmount(clampPoint(target, lane), layout, lane);
+  if (!other) return { target: next, pause: false };
+  if (!keepersTooClose(next, other, layout) && !keepersTooClose({ x: actor.x, y: actor.y }, other, layout)) {
+    return { target: next, pause: false };
+  }
+  const sep = separationPct(layout);
+  const side: 1 | -1 = actor.x <= other.x ? -1 : 1;
+  const cleared = clampPoint({ x: other.x + side * (sep + 1.2), y: next.y }, lane);
+  if (!keepersTooClose(cleared, other, layout) && Math.abs(cleared.x - actor.x) > 1.2) {
+    return { target: avoidAmount(cleared, layout, lane), pause: false };
+  }
+  return { target: { x: actor.x, y: actor.y }, pause: true };
 }
 
 export function homeSpotForKeeper(id: MarketKeeperId, layout: MarketRowLayout): ScenePoint {
@@ -143,11 +261,9 @@ export function homeSpotForKeeper(id: MarketKeeperId, layout: MarketRowLayout): 
     return clampPoint({ x: 50, y: (layout.bounds.minY + layout.bounds.maxY) / 2 }, layout.bounds);
   }
   const x = pitch.minX + (pitch.maxX - pitch.minX) * (id === "barnaby" ? 0.72 : 0.7);
-  const y =
-    layout.viewport === "tile"
-      ? Math.min(layout.bounds.maxY, pitch.maxY - 2)
-      : pitch.minY + (pitch.maxY - pitch.minY) * 0.62;
-  return avoidAmount(clampPoint({ x, y }, layout.bounds), layout);
+  const lane = groundLaneFor(layout, id);
+  const y = layout.viewport === "tile" ? lane.maxY - 1 : lane.minY + (lane.maxY - lane.minY) * 0.55;
+  return avoidAmount(clampPoint({ x, y }, lane), layout, lane);
 }
 
 export function pointInBounds(point: ScenePoint, bounds: MarketRoamBounds, pad = 0.05): boolean {
@@ -174,16 +290,25 @@ export function clampPoint(point: ScenePoint, bounds: MarketRoamBounds): ScenePo
   };
 }
 
-export function avoidAmount(point: ScenePoint, layout: MarketRowLayout): ScenePoint {
-  let next = clampPoint(point, layout.bounds);
+export function clampFootToLane(id: MarketKeeperId, point: ScenePoint, layout: MarketRowLayout): ScenePoint {
+  const lane = groundLaneFor(layout, id);
+  return avoidAmount(clampPoint(point, lane), layout, lane);
+}
+
+export function avoidAmount(
+  point: ScenePoint,
+  layout: MarketRowLayout,
+  bounds: MarketRoamBounds = layout.bounds,
+): ScenePoint {
+  let next = clampPoint(point, bounds);
   for (const pitch of layout.pitches) {
     if (!pointInBounds(next, pitch.amountZone, 0)) continue;
     next = {
-      x: clamp(Math.max(next.x, pitch.amountZone.maxX + 3), layout.bounds.minX, layout.bounds.maxX),
-      y: clamp(Math.min(next.y, pitch.amountZone.minY - 4), layout.bounds.minY, layout.bounds.maxY),
+      x: clamp(Math.max(next.x, pitch.amountZone.maxX + 3), bounds.minX, bounds.maxX),
+      y: clamp(Math.min(next.y, pitch.amountZone.minY - 4), bounds.minY, bounds.maxY),
     };
   }
-  return clampPoint(next, layout.bounds);
+  return clampPoint(next, bounds);
 }
 
 export function createMarketKeeper(id: MarketKeeperId, layout: MarketRowLayout, seed = 1): MarketKeeperActor {
@@ -230,22 +355,29 @@ export function planKeeperPath(
   actor: MarketKeeperActor,
   layout: MarketRowLayout,
   random: () => number = () => 0.5,
+  other: ScenePoint | null = null,
 ): ScenePoint[] {
   const personality = personalityFor(actor.id);
   const home = homeSpotForKeeper(actor.id, layout);
   const preferHome = random() < personality.homeBias || actor.trips % 3 === 2;
-  const target = preferHome ? jitterHome(home, personality, layout, random) : roamTarget(actor, personality, layout, random);
+  const raw = preferHome ? jitterHome(home, personality, layout, random) : roamTarget(actor, personality, layout, random);
+  const resolved = resolveKeeperTarget(actor, raw, other, layout);
+  const target = resolved.pause ? { x: actor.x, y: actor.y } : resolved.target;
+  const lane = groundLaneFor(layout, actor.id);
   const mid = avoidAmount(
     clampPoint(
       {
         x: (actor.x + target.x) / 2 + (random() - 0.5) * (personality.id === "flick" ? 10 : 4),
-        y: (actor.y + target.y) / 2 + (random() - 0.5) * (layout.viewport === "tile" ? 4 : 8),
+        y: (actor.y + target.y) / 2 + (random() - 0.5) * (layout.viewport === "tile" ? 3 : 5),
       },
-      layout.bounds,
+      lane,
     ),
     layout,
+    lane,
   );
-  const path = [clampPoint({ x: actor.x, y: actor.y }, layout.bounds), mid, target].map((point) => avoidAmount(point, layout));
+  const path = [clampFootToLane(actor.id, { x: actor.x, y: actor.y }, layout), mid, target].map((point) =>
+    clampFootToLane(actor.id, point, layout),
+  );
   return path;
 }
 
@@ -285,7 +417,7 @@ export function stepMarketKeeper(actor: MarketKeeperActor, dtMs: number, input: 
 }
 
 export function actorInRowBounds(actor: MarketKeeperActor, layout: MarketRowLayout): boolean {
-  return pointInBounds({ x: actor.x, y: actor.y }, layout.bounds);
+  return pointInBounds({ x: actor.x, y: actor.y }, groundLaneFor(layout, actor.id));
 }
 
 function beginTrip(
@@ -351,15 +483,17 @@ function roamTarget(
   for (let i = 0; i < 10; i += 1) {
     const angle = random() * Math.PI * 2;
     const dist = personality.tripMin + random() * (personality.tripMax - personality.tripMin);
+    const lane = groundLaneFor(layout, actor.id);
     const candidate = avoidAmount(
       clampPoint(
         {
           x: actor.x + Math.cos(angle) * dist,
           y: actor.y + Math.sin(angle) * dist * (layout.viewport === "tile" ? 0.35 : 0.55),
         },
-        layout.bounds,
+        lane,
       ),
       layout,
+      lane,
     );
     if (!pointInAmountZone(candidate, layout) && Math.hypot(candidate.x - actor.x, candidate.y - actor.y) >= personality.tripMin * 0.45) {
       return candidate;
@@ -375,30 +509,32 @@ function jitterHome(
   random: () => number,
 ): ScenePoint {
   const spread = personality.id === "barnaby" ? 5 : 8;
+  const lane = groundLaneFor(layout, personality.id);
   return avoidAmount(
     clampPoint(
       {
         x: home.x + (random() - 0.5) * spread,
         y: home.y + (random() - 0.5) * spread * 0.45,
       },
-      layout.bounds,
+      lane,
     ),
     layout,
+    lane,
   );
 }
 
 function clampActor(actor: MarketKeeperActor, layout: MarketRowLayout): MarketKeeperActor {
-  const point = avoidAmount({ x: actor.x, y: actor.y }, layout);
+  const point = clampFootToLane(actor.id, { x: actor.x, y: actor.y }, layout);
   actor.x = point.x;
   actor.y = point.y;
-  const target = avoidAmount({ x: actor.targetX, y: actor.targetY }, layout);
+  const target = clampFootToLane(actor.id, { x: actor.targetX, y: actor.targetY }, layout);
   actor.targetX = target.x;
   actor.targetY = target.y;
   return actor;
 }
 
 function avoidActorAmount(actor: MarketKeeperActor, layout: MarketRowLayout): MarketKeeperActor {
-  const point = avoidAmount({ x: actor.x, y: actor.y }, layout);
+  const point = clampFootToLane(actor.id, { x: actor.x, y: actor.y }, layout);
   actor.x = point.x;
   actor.y = point.y;
   return actor;

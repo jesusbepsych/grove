@@ -2958,9 +2958,9 @@
   border-radius: 2rem;
   padding: 1.1rem 1rem 1.25rem;
   background:
-    radial-gradient(circle at 18% 22%, rgba(122, 82, 48, 0.55) 0 10px, transparent 11px),
-    radial-gradient(circle at 62% 48%, rgba(90, 58, 34, 0.5) 0 12px, transparent 13px),
-    radial-gradient(circle at 38% 78%, rgba(132, 90, 52, 0.4) 0 9px, transparent 10px),
+    radial-gradient(circle at 18% 22%, rgba(122, 82, 48, 0.18) 0 18px, transparent 34px),
+    radial-gradient(circle at 62% 48%, rgba(90, 58, 34, 0.16) 0 20px, transparent 38px),
+    radial-gradient(circle at 38% 78%, rgba(132, 90, 52, 0.14) 0 16px, transparent 32px),
     linear-gradient(180deg, #6a452c, #4a301d 62%, #3b2616);
   box-shadow: var(--shadow-card);
   color: #f4e9d6;
@@ -3007,8 +3007,8 @@
 .market-row-ground.is-strip {
   overflow-x: auto;
   overflow-y: hidden;
-  padding-top: 4.1rem;
-  padding-bottom: 0.2rem;
+  padding-top: 0;
+  padding-bottom: 4.85rem;
 }
 
 .market-row-pitches {
@@ -3091,14 +3091,14 @@
 .market-pitch-tile {
   position: relative;
   display: flex;
-  min-height: 12rem;
+  min-height: 14rem;
   flex-direction: column;
   align-items: stretch;
   overflow: hidden;
   border-radius: 0.2rem;
   background:
-    radial-gradient(circle at 30% 40%, rgba(255, 232, 196, 0.08), transparent 42%),
-    linear-gradient(180deg, rgba(92, 62, 38, 0.35), rgba(58, 38, 24, 0.2));
+    radial-gradient(circle at 30% 40%, rgba(255, 232, 196, 0.07), transparent 46%),
+    linear-gradient(180deg, rgba(78, 52, 32, 0.72), rgba(52, 34, 22, 0.62));
   padding: 1.25rem 1.45rem 1.2rem;
 }
 
@@ -3264,7 +3264,11 @@
 
 @media (max-width: 899px) {
   .market-pitch {
-    min-height: 10.5rem;
+    min-height: 12.5rem;
+  }
+
+  .market-pitch-tile {
+    min-height: 12.5rem;
   }
 }
 

@@ -209,7 +209,7 @@ export function alignedMarketDrawRect(args: {
 
 export function marketFigureSize(id: MarketKeeperId, viewport: "desktop" | "compact" | "tile"): { width: number; height: number } {
   if (viewport === "tile") {
-    return id === "flick" ? { width: 40, height: 60 } : { width: 46, height: 48 };
+    return id === "flick" ? { width: 44, height: 64 } : { width: 46, height: 46 };
   }
   if (viewport === "compact") {
     return id === "flick" ? { width: 92, height: 138 } : { width: 86, height: 96 };

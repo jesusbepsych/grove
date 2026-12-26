@@ -70,6 +70,8 @@ const MOSS_FLIGHT_CONTENT_TOP_Y = 75;
 const MOSS_FLIGHT_CONTENT_BOTTOM_Y = 298;
 const MOSS_FLIGHT_CONTENT_LEFT_X = 21;
 const MOSS_FLIGHT_CONTENT_RIGHT_X = 297;
+const RIFFLE_WALK_BASELINE_Y = 306;
+const RIFFLE_WALK_CONTENT_TOP_Y = 21;
 
 export const BOT_SPRITE_SHEETS: Partial<Record<BotCharacterId, BotSpriteSheetConfig>> = {
   bramble: {
@@ -157,6 +159,18 @@ export const BOT_SPRITE_SHEETS: Partial<Record<BotCharacterId, BotSpriteSheetCon
       contentBottomRatio: MOSS_FLIGHT_CONTENT_BOTTOM_Y / WALK_FRAME_SIZE,
       contentLeftRatio: MOSS_FLIGHT_CONTENT_LEFT_X / WALK_FRAME_SIZE,
       contentRightRatio: MOSS_FLIGHT_CONTENT_RIGHT_X / WALK_FRAME_SIZE,
+    },
+  },
+  riffle: {
+    walk: {
+      src: "/bots/riffle-walk-sheet.webp",
+      frames: 12,
+      frameWidth: WALK_FRAME_SIZE,
+      frameHeight: WALK_FRAME_SIZE,
+      fps: 12,
+      baselineYRatio: RIFFLE_WALK_BASELINE_Y / WALK_FRAME_SIZE,
+      naturalFacing: "left",
+      contentTopRatio: RIFFLE_WALK_CONTENT_TOP_Y / WALK_FRAME_SIZE,
     },
   },
 };

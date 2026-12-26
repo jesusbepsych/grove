@@ -91,6 +91,14 @@ describe("live status payloads", () => {
     assert.equal(running.at, "2026-12-23T14:00:00.000Z");
     assert.throws(() => readBotLiveStatusWrite({ status: "running" }), /botId/);
     assert.throws(() => readBotLiveStatusWrite({ botId: "pip", status: "paused" }), /running/);
+    const shuffler = readBotLiveStatusWrite({
+      botId: "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8",
+      botName: "Bot Schedule SHUFFLER",
+      status: "running",
+      at: "2026-12-26T12:00:00.000Z",
+    });
+    assert.equal(shuffler.botId, "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8");
+    assert.equal(shuffler.botName, "Bot Schedule SHUFFLER");
   });
 
   it("marks a running row idle after the 25-minute safety timeout", () => {

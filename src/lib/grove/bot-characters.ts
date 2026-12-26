@@ -8,11 +8,12 @@ export const BOT_CHARACTER_IDS = [
   "pippin",
   "moss",
   "tallow",
+  "riffle",
 ] as const;
 
 export type BotCharacterId = (typeof BOT_CHARACTER_IDS)[number];
 
-export type BotMoteKind = "lantern" | "snip" | "spark" | "quill" | "check" | "mist" | "chime";
+export type BotMoteKind = "lantern" | "snip" | "spark" | "quill" | "check" | "mist" | "chime" | "card";
 
 export type BotCharacter = {
   id: BotCharacterId;
@@ -34,6 +35,7 @@ export const BOT_SIGNATURE_COLORS: Record<BotCharacterId, string> = {
   ledger: "#823F6D",
   tallow: "#1C7D82",
   moss: "#8CA6D4",
+  riffle: "#D9577F",
 };
 
 export const BOT_CHARACTERS: readonly BotCharacter[] = [
@@ -106,6 +108,21 @@ export const BOT_CHARACTERS: readonly BotCharacter[] = [
     mote: "chime",
     moteColor: "#c4a15a",
     auraColor: "rgba(196, 161, 90, 0.38)",
+  },
+  {
+    id: "riffle",
+    name: "Riffle",
+    title: "Jackrabbit Card-Dealer",
+    src: "/bots/riffle.webp",
+    aliases: [
+      "riffle",
+      "bot schedule shuffler",
+      "schedule shuffler",
+      "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8",
+    ],
+    mote: "card",
+    moteColor: "#d9577f",
+    auraColor: "rgba(217, 87, 127, 0.36)",
   },
 ];
 

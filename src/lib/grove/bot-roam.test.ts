@@ -38,7 +38,7 @@ function simulate(actor: BotRoamActor, steps: number, partial: Partial<BotRoamIn
 }
 
 describe("bot gait profiles", () => {
-  it("gives all seven bots distinct locomotion gaits", () => {
+  it("gives all eight bots distinct locomotion gaits", () => {
     const signatures = allGaitProfiles().map(gaitSignature);
     assert.equal(new Set(signatures).size, BOT_CHARACTER_IDS.length);
     assert.equal(BOT_GAIT_PROFILES.bramble.gait, "march");
@@ -48,9 +48,12 @@ describe("bot gait profiles", () => {
     assert.equal(BOT_GAIT_PROFILES.pippin.gait, "frog-leap");
     assert.equal(BOT_GAIT_PROFILES.moss.gait, "aerial");
     assert.equal(BOT_GAIT_PROFILES.tallow.gait, "patrol");
+    assert.equal(BOT_GAIT_PROFILES.riffle.gait, "hare-bound");
     assert.equal(BOT_GAIT_PROFILES.moss.aerial, true);
     assert.equal(BOT_GAIT_PROFILES.pippin.hopArc, true);
+    assert.equal(BOT_GAIT_PROFILES.riffle.hopArc, true);
     assert.ok(BOT_GAIT_PROFILES.snip.speed > BOT_GAIT_PROFILES.tallow.speed);
+    assert.ok(BOT_GAIT_PROFILES.riffle.speed > BOT_GAIT_PROFILES.ember.speed);
     assert.ok(BOT_GAIT_PROFILES.ledger.speed < BOT_GAIT_PROFILES.ember.speed);
   });
 });

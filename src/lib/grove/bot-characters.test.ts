@@ -26,10 +26,11 @@ const EXPECTED_HASHES: Record<string, string> = {
   "pippin.webp": "992666e857a0d7f3a3c1f485f780848b215f25e077403c045a4ee12e94017c63",
   "moss.webp": "eb3355f23319011b2f748ad0d82e51b559d3ba73054237f19099cd0fc78c6b36",
   "tallow.webp": "e558fb67fcf9cde222d49b350f90b9d4975a27e7d6290af7c7e03806435f6e5e",
+  "riffle.webp": "5618b10675597188359d80f8cf2eb19792ac9003e3e6ee8bc5fe8134f2d02b10",
 };
 
 describe("illustrated bot characters", () => {
-  it("maps the seven Grove production bots to their original illustrated cast", () => {
+  it("maps the eight Grove production bots to their original illustrated cast", () => {
     assert.equal(resolveBotCharacter("Dashboard PRODUCTION3").id, "bramble");
     assert.equal(resolveBotCharacter({ name: "Dashboard PRODUCTION3", id: "dash" }).id, "bramble");
     assert.equal(resolveBotCharacter("dashboard").id, "bramble");
@@ -62,9 +63,15 @@ describe("illustrated bot characters", () => {
     assert.equal(resolveBotCharacter("Grok Bot").id, "tallow");
     assert.equal(resolveBotCharacter("grok").id, "tallow");
     assert.equal(resolveBotCharacter("tallow").id, "tallow");
+
+    assert.equal(resolveBotCharacter("Bot Schedule SHUFFLER").id, "riffle");
+    assert.equal(resolveBotCharacter("schedule shuffler").id, "riffle");
+    assert.equal(resolveBotCharacter("riffle").id, "riffle");
+    assert.equal(resolveBotCharacter({ name: "Bot Schedule SHUFFLER", id: "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8" }).id, "riffle");
+    assert.equal(resolveBotCharacter({ grokId: "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8" }).id, "riffle");
   });
 
-  it("deterministically assigns unknown and seed bots to one of the seven characters", () => {
+  it("deterministically assigns unknown and seed bots to one of the eight characters", () => {
     const seeds = ["Pip", "Mara", "Otto", "Nia", "Lumen", "Sol", "New Bot"];
     const ids = new Set(BOT_CHARACTERS.map((character) => character.id));
     for (const name of seeds) {
@@ -72,7 +79,7 @@ describe("illustrated bot characters", () => {
       const second = resolveBotCharacter({ name, id: name.toLowerCase() });
       assert.equal(first.id, second.id);
       assert.equal(ids.has(first.id), true);
-      assert.match(first.src, /^\/bots\/(bramble|snip|ember|ledger|pippin|moss|tallow)\.webp$/);
+      assert.match(first.src, /^\/bots\/(bramble|snip|ember|ledger|pippin|moss|tallow|riffle)\.webp$/);
     }
     assert.equal(resolveBotCharacter("Pip").id, resolveBotCharacter({ name: "Pip" }).id);
   });
@@ -97,6 +104,7 @@ describe("illustrated bot characters", () => {
       ledger: "#823F6D",
       tallow: "#1C7D82",
       moss: "#8CA6D4",
+      riffle: "#D9577F",
     });
     assert.equal(new Set(Object.values(BOT_SIGNATURE_COLORS)).size, BOT_CHARACTER_IDS.length);
     for (const id of BOT_CHARACTER_IDS) {

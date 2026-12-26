@@ -34,13 +34,15 @@ function maxDisplacement(rest: Float32Array, deformed: Float32Array, predicate?:
 }
 
 describe("bot rig map", () => {
-  it("covers all seven locked Grove characters with the verified sprite metrics", () => {
+  it("covers all eight locked Grove characters with the verified sprite metrics", () => {
     assert.equal(BOT_RIG_MAP.version, 1);
     assert.deepEqual(Object.keys(BOT_RIGS).sort(), [...BOT_CHARACTER_IDS].sort());
     assert.equal(BOT_RIGS.bramble.width, 490);
     assert.equal(BOT_RIGS.bramble.height, 512);
     assert.equal(BOT_RIGS.snip.width, 512);
     assert.equal(BOT_RIGS.tallow.height, 502);
+    assert.equal(BOT_RIGS.riffle.width, 433);
+    assert.equal(BOT_RIGS.riffle.height, 512);
     assert.equal(BOT_RIGS.moss.hovering, true);
     assert.equal(BOT_RIGS.moss.feetPinY, null);
     assert.equal(BOT_RIGS.ledger.eyes.preserveGlasses, true);
@@ -80,11 +82,15 @@ describe("bot rig map", () => {
       BOT_RIGS.tallow.secondary.map((part) => part.name),
       ["bell", "scarf", "shellGears"],
     );
+    assert.deepEqual(
+      BOT_RIGS.riffle.secondary.map((part) => part.name),
+      ["watch", "cards", "ears"],
+    );
   });
 });
 
 describe("mesh weights", () => {
-  it("keeps every precomputed weight inside 0..1 for all seven rigs", () => {
+  it("keeps every precomputed weight inside 0..1 for all eight rigs", () => {
     const mesh = buildMesh(20);
     assert.equal(mesh.vertexCount, 21 * 21);
     assert.equal(mesh.indices.length, 20 * 20 * 6);
@@ -190,6 +196,8 @@ describe("personality tap reactions and gaits", () => {
     assert.equal(tapReactionsFor("pippin")[0].id, "spring-leap");
     assert.equal(tapReactionsFor("moss")[0].id, "wing-burst");
     assert.equal(tapReactionsFor("tallow")[0].id, "bell-stomp");
+    assert.equal(tapReactionsFor("riffle")[0].id, "card-shuffle");
+    assert.equal(tapReactionsFor("riffle")[1].id, "watch-check");
   });
 
   it("samples character gaits with locomotion squash, hop, and loosened foot pins", () => {

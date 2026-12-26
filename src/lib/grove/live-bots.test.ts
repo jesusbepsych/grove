@@ -206,6 +206,36 @@ describe("live snapshot mapping", () => {
     assert.equal(bot?.routinesCompleted, 4);
     assert.equal(bot?.reports[0]?.summary, "Dashboard PRODUCTION3 had a manual session.");
   });
+
+  it("maps Bot Schedule SHUFFLER even when it has no routines yet", () => {
+    const snapshot: GrokBotsSnapshot = {
+      lastSyncedAt: "2026-12-26T12:00:00.000Z",
+      lastStatus: "ok",
+      lastError: null,
+      bots: [
+        {
+          id: "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8",
+          name: "Bot Schedule SHUFFLER",
+          connected: true,
+          internal: false,
+          present: true,
+          firstSeenAt: "2026-12-26T12:00:00.000Z",
+          lastSeenAt: "2026-12-26T12:00:00.000Z",
+          descriptor: null,
+        },
+      ],
+      routines: [],
+      runs: [],
+      actions: [],
+      messages: [],
+    };
+    const [bot] = mapLiveBots(snapshot);
+    assert.equal(bot?.id, "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8");
+    assert.equal(bot?.name, "Bot Schedule SHUFFLER");
+    assert.equal(bot?.grokId, "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8");
+    assert.equal(bot?.routines.length, 0);
+    assert.equal(bot?.live, true);
+  });
 });
 
 describe("sample Sol visibility", () => {

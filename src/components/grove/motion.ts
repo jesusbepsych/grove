@@ -66,6 +66,7 @@ const ROBOT_CADENCE: Record<string, RobotCadence> = {
   pippin: { breath: 1.55, bob: 1.48, lean: 2.0, hop: 1.55, float: 0.2 },
   moss: { breath: 0.92, bob: 0.74, lean: 1.3, hop: 0.38, float: 1.7 },
   tallow: { breath: 0.52, bob: 0.28, lean: 0.7, hop: 0.16, float: 0 },
+  riffle: { breath: 1.72, bob: 1.64, lean: 2.2, hop: 1.28, float: 0.08 },
 };
 
 type Level = "calm" | "light" | "busy" | "emergency";

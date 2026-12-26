@@ -70,6 +70,15 @@ describe("rosterGridPlacement", () => {
     assert.equal(rosterRowsArePacked(placed, 3), true);
   });
 
+  it("packs eight roster cards across 1, 2, and 3 columns without leftover holes", () => {
+    for (const columns of [1, 2, 3] as const) {
+      const placed = rosterGridPlacement(8, null, columns);
+      assert.equal(placed.length, 8);
+      assert.equal(rosterRowsArePacked(placed, columns), true);
+      assert.equal(placed[7]?.row, Math.ceil(8 / columns));
+    }
+  });
+
   it("keeps an expanded card in its original cell without spanning or reordering neighbors", () => {
     const collapsed = rosterGridPlacement(6, null, 3);
     const expandedFirst = rosterGridPlacement(6, 0, 3);

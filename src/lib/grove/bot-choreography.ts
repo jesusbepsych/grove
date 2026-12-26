@@ -2,7 +2,7 @@ import { BOT_CHARACTER_IDS, type BotCharacterId } from "./bot-characters.ts";
 import { isBotCharacterId, type BotTapSample } from "./bot-rigs.ts";
 import type { BotGaitKind, BotRoamMode, BotRoamStage } from "./bot-roam.ts";
 
-export type BotParticleKind = "dust" | "glint" | "ember" | "shimmer" | "puff" | "pollen" | "gear";
+export type BotParticleKind = "dust" | "glint" | "ember" | "shimmer" | "puff" | "pollen" | "gear" | "card";
 
 export type BotInspectKind = "look" | "inspect" | "emote";
 
@@ -201,6 +201,22 @@ export const BOT_PERSONALITY_MOTION: Record<BotCharacterId, BotPersonalityMotion
       { id: "gate", x: 28, y: 84, inspect: "look", emote: "All quiet." },
       { id: "bell-post", x: 52, y: 84, inspect: "emote", emote: "Chime." },
       { id: "wall", x: 74, y: 84, inspect: "inspect", emote: "Holding." },
+    ],
+  },
+  riffle: {
+    id: "riffle",
+    gait: "hare-bound",
+    particle: "card",
+    anticipateMs: 140,
+    inspectMs: [360, 620],
+    turnMs: 110,
+    inspectChance: 0.54,
+    breathPeriod: 2.6,
+    swayPeriod: 3.4,
+    landmarks: [
+      { id: "felt", x: 26, y: 84, inspect: "inspect", emote: "Cut the deck." },
+      { id: "watch-post", x: 50, y: 84, inspect: "look", emote: "On the tick." },
+      { id: "shoe", x: 74, y: 84, inspect: "emote", emote: "Shuffle up." },
     ],
   },
 };
@@ -488,6 +504,45 @@ export const BOT_TAP_CUES: Record<BotCharacterId, readonly [BotPerformanceCue, B
       ],
     ),
   ],
+  riffle: [
+    tapCue(
+      "card-shuffle",
+      "Card-Shuffle Flourish",
+      0.9,
+      { crouch: 0, riffle: 0.18, fan: 0.42, settle: 0.72 },
+      { at: "riffle", kind: "card" },
+      { at: "fan", text: "Shuffle." },
+      [
+        tween(0, "perf", 0.12, "power2.in", { squashY: 0.92, pinScale: 0.28 }),
+        tween("crouch", "stage", 0.12, "power2.in", { dy: 3, scaleY: 0.94 }),
+        tween("riffle", "perf", 0.16, "power3.out", { hop: 0.024, sec1: 2.3, squashY: 1.04, headAngle: 0.05 }),
+        tween("riffle", "stage", 0.14, "back.out(1.7)", { dy: -6, rotation: -6, scaleX: 1.04 }),
+        tween("riffle", "fx", 0.2, "power2.out", { fx: 1 }),
+        tween("fan", "perf", 0.18, "elastic.out(1, 0.48)", { sec1: 2.0, sec2: 1.5, lookX: 0.01 }),
+        tween("fan", "stage", 0.16, "sine.inOut", { rotation: 5, dy: -2 }),
+        tween("settle", "stage", 0.16, "power3.out", { dx: 0, dy: 0, rotation: 0, scaleX: 1, scaleY: 1 }),
+        tween("settle", "perf", 0.16, "sine.inOut", { squashY: 1, hop: 0, sec1: 0, sec2: 0, lookX: 0, headAngle: 0, pinScale: 1 }),
+      ],
+    ),
+    tapCue(
+      "watch-check",
+      "Pocket-Watch Check",
+      0.96,
+      { lift: 0, glance: 0.24, tick: 0.52, settle: 0.78 },
+      { at: "tick", kind: "card" },
+      { at: "glance", text: "On time." },
+      [
+        tween(0, "perf", 0.16, "sine.inOut", { squashY: 0.97, pinScale: 0.6 }),
+        tween("lift", "perf", 0.2, "power3.out", { sec0: 2.1, lookY: 0.01, hop: 0.008 }),
+        tween("lift", "stage", 0.18, "sine.inOut", { dy: -2, rotation: -3 }),
+        tween("glance", "perf", 0.22, "sine.inOut", { headAngle: -0.08, lookX: -0.012, sec0: 1.6 }),
+        tween("tick", "fx", 0.2, "power2.out", { fx: 1 }),
+        tween("tick", "perf", 0.14, "back.out(1.4)", { headAngle: 0.04, sec2: 1.2 }),
+        tween("settle", "stage", 0.16, "power3.out", { dy: 0, rotation: 0 }),
+        tween("settle", "perf", 0.16, "sine.inOut", { squashY: 1, hop: 0, lookX: 0, lookY: 0, headAngle: 0, sec0: 0, sec2: 0, pinScale: 1 }),
+      ],
+    ),
+  ],
 };
 
 function shortCue(
@@ -544,6 +599,12 @@ export const BOT_DEPART_CUES: Record<BotCharacterId, BotPerformanceCue> = {
     tween("brace", "stage", 0.14, "power2.in", { dy: 2, scaleY: 0.96 }),
     tween("step", "stage", 0.14, "power3.out", { dy: 0, scaleY: 1 }),
     tween("step", "perf", 0.14, "power3.out", { squashY: 1, pinScale: 0.45 }),
+  ]),
+  riffle: shortCue("riffle-depart", "Hare coil", "depart", 0.16, { coil: 0, bound: 0.08 }, [
+    tween(0, "perf", 0.07, "power2.in", { squashY: 0.88, pinScale: 0.24 }),
+    tween("coil", "stage", 0.07, "power2.in", { dy: 4, scaleY: 0.9, scaleX: 1.06 }),
+    tween("bound", "stage", 0.08, "power3.out", { dy: -5, scaleY: 1.06, scaleX: 0.96 }),
+    tween("bound", "perf", 0.08, "power3.out", { squashY: 1.05, hop: 0.028, pinScale: 0.22 }),
   ]),
 };
 
@@ -640,6 +701,19 @@ export const BOT_ARRIVE_CUES: Record<BotCharacterId, BotPerformanceCue> = {
     ],
     { at: "gear", kind: "gear" },
   ),
+  riffle: shortCue(
+    "riffle-arrive",
+    "Bound land",
+    "arrive",
+    0.26,
+    { land: 0, card: 0.1 },
+    [
+      tween(0, "stage", 0.1, "power3.in", { dy: 4, scaleY: 0.88, scaleX: 1.08 }),
+      tween("card", "fx", 0.14, "power2.out", { fx: 1 }),
+      tween("card", "stage", 0.14, "elastic.out(1, 0.52)", { dy: 0, scaleY: 1, scaleX: 1 }),
+    ],
+    { at: "card", kind: "card" },
+  ),
 };
 
 export const BOT_ROUTINE_CUES: Record<BotCharacterId, BotPerformanceCue> = {
@@ -679,6 +753,11 @@ export const BOT_ROUTINE_CUES: Record<BotCharacterId, BotPerformanceCue> = {
     tween("chime", "perf", 0.28, "power3.out", { sec0: 1.5, hop: 0.006 }),
     tween(1.0, "perf", 0.25, "sine.inOut", { sec0: 0, sec2: 0, squashY: 1, hop: 0 }),
   ]),
+  riffle: shortCue("riffle-routine", "Deck riffle", "routine", 0.92, { cut: 0, deal: 0.4 }, [
+    tween(0, "perf", 0.22, "sine.inOut", { sec1: 1.4, lookY: 0.008 }),
+    tween("deal", "perf", 0.22, "back.out(1.35)", { sec0: 1.3, sec2: 1.1, hop: 0.01 }),
+    tween(0.7, "perf", 0.22, "sine.inOut", { sec0: 0, sec1: 0, sec2: 0, lookY: 0, hop: 0 }),
+  ]),
 };
 
 export const BOT_TURN_CUES: Record<BotCharacterId, BotPerformanceCue> = {
@@ -711,6 +790,10 @@ export const BOT_TURN_CUES: Record<BotCharacterId, BotPerformanceCue> = {
   tallow: shortCue("tallow-turn", "Slow pivot", "turn", 0.24, { pivot: 0 }, [
     tween(0, "stage", 0.12, "sine.inOut", { scaleX: 0.92, rotation: 2 }),
     tween(0.12, "stage", 0.12, "sine.inOut", { scaleX: 1, rotation: 0 }),
+  ]),
+  riffle: shortCue("riffle-turn", "Hare pivot", "turn", 0.12, { pivot: 0 }, [
+    tween(0, "stage", 0.06, "power2.in", { scaleX: 0.78, dy: 2, rotation: 7 }),
+    tween(0.06, "stage", 0.06, "back.out(1.7)", { scaleX: 1, dy: 0, rotation: 0 }),
   ]),
 };
 

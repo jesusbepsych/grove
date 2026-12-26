@@ -53,6 +53,18 @@ describe("dispatch payloads", () => {
     });
     assert.equal(push.dispatches[0]?.id, "pip:pip-brief:2026-12-23T14:00:00.000Z");
     assert.equal(push.dispatches[0]?.bodyMarkdown, "# Brief\n\nKept **every** line.\n");
+    const shuffler = readDispatchSync({
+      dispatches: [
+        {
+          botId: "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8",
+          botName: "Bot Schedule SHUFFLER",
+          runAt: "2026-12-26T12:00:00.000Z",
+          bodyMarkdown: "Times shuffled.",
+        },
+      ],
+    });
+    assert.equal(shuffler.dispatches[0]?.botId, "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8");
+    assert.equal(shuffler.dispatches[0]?.botName, "Bot Schedule SHUFFLER");
     assert.equal(
       dispatchIdFor({ id: "pip:run-9", botId: "pip", runAt: "2026-12-23T14:00:00.000Z" }),
       "pip:run-9",

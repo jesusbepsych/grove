@@ -54,7 +54,7 @@ function assertWalkSheetAsset(file: string, hash: string) {
 }
 
 describe("bot sprite-sheet registry", () => {
-  it("configures all 7 Grove bots' approved 12-frame walk sheets", () => {
+  it("configures all 8 Grove bots' approved 12-frame walk sheets", () => {
     const bramble = botWalkClipFor("bramble");
     assert.ok(bramble);
     assert.equal(bramble.src, "/bots/bramble-walk-sheet.webp");
@@ -146,13 +146,26 @@ describe("bot sprite-sheet registry", () => {
     assert.equal(botWalkSheetSrc("moss", { baseUrl: "/" }), "/bots/moss-walk-sheet.webp");
     assert.equal(botWalkSheetSrc("moss", { baseUrl: "/grove/" }), "/grove/bots/moss-walk-sheet.webp");
 
+    const riffle = botWalkClipFor("riffle");
+    assert.ok(riffle);
+    assert.equal(riffle.src, "/bots/riffle-walk-sheet.webp");
+    assert.equal(riffle.frames, 12);
+    assert.equal(riffle.frameWidth, 320);
+    assert.equal(riffle.frameHeight, 320);
+    assert.equal(riffle.fps, 12);
+    assert.equal(riffle.naturalFacing, "left");
+    assert.equal(riffle.baselineYRatio, 306 / 320);
+    assert.ok(riffle.baselineYRatio > 0.95 && riffle.baselineYRatio < 0.96);
+    assert.equal(botWalkSheetSrc("riffle", { baseUrl: "/" }), "/bots/riffle-walk-sheet.webp");
+    assert.equal(botWalkSheetSrc("riffle", { baseUrl: "/grove/" }), "/grove/bots/riffle-walk-sheet.webp");
+
     for (const id of BOT_CHARACTER_IDS) {
       assert.ok(botSpriteSheetFor(id), id);
       assert.ok(botWalkClipFor(id), id);
       assert.ok(botWalkSheetSrc(id), id);
     }
-    assert.deepEqual(Object.keys(BOT_SPRITE_SHEETS), ["bramble", "ember", "pippin", "snip", "ledger", "tallow", "moss"]);
-    assert.equal(BOT_CHARACTER_IDS.length, 7);
+    assert.deepEqual(Object.keys(BOT_SPRITE_SHEETS), ["bramble", "ember", "pippin", "snip", "ledger", "tallow", "moss", "riffle"]);
+    assert.equal(BOT_CHARACTER_IDS.length, 8);
   });
 
   it("keeps the approved transparent walk sheets on disk at 3840×320", () => {
@@ -163,6 +176,7 @@ describe("bot sprite-sheet registry", () => {
     assertWalkSheetAsset("ledger-walk-sheet.webp", "79c07938aa02b63862933e64cb11fe9bc18bfbae9156930d1d56bf80ec0e1f47");
     assertWalkSheetAsset("tallow-walk-sheet.webp", "de6d7ba82d67e918c308532557fea2f817ba920b49b31ff79e586cc46cbcce7b");
     assertWalkSheetAsset("moss-walk-sheet.webp", "0073c03d2e2602844caa667b69db5887da229704e521283692b48176f83d87ec");
+    assertWalkSheetAsset("riffle-walk-sheet.webp", "6c71f9520405166c1de0cfa05d662482aa7f677b6c1e985feb29e2efc8be132a");
   });
 });
 
@@ -196,7 +210,7 @@ describe("sprite-sheet frame math", () => {
     assert.deepEqual(rect, { sx: 1600, sy: 0, sw: 320, sh: 320 });
     assert.deepEqual(spriteFrameSourceRect(clip, 12), { sx: 0, sy: 0, sw: 320, sh: 320 });
 
-    for (const characterId of ["pippin", "snip", "ledger", "moss"] as const) {
+    for (const characterId of ["pippin", "snip", "ledger", "moss", "riffle"] as const) {
       const walk = botWalkClipFor(characterId)!;
       let walkPhase = 0;
       walkPhase = advanceWalkPhase(walkPhase, 1 / 12, 12);
@@ -237,11 +251,13 @@ describe("sprite-sheet frame math", () => {
     const ledger = botWalkClipFor("ledger")!;
     const tallow = botWalkClipFor("tallow")!;
     const moss = botWalkClipFor("moss")!;
+    const riffle = botWalkClipFor("riffle")!;
     assert.equal(pippin.naturalFacing, "left");
     assert.equal(snip.naturalFacing, "right");
     assert.equal(ledger.naturalFacing, "left");
     assert.equal(tallow.naturalFacing, "left");
     assert.equal(moss.naturalFacing, "left");
+    assert.equal(riffle.naturalFacing, "left");
     assert.equal(walkSheetFlipX(pippin.naturalFacing, 1), -1);
     assert.equal(walkSheetFlipX(pippin.naturalFacing, -1), 1);
     assert.equal(walkSheetLocalFlip(pippin.naturalFacing), -1);
@@ -257,10 +273,13 @@ describe("sprite-sheet frame math", () => {
     assert.equal(walkSheetFlipX(moss.naturalFacing, 1), -1);
     assert.equal(walkSheetFlipX(moss.naturalFacing, -1), 1);
     assert.equal(walkSheetLocalFlip(moss.naturalFacing), -1);
+    assert.equal(walkSheetFlipX(riffle.naturalFacing, 1), -1);
+    assert.equal(walkSheetFlipX(riffle.naturalFacing, -1), 1);
+    assert.equal(walkSheetLocalFlip(riffle.naturalFacing), -1);
   });
 
   it("aligns configured walk feet and visual height to each idle contain frame", () => {
-    for (const characterId of ["bramble", "ember", "pippin", "snip", "ledger", "tallow"] as const) {
+    for (const characterId of ["bramble", "ember", "pippin", "snip", "ledger", "tallow", "riffle"] as const) {
       const clip = botWalkClipFor(characterId)!;
       const rig = getBotRig(characterId);
       const canvas = 200;
@@ -334,6 +353,8 @@ describe("sprite-sheet fallback", () => {
     assert.equal(walkSheetFallbackReason(decision({ characterId: "tallow" })), null);
     assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss" })), true);
     assert.equal(walkSheetFallbackReason(decision({ characterId: "moss" })), null);
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "riffle" })), true);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "riffle" })), null);
   });
 
   it("falls back to FluidBotCanvas while loading, idle, tiny, reduced-motion, or unconfigured", () => {
@@ -380,6 +401,14 @@ describe("sprite-sheet fallback", () => {
     assert.equal(walkSheetFallbackReason(decision({ characterId: "moss", reducedMotion: true })), "reduced-motion");
     assert.equal(shouldPlayWalkSheet(decision({ characterId: "moss", roamStage: "chip", sizePx: 24 })), false);
     assert.equal(walkSheetFallbackReason(decision({ characterId: "moss", roamStage: "chip", sizePx: 24 })), "tiny");
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "riffle", sheetLoaded: false })), false);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "riffle", sheetLoaded: false })), "loading");
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "riffle", mode: "idle" })), false);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "riffle", mode: "idle" })), "idle-rig");
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "riffle", reducedMotion: true })), false);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "riffle", reducedMotion: true })), "reduced-motion");
+    assert.equal(shouldPlayWalkSheet(decision({ characterId: "riffle", roamStage: "chip", sizePx: 24 })), false);
+    assert.equal(walkSheetFallbackReason(decision({ characterId: "riffle", roamStage: "chip", sizePx: 24 })), "tiny");
   });
 
   it("crossfades walk-sheet opacity without overshooting", () => {

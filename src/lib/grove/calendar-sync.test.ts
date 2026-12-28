@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { bearerMatches } from "./calendar-sync-auth.ts";
-import { normalizeAllDayRange, readSyncPush } from "./calendar-sync.ts";
+import { normalizeAllDayRange, readSyncPush, requireMutationTimes } from "./calendar-sync.ts";
 
 describe("calendar sync contract", () => {
   it("keeps an all-day civil range without shifting the date", () => {
@@ -86,6 +86,22 @@ describe("calendar sync contract", () => {
     assert.equal(bearerMatches("Bearer grove-secret", "grove-secret"), true);
     assert.equal(bearerMatches("Bearer other-secret", "grove-secret"), false);
     assert.equal(bearerMatches(null, "grove-secret"), false);
+  });
+
+  it("requires trimmed start and end times before a mutation is queued", () => {
+    assert.deepEqual(requireMutationTimes(false, " 2026-12-21T18:00:00.000Z ", "2026-12-21T19:00:00.000Z"), {
+      start: "2026-12-21T18:00:00.000Z",
+      end: "2026-12-21T19:00:00.000Z",
+    });
+    assert.deepEqual(requireMutationTimes(true, "2026-12-21", "2026-12-22"), {
+      start: "2026-12-21",
+      end: "2026-12-22",
+    });
+    assert.throws(() => requireMutationTimes(false, "", "2026-12-21T19:00:00.000Z"), /required/);
+    assert.throws(() => requireMutationTimes(false, "2026-12-21T18:00:00.000Z", "   "), /required/);
+    assert.throws(() => requireMutationTimes(true, "2026-12-21", ""), /required/);
+    assert.throws(() => requireMutationTimes(false, "not-a-time", "2026-12-21T19:00:00.000Z"), /timestamps/);
+    assert.throws(() => requireMutationTimes(true, "2026-12-21T00:00:00.000Z", "2026-12-22"), /YYYY-MM-DD/);
   });
 });
 
@@ -636,6 +652,172 @@ describe("calendar sync store", () => {
     assert.equal(original?.colorId, "2");
     assert.equal(inherited?.colorId, "2");
     assert.equal(inherited?.color, "#7ae7bf");
+    store.setCalendarSqlForTests(null);
+    await pg.close();
+  });
+
+  it("returns start, end, startTime, and endTime on queued create and update mutations", async () => {
+    const { store, pg } = await openCalendarStore();
+    await store.applyRoutinePush({
+      syncedAt: "2026-12-21T15:00:00.000Z",
+      windowStart: "2026-12-01T00:00:00.000Z",
+      windowEnd: "2027-01-01T00:00:00.000Z",
+      calendars: [{ id: "primary", summary: "Home", primary: true, selected: true }],
+      events: [],
+      ackMutations: [],
+    });
+    await store.claimCalendarOwner("user:test");
+
+    const timedCreate = await store.queueLocalMutation("user:test", "create", {
+      title: "Timed create",
+      calendarId: "primary",
+      allDay: false,
+      start: "2026-12-21T18:00:00.000Z",
+      end: "2026-12-21T19:00:00.000Z",
+    });
+    const allDayCreate = await store.queueLocalMutation("user:test", "create", {
+      title: "All-day create",
+      calendarId: "primary",
+      allDay: true,
+      start: "2026-12-22",
+      end: "2026-12-23",
+    });
+
+    let pull = await store.readRoutinePull();
+    const timedCreated = pull.pendingMutations.find((item) => item.id === timedCreate.mutationId);
+    assert.equal(timedCreated?.action, "create");
+    assert.equal(timedCreated?.payload.start, "2026-12-21T18:00:00.000Z");
+    assert.equal(timedCreated?.payload.end, "2026-12-21T19:00:00.000Z");
+    assert.equal(timedCreated?.payload.startTime, "2026-12-21T18:00:00.000Z");
+    assert.equal(timedCreated?.payload.endTime, "2026-12-21T19:00:00.000Z");
+    const allDayCreated = pull.pendingMutations.find((item) => item.id === allDayCreate.mutationId);
+    assert.equal(allDayCreated?.action, "create");
+    assert.equal(allDayCreated?.payload.start, "2026-12-22");
+    assert.equal(allDayCreated?.payload.end, "2026-12-23");
+    assert.equal(allDayCreated?.payload.startTime, "2026-12-22");
+    assert.equal(allDayCreated?.payload.endTime, "2026-12-23");
+
+    const timedUpdate = await store.queueLocalMutation(
+      "user:test",
+      "update",
+      {
+        title: "Timed create",
+        calendarId: "primary",
+        allDay: false,
+        start: "2026-12-21T20:00:00.000Z",
+        end: "2026-12-21T21:00:00.000Z",
+      },
+      timedCreate.eventId,
+    );
+    const allDayUpdate = await store.queueLocalMutation(
+      "user:test",
+      "update",
+      {
+        title: "All-day create",
+        calendarId: "primary",
+        allDay: true,
+        start: "2026-12-24",
+        end: "2026-12-25",
+      },
+      allDayCreate.eventId,
+    );
+
+    pull = await store.readRoutinePull();
+    const timedUpdated = pull.pendingMutations.find((item) => item.id === timedUpdate.mutationId);
+    assert.equal(timedUpdated?.action, "update");
+    assert.equal(timedUpdated?.payload.start, "2026-12-21T20:00:00.000Z");
+    assert.equal(timedUpdated?.payload.end, "2026-12-21T21:00:00.000Z");
+    assert.equal(timedUpdated?.payload.startTime, "2026-12-21T20:00:00.000Z");
+    assert.equal(timedUpdated?.payload.endTime, "2026-12-21T21:00:00.000Z");
+    const allDayUpdated = pull.pendingMutations.find((item) => item.id === allDayUpdate.mutationId);
+    assert.equal(allDayUpdated?.action, "update");
+    assert.equal(allDayUpdated?.payload.start, "2026-12-24");
+    assert.equal(allDayUpdated?.payload.end, "2026-12-25");
+    assert.equal(allDayUpdated?.payload.startTime, "2026-12-24");
+    assert.equal(allDayUpdated?.payload.endTime, "2026-12-25");
+
+    store.setCalendarSqlForTests(null);
+    await pg.close();
+  });
+
+  it("rejects create and update attempts when start or end is missing or empty", async () => {
+    const { store, pg } = await openCalendarStore();
+    await store.applyRoutinePush({
+      syncedAt: "2026-12-21T15:00:00.000Z",
+      windowStart: "2026-12-01T00:00:00.000Z",
+      windowEnd: "2027-01-01T00:00:00.000Z",
+      calendars: [{ id: "primary", summary: "Home", primary: true, selected: true }],
+      events: [],
+      ackMutations: [],
+    });
+    await store.claimCalendarOwner("user:test");
+
+    await assert.rejects(
+      () =>
+        store.queueLocalMutation("user:test", "create", {
+          title: "Missing start",
+          calendarId: "primary",
+          allDay: false,
+          start: "",
+          end: "2026-12-21T19:00:00.000Z",
+        }),
+      /required/,
+    );
+    await assert.rejects(
+      () =>
+        store.queueLocalMutation("user:test", "create", {
+          title: "Missing end",
+          calendarId: "primary",
+          allDay: true,
+          start: "2026-12-21",
+          end: "   ",
+        }),
+      /required/,
+    );
+
+    const created = await store.queueLocalMutation("user:test", "create", {
+      title: "Keep me",
+      calendarId: "primary",
+      allDay: false,
+      start: "2026-12-21T18:00:00.000Z",
+      end: "2026-12-21T19:00:00.000Z",
+    });
+    await assert.rejects(
+      () =>
+        store.queueLocalMutation(
+          "user:test",
+          "update",
+          {
+            title: "Keep me",
+            calendarId: "primary",
+            allDay: false,
+            start: "2026-12-21T18:00:00.000Z",
+            end: "",
+          },
+          created.eventId,
+        ),
+      /required/,
+    );
+    await assert.rejects(
+      () =>
+        store.queueLocalMutation(
+          "user:test",
+          "update",
+          {
+            title: "Keep me",
+            calendarId: "primary",
+            allDay: false,
+            start: "",
+            end: "2026-12-21T19:00:00.000Z",
+          },
+          created.eventId,
+        ),
+      /required/,
+    );
+
+    const pull = await store.readRoutinePull();
+    assert.equal(pull.pendingMutations.length, 1);
+    assert.equal(pull.pendingMutations[0]?.id, created.mutationId);
     store.setCalendarSqlForTests(null);
     await pg.close();
   });

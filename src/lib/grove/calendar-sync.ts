@@ -1,5 +1,7 @@
 import { addCalendarDays, isDateOnly, parseGoogleEventColorId } from "./google-calendar.ts";
 
+const CIVIL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 export type SyncCalendarInput = {
   id: string;
   summary: string;
@@ -38,11 +40,42 @@ export type SyncPush = {
   ackMutations: AckMutation[];
 };
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 export function civilDate(value: string): string | null {
   const day = value.slice(0, 10);
-  return DATE.test(day) ? day : null;
+  return CIVIL_DATE.test(day) ? day : null;
+}
+
+function isRealCivilDate(value: string): boolean {
+  if (!CIVIL_DATE.test(value)) return false;
+  const [year, month, day] = value.split("-").map((part) => Number(part));
+  const utc = new Date(Date.UTC(year || 1970, (month || 1) - 1, day || 1));
+  return utc.getUTCFullYear() === year && utc.getUTCMonth() === (month || 1) - 1 && utc.getUTCDate() === day;
+}
+
+function trimmedTime(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/**
+ * Require non-empty start/end times before a create or update is queued.
+ * Timed events need parseable timestamps; all-day events need YYYY-MM-DD dates.
+ */
+export function requireMutationTimes(
+  allDay: boolean,
+  start: unknown,
+  end: unknown,
+): { start: string; end: string } {
+  const startText = trimmedTime(start);
+  const endText = trimmedTime(end);
+  if (!startText || !endText) throw new Error("Start and end times are required.");
+  if (allDay) {
+    if (!isRealCivilDate(startText) || !isRealCivilDate(endText)) {
+      throw new Error("All-day events need YYYY-MM-DD start and end dates.");
+    }
+  } else if (!Number.isFinite(Date.parse(startText)) || !Number.isFinite(Date.parse(endText))) {
+    throw new Error("Timed events need valid start and end timestamps.");
+  }
+  return { start: startText, end: endText };
 }
 
 /** Keep an all-day exclusive end on the civil calendar, with no timezone shift. */

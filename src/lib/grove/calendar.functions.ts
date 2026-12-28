@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import type { GEvent } from "./types";
 import { asRecord, parseGoogleEventColorId, text, type GoogleCalendarInfo } from "./google-calendar";
 import type { EventDraft, FailedMutation } from "./calendar-store.server";
+import { requireMutationTimes } from "./calendar-sync";
 import type { ManualSyncTriggerResult } from "./calendar-sync-trigger";
 
 export type { GoogleCalendarInfo };
@@ -33,15 +34,15 @@ function readDraft(input: unknown): EventDraft {
   const record = asRecord(input);
   const title = text(record?.title);
   const calendarId = text(record?.calendarId);
-  const start = text(record?.start);
-  const end = text(record?.end) || start;
-  if (!title || !calendarId || !start) throw new Error("Title, calendar, and start are required.");
+  if (!title || !calendarId) throw new Error("Title, calendar, and start are required.");
+  const allDay = record?.allDay === true;
+  const times = requireMutationTimes(allDay, record?.start, record?.end);
   return {
     title,
     calendarId,
-    allDay: record?.allDay === true,
-    start,
-    end,
+    allDay,
+    start: times.start,
+    end: times.end,
     location: text(record?.location) || undefined,
     description: text(record?.description) || undefined,
     colorId: record && "colorId" in record ? (parseGoogleEventColorId(record.colorId) ?? null) : undefined,

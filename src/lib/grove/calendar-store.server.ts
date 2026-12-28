@@ -43,6 +43,7 @@ import {
 import {
   eventOverlapsWindow,
   normalizeAllDayRange,
+  requireMutationTimes,
   type AckMutation,
   type SyncEventInput,
   type SyncPush,
@@ -61,6 +62,8 @@ export type PendingMutation = {
     allDay: boolean;
     start: string;
     end: string;
+    startTime: string;
+    endTime: string;
     location: string;
     description: string;
     colorId?: string | null;
@@ -209,9 +212,34 @@ async function inheritMissingTitleColors(userId: string): Promise<void> {
   }
 }
 
+function mutationPayload(fields: {
+  title: string;
+  calendarId: string;
+  allDay: boolean;
+  start: string;
+  end: string;
+  location: string;
+  description: string;
+  colorId?: string | null;
+}): PendingMutation["payload"] {
+  const payload: PendingMutation["payload"] = {
+    title: fields.title,
+    calendarId: fields.calendarId,
+    allDay: fields.allDay,
+    start: fields.start,
+    end: fields.end,
+    startTime: fields.start,
+    endTime: fields.end,
+    location: fields.location,
+    description: fields.description,
+  };
+  if (fields.colorId !== undefined) payload.colorId = fields.colorId;
+  return payload;
+}
+
 function mutationPayloadFromRow(row: EventRow, colorId: string | null): PendingMutation["payload"] {
   const times = eventTimes(row);
-  return {
+  return mutationPayload({
     title: row.title,
     calendarId: row.calendar_id,
     allDay: times.allDay,
@@ -220,7 +248,7 @@ function mutationPayloadFromRow(row: EventRow, colorId: string | null): PendingM
     location: row.location ?? "",
     description: row.description ?? "",
     colorId,
-  };
+  });
 }
 
 async function queueColorWriteBack(userId: string, row: EventRow, colorId: string | null): Promise<void> {
@@ -605,6 +633,9 @@ export async function queueLocalMutation(
   const googleEventId = existing[0]?.google_event_id ?? null;
   if (action !== "create" && !existing[0]) throw new Error("That event is no longer here.");
 
+  const times =
+    action === "delete" ? { start: draft.start, end: draft.end } : requireMutationTimes(draft.allDay, draft.start, draft.end);
+
   if (action === "delete") {
     await sql.query("update calendar_events set status = 'cancelled', pending_mutation_id = $3, updated_at = now() where id = $1 and user_id = $2", [
       eventId,
@@ -613,7 +644,7 @@ export async function queueLocalMutation(
     ]);
   } else {
     const allDay = draft.allDay;
-    const range = allDay ? normalizeAllDayRange(draft.start, draft.end) : null;
+    const range = allDay ? normalizeAllDayRange(times.start, times.end) : null;
     if (allDay && !range) throw new Error("Pick a date for the all-day event.");
     const colorId = draftColorId(draft, existing[0]);
     await sql.query(
@@ -644,8 +675,8 @@ export async function queueLocalMutation(
         draft.title,
         draft.description ?? null,
         draft.location ?? null,
-        allDay ? null : draft.start,
-        allDay ? null : draft.end,
+        allDay ? null : times.start,
+        allDay ? null : times.end,
         allDay,
         range?.startDate ?? null,
         range?.endDate ?? null,
@@ -668,16 +699,18 @@ export async function queueLocalMutation(
       draft.calendarId,
       googleEventId,
       eventId,
-      JSON.stringify({
-        title: draft.title,
-        calendarId: draft.calendarId,
-        allDay: draft.allDay,
-        start: draft.start,
-        end: draft.end,
-        location: draft.location ?? "",
-        description: draft.description ?? "",
-        ...(action === "delete" ? {} : { colorId: draftColorId(draft, existing[0]) }),
-      }),
+      JSON.stringify(
+        mutationPayload({
+          title: draft.title,
+          calendarId: draft.calendarId,
+          allDay: draft.allDay,
+          start: times.start,
+          end: times.end,
+          location: draft.location ?? "",
+          description: draft.description ?? "",
+          ...(action === "delete" ? {} : { colorId: draftColorId(draft, existing[0]) }),
+        }),
+      ),
     ],
   );
   return { eventId, mutationId };
@@ -708,16 +741,38 @@ export async function dismissFailedMutation(userId: string, id: string): Promise
   await sql.query("delete from calendar_outbox where id = $1 and user_id = $2 and status = 'failed'", [id, userId]);
 }
 
+function payloadTime(parsed: Record<string, unknown>, primary: string, alias: string): string {
+  if (typeof parsed[primary] === "string" && parsed[primary]) return parsed[primary];
+  if (typeof parsed[alias] === "string" && parsed[alias]) return parsed[alias];
+  if (typeof parsed[primary] === "string") return parsed[primary];
+  if (typeof parsed[alias] === "string") return parsed[alias];
+  return "";
+}
+
 function parsePayload(raw: string): PendingMutation["payload"] {
-  const empty = { title: "", calendarId: "", allDay: false, start: "", end: "", location: "", description: "" };
+  const empty = {
+    title: "",
+    calendarId: "",
+    allDay: false,
+    start: "",
+    end: "",
+    startTime: "",
+    endTime: "",
+    location: "",
+    description: "",
+  };
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const start = payloadTime(parsed, "start", "startTime");
+    const end = payloadTime(parsed, "end", "endTime");
     const payload: PendingMutation["payload"] = {
       title: typeof parsed.title === "string" ? parsed.title : "",
       calendarId: typeof parsed.calendarId === "string" ? parsed.calendarId : "",
       allDay: parsed.allDay === true,
-      start: typeof parsed.start === "string" ? parsed.start : "",
-      end: typeof parsed.end === "string" ? parsed.end : "",
+      start,
+      end,
+      startTime: start,
+      endTime: end,
       location: typeof parsed.location === "string" ? parsed.location : "",
       description: typeof parsed.description === "string" ? parsed.description : "",
     };

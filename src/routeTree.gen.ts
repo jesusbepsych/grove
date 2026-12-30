@@ -26,6 +26,7 @@ import { Route as ApiMailActionRouteImport } from './routes/api/mail/action'
 import { Route as ApiMailRenameRouteImport } from './routes/api/mail/rename'
 import { Route as ApiMailStateRouteImport } from './routes/api/mail/state'
 import { Route as ApiMailSyncRouteImport } from './routes/api/mail/sync'
+import { Route as ApiProjectsNeedsYouRouteImport } from './routes/api/projects/needs-you'
 import { Route as ApiWebhooksCalendarSyncRouteImport } from './routes/api/webhooks/calendar-sync'
 import { Route as ApiWebhooksRoutinesSyncRouteImport } from './routes/api/webhooks/routines-sync'
 import { Route as ApiBotsDispatchesIndexRouteImport } from './routes/api/bots/dispatches/index'
@@ -120,6 +121,11 @@ const ApiMailSyncRoute = ApiMailSyncRouteImport.update({
   path: '/api/mail/sync',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiProjectsNeedsYouRoute = ApiProjectsNeedsYouRouteImport.update({
+  id: '/needs-you',
+  path: '/needs-you',
+  getParentRoute: () => ApiProjectsRoute,
+} as any)
 const ApiWebhooksCalendarSyncRoute = ApiWebhooksCalendarSyncRouteImport.update({
   id: '/api/webhooks/calendar-sync',
   path: '/api/webhooks/calendar-sync',
@@ -168,7 +174,7 @@ export interface FileRoutesByFullPath {
   '/memoire': typeof MemoireRoute
   '/projects': typeof ProjectsRoute
   '/settings': typeof SettingsRoute
-  '/api/projects': typeof ApiProjectsRoute
+  '/api/projects': typeof ApiProjectsRouteWithChildren
   '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/crypto/chart': typeof ApiCryptoChartRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
@@ -178,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/api/mail/rename': typeof ApiMailRenameRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
+  '/api/projects/needs-you': typeof ApiProjectsNeedsYouRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
   '/api/invoices/': typeof ApiInvoicesIndexRoute
@@ -195,7 +202,7 @@ export interface FileRoutesByTo {
   '/memoire': typeof MemoireRoute
   '/projects': typeof ProjectsRoute
   '/settings': typeof SettingsRoute
-  '/api/projects': typeof ApiProjectsRoute
+  '/api/projects': typeof ApiProjectsRouteWithChildren
   '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/crypto/chart': typeof ApiCryptoChartRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/api/mail/rename': typeof ApiMailRenameRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
+  '/api/projects/needs-you': typeof ApiProjectsNeedsYouRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
   '/api/invoices': typeof ApiInvoicesIndexRoute
@@ -223,7 +231,7 @@ export interface FileRoutesById {
   '/memoire': typeof MemoireRoute
   '/projects': typeof ProjectsRoute
   '/settings': typeof SettingsRoute
-  '/api/projects': typeof ApiProjectsRoute
+  '/api/projects': typeof ApiProjectsRouteWithChildren
   '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/crypto/chart': typeof ApiCryptoChartRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/api/mail/rename': typeof ApiMailRenameRoute
   '/api/mail/state': typeof ApiMailStateRoute
   '/api/mail/sync': typeof ApiMailSyncRoute
+  '/api/projects/needs-you': typeof ApiProjectsNeedsYouRoute
   '/api/webhooks/calendar-sync': typeof ApiWebhooksCalendarSyncRoute
   '/api/webhooks/routines-sync': typeof ApiWebhooksRoutinesSyncRoute
   '/api/invoices/': typeof ApiInvoicesIndexRoute
@@ -262,6 +271,7 @@ export interface FileRouteTypes {
     | '/api/mail/rename'
     | '/api/mail/state'
     | '/api/mail/sync'
+    | '/api/projects/needs-you'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
     | '/api/invoices/'
@@ -289,6 +299,7 @@ export interface FileRouteTypes {
     | '/api/mail/rename'
     | '/api/mail/state'
     | '/api/mail/sync'
+    | '/api/projects/needs-you'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
     | '/api/invoices'
@@ -316,6 +327,7 @@ export interface FileRouteTypes {
     | '/api/mail/rename'
     | '/api/mail/state'
     | '/api/mail/sync'
+    | '/api/projects/needs-you'
     | '/api/webhooks/calendar-sync'
     | '/api/webhooks/routines-sync'
     | '/api/invoices/'
@@ -334,7 +346,7 @@ export interface RootRouteChildren {
   MemoireRoute: typeof MemoireRoute
   ProjectsRoute: typeof ProjectsRoute
   SettingsRoute: typeof SettingsRoute
-  ApiProjectsRoute: typeof ApiProjectsRoute
+  ApiProjectsRoute: typeof ApiProjectsRouteWithChildren
   ApiBotsStatusRoute: typeof ApiBotsStatusRoute
   ApiCryptoChartRoute: typeof ApiCryptoChartRoute
   ApiCryptoSearchRoute: typeof ApiCryptoSearchRoute
@@ -475,6 +487,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMailSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/projects/needs-you': {
+      id: '/api/projects/needs-you'
+      path: '/needs-you'
+      fullPath: '/api/projects/needs-you'
+      preLoaderRoute: typeof ApiProjectsNeedsYouRouteImport
+      parentRoute: typeof ApiProjectsRoute
+    }
     '/api/webhooks/calendar-sync': {
       id: '/api/webhooks/calendar-sync'
       path: '/api/webhooks/calendar-sync'
@@ -534,6 +553,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ApiProjectsRouteChildren {
+  ApiProjectsNeedsYouRoute: typeof ApiProjectsNeedsYouRoute
+}
+
+const ApiProjectsRouteChildren: ApiProjectsRouteChildren = {
+  ApiProjectsNeedsYouRoute: ApiProjectsNeedsYouRoute,
+}
+
+const ApiProjectsRouteWithChildren = ApiProjectsRoute._addFileChildren(
+  ApiProjectsRouteChildren,
+)
+
 interface ApiInvoicesInvoiceIdRouteChildren {
   ApiInvoicesInvoiceIdPdfRoute: typeof ApiInvoicesInvoiceIdPdfRoute
 }
@@ -552,7 +583,7 @@ const rootRouteChildren: RootRouteChildren = {
   MemoireRoute: MemoireRoute,
   ProjectsRoute: ProjectsRoute,
   SettingsRoute: SettingsRoute,
-  ApiProjectsRoute: ApiProjectsRoute,
+  ApiProjectsRoute: ApiProjectsRouteWithChildren,
   ApiBotsStatusRoute: ApiBotsStatusRoute,
   ApiCryptoChartRoute: ApiCryptoChartRoute,
   ApiCryptoSearchRoute: ApiCryptoSearchRoute,

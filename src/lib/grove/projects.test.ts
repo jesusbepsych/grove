@@ -16,7 +16,16 @@ import {
   sortAccounts,
   type ProjectSyncPayload,
 } from "./projects.ts";
-import { applyProjectSync, readProjectFeed, setProjectSqlForTests } from "./projects-store.server.ts";
+import {
+  applyProjectSync,
+  dismissNeedsYou,
+  readProjectFeed,
+  respondNeedsYou,
+  setProjectSqlForTests,
+} from "./projects-store.server.ts";
+import { setRoutinesSqlForTests, applyRoutinesPush, readPendingBotActions } from "./routines-store.server.ts";
+import { GROK_BOT_ID, X_GROWTH_BUILDER_BOT_ID } from "./excluded-bots.ts";
+import { handleNeedsYouPost } from "./projects-handlers.server.ts";
 
 const SECRET = "grove-projects-secret";
 
@@ -38,13 +47,18 @@ async function withProjectDb(run: (pg: PGlite) => Promise<void>): Promise<void> 
   const pg = new PGlite();
   await pg.exec(readFileSync(new URL("../../../migrations/0001_calendar_sync.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0002_calendar_owner.sql", import.meta.url), "utf8"));
+  await pg.exec(readFileSync(new URL("../../../migrations/0004_grok_bot_routines.sql", import.meta.url), "utf8"));
+  await pg.exec(readFileSync(new URL("../../../migrations/0005_grok_bot_descriptor.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0006_mailroom.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0007_bot_dispatches.sql", import.meta.url), "utf8"));
+  await pg.exec(readFileSync(new URL("../../../migrations/0008_bot_live_status.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0009_mail_dispatch_owner.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0012_mail_character_names.sql", import.meta.url), "utf8"));
   await pg.exec(readFileSync(new URL("../../../migrations/0014_projects.sql", import.meta.url), "utf8"));
+  await pg.exec(readFileSync(new URL("../../../migrations/0015_grove_bot_overrides.sql", import.meta.url), "utf8"));
   const sql = toSql(pg);
   setProjectSqlForTests(sql);
+  setRoutinesSqlForTests(sql);
   setCalendarSqlForTests(sql);
   setGroveOwnerSqlForTests(sql);
   const previous = process.env.GROVE_SYNC_SECRET;
@@ -55,6 +69,7 @@ async function withProjectDb(run: (pg: PGlite) => Promise<void>): Promise<void> 
     if (previous == null) delete process.env.GROVE_SYNC_SECRET;
     else process.env.GROVE_SYNC_SECRET = previous;
     setProjectSqlForTests(null);
+    setRoutinesSqlForTests(null);
     setCalendarSqlForTests(null);
     setGroveOwnerSqlForTests(null);
     setProjectOwnerForTests(null);
@@ -318,17 +333,164 @@ describe("project owner read", () => {
     });
   });
 
-  it("keeps the tab view only", () => {
+  it("keeps the tab view only except Needs you dismiss and answers", () => {
     const route = readFileSync(new URL("../../routes/api/projects.ts", import.meta.url), "utf8");
     assert.match(route, /GET:/);
     assert.doesNotMatch(route, /POST:|PATCH:|DELETE:/);
+    const needsYou = readFileSync(new URL("../../routes/api/projects/needs-you.ts", import.meta.url), "utf8");
+    assert.match(needsYou, /POST:/);
     const page = readFileSync(new URL("../../components/grove/projects.tsx", import.meta.url), "utf8");
     assert.match(page, /Project stage/);
     assert.doesNotMatch(page, />Stage</);
     assert.match(page, /useReducedMotion/);
     assert.match(page, /AnimatePresence/);
+    assert.match(page, /Confirm/);
+    assert.match(page, /Not necessary/);
+    assert.match(page, /Dismiss/);
     assert.doesNotMatch(page, /onClick=\{.*edit|Approve|Drag/);
     const shell = readFileSync(new URL("../../components/grove/shell.tsx", import.meta.url), "utf8");
     assert.match(shell, /to: "\/projects", label: "Projects"/);
+  });
+});
+
+describe("needs you dismiss and answers", () => {
+  it("hides a dismissed item until the next projects sync, then shows it again if still unresolved", async () => {
+    await withProjectDb(async () => {
+      await applyProjectSync(readProjectSync(helperPayload()));
+      await dismissNeedsYou("blk-1");
+      let feed = await readProjectFeed();
+      assert.equal(needsYouItems(feed).length, 0);
+      assert.equal(feed.needsYouResponses[0]?.kind, "dismissed");
+
+      await applyProjectSync(readProjectSync(helperPayload({ syncedAt: "2026-12-30T09:00:00.000Z" })));
+      feed = await readProjectFeed();
+      assert.equal(needsYouItems(feed).length, 1);
+      assert.equal(needsYouItems(feed)[0]?.blockerId, "blk-1");
+    });
+  });
+
+  it("queues needs_you_response, returns it in pendingActions, and keeps or restores the item from the ack", async () => {
+    await withProjectDb(async () => {
+      await applyProjectSync(readProjectSync(helperPayload()));
+      await claimGroveOwner("user:owner");
+      setProjectOwnerForTests(async (request) => {
+        if (request.headers.get("x-grove-test-session") !== "owner") throw new Error("Unauthorized");
+        return claimGroveOwner("user:owner");
+      });
+
+      const queued = await handleNeedsYouPost(
+        new Request("https://grove.test/api/projects/needs-you", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-grove-test-session": "owner" },
+          body: JSON.stringify({ blockerId: "blk-1", action: "confirm" }),
+        }),
+      );
+      assert.equal(queued.status, 200);
+      const queuedBody = (await queued.json()) as { ok: boolean; actionId: string };
+      assert.equal(queuedBody.ok, true);
+
+      let feed = await readProjectFeed();
+      assert.equal(needsYouItems(feed).length, 0);
+      assert.equal(feed.needsYouResponses[0]?.response, "confirm");
+      assert.equal(feed.needsYouResponses[0]?.status, "pending");
+
+      const pending = await readPendingBotActions({ markDelivered: false });
+      const action = pending.pendingActions.find((item) => item.id === queuedBody.actionId);
+      assert.equal(action?.action, "needs_you_response");
+      assert.equal(action?.botId, "bot-a");
+      assert.equal(action?.payload.projectId, "proj-1");
+      assert.equal(action?.payload.projectName, "Grove Projects tab");
+      assert.equal(action?.payload.blockerId, "blk-1");
+      assert.equal(action?.payload.blockerText, "Need a decision on the tab name.");
+      assert.equal(action?.payload.response, "confirm");
+      assert.equal(typeof action?.payload.requestedAt, "string");
+
+      await applyRoutinesPush({
+        syncedAt: "2026-12-30T09:10:00.000Z",
+        bots: [],
+        routines: [],
+        runs: [],
+        ackActions: [{ id: queuedBody.actionId, status: "applied", resultText: "noted" }],
+        messages: [],
+      });
+      feed = await readProjectFeed();
+      assert.equal(feed.needsYouResponses[0]?.status, "applied");
+      await applyProjectSync(readProjectSync(helperPayload({ syncedAt: "2026-12-30T09:11:00.000Z" })));
+      feed = await readProjectFeed();
+      assert.equal(needsYouItems(feed).length, 0);
+
+      const failed = await respondNeedsYou({ blockerId: "blk-1", response: "not_necessary", createdBy: "user:owner" });
+      await applyRoutinesPush({
+        syncedAt: "2026-12-30T09:12:00.000Z",
+        bots: [],
+        routines: [],
+        runs: [],
+        ackActions: [{ id: failed.actionId, status: "failed", error: "Bot was busy." }],
+        messages: [],
+      });
+      feed = await readProjectFeed();
+      const restored = needsYouItems(feed);
+      assert.equal(restored.length, 1);
+      assert.equal(restored[0]?.error, "Bot was busy.");
+    });
+  });
+
+  it("ignores excluded bots on project sync and keeps them off the feed", async () => {
+    await withProjectDb(async () => {
+      const payload = helperPayload({
+        bots: [
+          ...helperPayload().bots,
+          {
+            id: GROK_BOT_ID,
+            name: "Grok Bot",
+            previousNames: [],
+            transcriptReadable: true,
+          },
+          {
+            id: "growth-x",
+            name: "X Growth Builder",
+            previousNames: [],
+            transcriptReadable: false,
+          },
+        ],
+        projects: [
+          ...helperPayload().projects,
+          {
+            ...helperPayload().projects[0]!,
+            id: "grok-bot-whats-new",
+            name: "Weekly What's new note",
+            ownerBotId: GROK_BOT_ID,
+          },
+          {
+            ...helperPayload().projects[0]!,
+            id: "x-growth-builder",
+            name: "X Growth Builder mission",
+            ownerBotId: "growth-x",
+          },
+        ],
+        history: [
+          ...helperPayload().history,
+          {
+            id: "hist-grok",
+            at: "2026-12-30T08:44:20.450Z",
+            kind: "baseline",
+            projectId: "grok-bot-whats-new",
+            accountId: null,
+            botId: GROK_BOT_ID,
+            summary: "Grok Bot baseline.",
+            notified: true,
+            baseline: true,
+          },
+        ],
+      });
+      const result = await applyProjectSync(readProjectSync(payload));
+      assert.equal(result.bots, 1);
+      assert.equal(result.projects, 1);
+      const feed = await readProjectFeed();
+      assert.equal(feed.bots.some((bot) => bot.id === GROK_BOT_ID || bot.name === "X Growth Builder"), false);
+      assert.equal(feed.projects.some((project) => project.id === "x-growth-builder" || project.ownerBotId === GROK_BOT_ID), false);
+      assert.equal(feed.history.some((item) => item.botId === GROK_BOT_ID), false);
+      assert.equal(X_GROWTH_BUILDER_BOT_ID.length > 0, true);
+    });
   });
 });

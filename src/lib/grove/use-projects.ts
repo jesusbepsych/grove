@@ -10,6 +10,7 @@ export type ProjectsFeedState = {
   feed: ProjectFeed;
   previous: ProjectFeed | null;
   changed: boolean;
+  reload: () => Promise<void>;
 };
 
 export function useProjectsFeed(): ProjectsFeedState {
@@ -44,6 +45,7 @@ export function useProjectsFeed(): ProjectsFeedState {
         projects?: ProjectFeed["projects"];
         accounts?: ProjectFeed["accounts"];
         history?: ProjectFeed["history"];
+        needsYouResponses?: ProjectFeed["needsYouResponses"];
       };
       if (!response.ok || body.ok === false) throw new Error(body.error || "Could not load projects.");
       const next: ProjectFeed = {
@@ -55,6 +57,7 @@ export function useProjectsFeed(): ProjectsFeedState {
         projects: body.projects ?? [],
         accounts: body.accounts ?? [],
         history: body.history ?? [],
+        needsYouResponses: body.needsYouResponses ?? [],
       };
       const current = feedRef.current;
       if (current.revision && next.revision && current.revision === next.revision) {
@@ -97,5 +100,5 @@ export function useProjectsFeed(): ProjectsFeedState {
     };
   }, [load, staticSite]);
 
-  return { status, error, feed, previous, changed };
+  return { status, error, feed, previous, changed, reload: load };
 }

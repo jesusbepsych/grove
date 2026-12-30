@@ -3,6 +3,7 @@ import { Clock, Heart, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BotDescriptor } from "@/components/grove/bot-descriptor";
+import { BotName } from "@/components/grove/bot-name";
 import { Retire, RoutineEditor } from "@/components/grove/bot-panel";
 import { ConnectDialog } from "@/components/grove/connect-dialog";
 import { DispatchCodex, DispatchUnreadPip } from "@/components/grove/dispatch-log";
@@ -342,14 +343,7 @@ function RosterCard({
               </div>
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onOpenDispatch}
-                    className="font-display text-2xl leading-none text-left"
-                    data-dispatch-bot=""
-                  >
-                    {bot.name}
-                  </button>
+                  <BotName bot={bot} nameClassName="font-display text-2xl leading-none text-left" onOpen={onOpenDispatch} />
                   {bot.placeholder ? (
                     <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Placeholder</span>
                   ) : null}
@@ -444,14 +438,7 @@ function RosterCard({
             </motion.button>
             <div className="mt-3 w-full">
               <p className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onOpenDispatch}
-                  className="font-display text-2xl leading-none text-left"
-                  data-dispatch-bot=""
-                >
-                  {bot.name}
-                </button>
+                <BotName bot={bot} nameClassName="font-display text-2xl leading-none text-left" onOpen={onOpenDispatch} />
                 {bot.placeholder ? (
                   <span className="rounded-full bg-sand px-2 py-0.5 text-[10px] font-medium text-clay">Placeholder</span>
                 ) : null}

@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { BOT_DESCRIPTOR_MAX, normalizeBotDescriptor } from "./bot-descriptor";
+import { BOT_DISPLAY_NAME_MAX, normalizeBotDisplayName } from "./bot-display-name";
 import { asRecord, text } from "./google-calendar";
 import { BOT_ACTIONS, type BotActionName } from "./routines-sync";
 import type { BotActionsTriggerResult } from "./bot-actions-trigger";
@@ -73,6 +74,25 @@ export const setGrokBotDescriptor = createServerFn({ method: "POST" })
     const { setGrokBotDescriptor: setDescriptor } = await import("./routines-store.server");
     await setDescriptor(data.botId, data.descriptor);
     return { ok: true, descriptor: data.descriptor };
+  });
+
+export const setGrokBotDisplayName = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const record = asRecord(input);
+    const botId = text(record?.botId);
+    if (!botId) throw new Error("Bot id is required.");
+    const raw = record?.displayName;
+    const displayName = normalizeBotDisplayName(typeof raw === "string" ? raw.slice(0, BOT_DISPLAY_NAME_MAX) : null);
+    return { botId, displayName };
+  })
+  .handler(async ({ data }) => {
+    const { requireCalendarViewer } = await import("./calendar-viewer.server");
+    const userId = await requireCalendarViewer();
+    const { claimCalendarOwner } = await import("./calendar-store.server");
+    await claimCalendarOwner(userId);
+    const { setGrokBotDisplayName: setDisplayName } = await import("./routines-store.server");
+    await setDisplayName(data.botId, data.displayName);
+    return { ok: true, displayName: data.displayName };
   });
 
 export const logManualBotRun = createServerFn({ method: "POST" })

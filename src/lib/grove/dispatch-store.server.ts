@@ -1,4 +1,5 @@
 import type { Sql } from "../db.ts";
+import { isExcludedBot } from "./excluded-bots.ts";
 import {
   unreadByBotId,
   type BotDispatch,
@@ -68,6 +69,7 @@ export async function upsertDispatches(dispatches: DispatchSyncItem[]): Promise<
   const sql = await db();
   let upsertedCount = 0;
   for (const dispatch of dispatches) {
+    if (isExcludedBot(dispatch.botId, dispatch.botName)) continue;
     await sql.query(
       `insert into bot_dispatches (
          id, bot_id, bot_name, routine_id, routine_name, run_at, body_markdown, is_read, created_at, user_id
@@ -140,7 +142,7 @@ export async function listDispatches(
         userId ? [query.limit, userId] : [query.limit],
       );
   return {
-    dispatches: rows.map(rowToDispatch),
+    dispatches: rows.map(rowToDispatch).filter((dispatch) => !isExcludedBot(dispatch.botId, dispatch.botName)),
     unreadByBotId: await readUnreadByBotId(userId),
   };
 }

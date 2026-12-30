@@ -1,3 +1,5 @@
+import { isExcludedBot } from "./excluded-bots.ts";
+
 export const PROJECTS_WRITER_BOT_ID = "4a1cc3f2-eb64-4aa1-8c1d-5cb4aa974de8";
 export const PROJECTS_WRITER_BOT_NAME = "Bot SUB_MANAGER";
 
@@ -43,6 +45,8 @@ export type ProjectTrackerBot = {
   previousNames: string[];
   transcriptReadable: boolean;
   note?: string;
+  syncedName?: string;
+  displayName?: string | null;
 };
 
 export type ProjectBlocker = {
@@ -117,6 +121,23 @@ export type ProjectSyncPayload = {
   history: ProjectTrackerHistory[];
 };
 
+export const NEEDS_YOU_RESPONSES = ["confirm", "not_necessary"] as const;
+export type NeedsYouResponseKind = (typeof NEEDS_YOU_RESPONSES)[number];
+
+export type NeedsYouResponseState = {
+  blockerId: string;
+  projectId: string;
+  botId: string;
+  projectName: string;
+  blockerText: string;
+  kind: "dismissed" | "answered";
+  response: NeedsYouResponseKind | null;
+  actionId: string | null;
+  status: string;
+  error: string | null;
+  requestedAt: string;
+};
+
 export type ProjectFeed = {
   ok: true;
   syncedAt: string | null;
@@ -126,6 +147,7 @@ export type ProjectFeed = {
   projects: ProjectTrackerProject[];
   accounts: ProjectTrackerAccount[];
   history: ProjectTrackerHistory[];
+  needsYouResponses: NeedsYouResponseState[];
 };
 
 export type NeedsYouItem = {
@@ -136,6 +158,7 @@ export type NeedsYouItem = {
   botName: string;
   summary: string;
   openedAt: string;
+  error?: string | null;
 };
 
 export type ProjectBotGroup = {
@@ -412,6 +435,35 @@ export function writerBotId(payload: unknown): string {
   return text((payload as { botId?: unknown }).botId);
 }
 
+export function filterExcludedProjectSync(payload: ProjectSyncPayload): ProjectSyncPayload {
+  const excludedIds = new Set(
+    payload.bots.filter((bot) => isExcludedBot(bot.id, bot.name)).map((bot) => bot.id),
+  );
+  for (const project of payload.projects) {
+    if (isExcludedBot(project.ownerBotId)) excludedIds.add(project.ownerBotId);
+  }
+  const bots = payload.bots.filter((bot) => !excludedIds.has(bot.id) && !isExcludedBot(bot.id, bot.name));
+  const projects = payload.projects
+    .filter((project) => !excludedIds.has(project.ownerBotId) && !isExcludedBot(project.ownerBotId))
+    .map((project) => ({
+      ...project,
+      collaboratorBotIds: project.collaboratorBotIds.filter((id) => !excludedIds.has(id) && !isExcludedBot(id)),
+    }));
+  const keptProjectIds = new Set(projects.map((project) => project.id));
+  const accounts = payload.accounts.map((account) => ({
+    ...account,
+    linkedProjectIds: account.linkedProjectIds.filter((id) => keptProjectIds.has(id)),
+  }));
+  const history = payload.history.filter((item) => {
+    if (item.botId && (excludedIds.has(item.botId) || isExcludedBot(item.botId))) return false;
+    if (item.projectId && !keptProjectIds.has(item.projectId) && payload.projects.some((project) => project.id === item.projectId)) {
+      return false;
+    }
+    return true;
+  });
+  return { ...payload, bots, projects, accounts, history };
+}
+
 export function defaultProjectStages(type: ProjectType): string[] {
   return type === "venture" ? [...VENTURE_PROJECT_STAGES] : [...RECURRING_PROJECT_STAGES];
 }
@@ -420,13 +472,25 @@ export function projectNeedsYou(project: ProjectTrackerProject): boolean {
   return project.blockers.some((blocker) => blocker.needsJesus && blocker.resolvedAt == null);
 }
 
-export function needsYouItems(feed: Pick<ProjectFeed, "bots" | "projects">): NeedsYouItem[] {
+export function needsYouItems(
+  feed: Pick<ProjectFeed, "bots" | "projects"> & { needsYouResponses?: NeedsYouResponseState[] },
+): NeedsYouItem[] {
   const bots = new Map(feed.bots.map((bot) => [bot.id, bot]));
+  const responses = new Map((feed.needsYouResponses ?? []).map((row) => [row.blockerId, row]));
   const items: NeedsYouItem[] = [];
   for (const project of feed.projects) {
     const bot = bots.get(project.ownerBotId);
     for (const blocker of project.blockers) {
       if (!blocker.needsJesus || blocker.resolvedAt != null) continue;
+      const state = responses.get(blocker.id);
+      if (state?.kind === "dismissed") continue;
+      if (
+        state?.kind === "answered" &&
+        state.blockerText === blocker.summary &&
+        (state.status === "pending" || state.status === "delivered" || state.status === "applied")
+      ) {
+        continue;
+      }
       items.push({
         blockerId: blocker.id,
         projectId: project.id,
@@ -435,10 +499,22 @@ export function needsYouItems(feed: Pick<ProjectFeed, "bots" | "projects">): Nee
         botName: bot?.name ?? project.ownerBotId,
         summary: blocker.summary,
         openedAt: blocker.openedAt,
+        error: state?.kind === "answered" && state.status === "failed" ? state.error : null,
       });
     }
   }
   return items.sort((a, b) => Date.parse(a.openedAt) - Date.parse(b.openedAt));
+}
+
+export function findNeedsYouBlocker(
+  feed: Pick<ProjectFeed, "projects">,
+  blockerId: string,
+): { project: ProjectTrackerProject; blocker: ProjectBlocker } | null {
+  for (const project of feed.projects) {
+    const blocker = project.blockers.find((item) => item.id === blockerId);
+    if (blocker && blocker.needsJesus && blocker.resolvedAt == null) return { project, blocker };
+  }
+  return null;
 }
 
 export function groupProjectsByBot(feed: Pick<ProjectFeed, "bots" | "projects">): ProjectBotGroup[] {
@@ -573,6 +649,7 @@ export function feedRevision(input: {
   projects: ProjectTrackerProject[];
   accounts: ProjectTrackerAccount[];
   history: ProjectTrackerHistory[];
+  needsYouResponses?: NeedsYouResponseState[];
 }): string {
   const raw = JSON.stringify(input);
   let hash = 2166136261;
@@ -592,4 +669,5 @@ export const EMPTY_PROJECT_FEED: ProjectFeed = {
   projects: [],
   accounts: [],
   history: [],
+  needsYouResponses: [],
 };

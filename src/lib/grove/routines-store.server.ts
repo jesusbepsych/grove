@@ -1,5 +1,6 @@
 import type { Sql } from "../db.ts";
 import { normalizeCronSchedule } from "./cron-schedule.ts";
+import { isExcludedBot } from "./excluded-bots.ts";
 import {
   isInternalBot,
   isInternalRoutine,
@@ -79,7 +80,8 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
     first_seen_at: string | Date;
     last_seen_at: string | Date;
     descriptor: string | null;
-  }>("select id, name, connected, internal, present, first_seen_at, last_seen_at, descriptor from grok_bots order by name asc");
+    display_name: string | null;
+  }>("select id, name, connected, internal, present, first_seen_at, last_seen_at, descriptor, display_name from grok_bots order by name asc");
   const routines = await sql.query<{
     id: string;
     bot_id: string;
@@ -171,11 +173,13 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
     body: string;
     created_at: string | Date;
   }>("select id, bot_id, action_id, direction, body, created_at from bot_messages order by created_at desc limit 80");
+  const visibleBots = bots.filter((row) => !isExcludedBot(row.id, row.name));
+  const visibleBotIds = new Set(visibleBots.map((row) => row.id));
   return {
     lastSyncedAt: iso(state[0]?.last_synced_at ?? null),
     lastStatus: state[0]?.last_status ?? null,
     lastError: state[0]?.last_error ?? null,
-    bots: bots.map((row) => ({
+    bots: visibleBots.map((row) => ({
       id: row.id,
       name: row.name,
       connected: bool(row.connected),
@@ -184,8 +188,9 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
       firstSeenAt: iso(row.first_seen_at) ?? new Date().toISOString(),
       lastSeenAt: iso(row.last_seen_at) ?? new Date().toISOString(),
       descriptor: row.descriptor ?? null,
+      displayName: row.display_name ?? null,
     })),
-    routines: routines.map((row) => {
+    routines: routines.filter((row) => visibleBotIds.has(row.bot_id)).map((row) => {
       const schedule = normalizeCronSchedule(row.cron, row.timezone);
       return {
         id: row.id,
@@ -207,7 +212,7 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
         pendingActionId: row.pending_action_id,
       };
     }),
-    runs: mergeRuns(runs, manualRuns).map((row) => ({
+    runs: mergeRuns(runs, manualRuns).filter((row) => visibleBotIds.has(row.bot_id)).map((row) => ({
       id: row.id,
       routineId: row.routine_id,
       botId: row.bot_id,
@@ -218,7 +223,7 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
       actionId: row.action_id,
       summary: row.summary,
     })),
-    actions: actions.map((row) => ({
+    actions: actions.filter((row) => !row.bot_id || visibleBotIds.has(row.bot_id) || !isExcludedBot(row.bot_id)).map((row) => ({
       id: row.id,
       action: row.action,
       botId: row.bot_id,
@@ -230,7 +235,7 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
       createdAt: iso(row.created_at) ?? "",
       deliveredAt: iso(row.delivered_at),
     })),
-    messages: messages.map((row) => ({
+    messages: messages.filter((row) => visibleBotIds.has(row.bot_id)).map((row) => ({
       id: row.id,
       botId: row.bot_id,
       actionId: row.action_id,
@@ -238,7 +243,7 @@ export async function readGrokBotsSnapshot(): Promise<GrokBotsSnapshot> {
       body: row.body,
       createdAt: iso(row.created_at) ?? "",
     })),
-    manualRuns: manualTallies.map((row) => ({
+    manualRuns: manualTallies.filter((row) => visibleBotIds.has(row.bot_id)).map((row) => ({
       botId: row.bot_id,
       routineId: row.routine_id,
       count: Number(row.count ?? 0),
@@ -296,8 +301,8 @@ export async function readPendingBotActions(options?: { markDelivered?: boolean;
   const state = await sql.query<{ last_synced_at: string | Date | null }>(
     "select last_synced_at from grok_sync_state where id = 1",
   );
-  const connected = await sql.query<{ id: string }>(
-    "select id from grok_bots where connected = true and present = true order by name asc",
+  const connected = await sql.query<{ id: string; name: string }>(
+    "select id, name from grok_bots where connected = true and present = true order by name asc",
   );
   const rows = await sql.query<{
     id: string;
@@ -316,18 +321,22 @@ export async function readPendingBotActions(options?: { markDelivered?: boolean;
         [row.id],
       );
     }
+    const { markNeedsYouDelivered } = await import("./projects-store.server.ts");
+    await markNeedsYouDelivered(rows.map((row) => row.id));
   }
   return {
     lastSyncedAt: iso(state[0]?.last_synced_at ?? null),
-    pendingActions: rows.map((row) => ({
-      id: row.id,
-      action: row.action,
-      botId: row.bot_id,
-      routineId: row.routine_id,
-      payload: parseActionPayload(row.payload_json),
-      createdAt: iso(row.created_at) ?? "",
-    })),
-    connectedBotIds: connected.map((row) => row.id),
+    pendingActions: rows
+      .filter((row) => !row.bot_id || !isExcludedBot(row.bot_id))
+      .map((row) => ({
+        id: row.id,
+        action: row.action,
+        botId: row.bot_id,
+        routineId: row.routine_id,
+        payload: parseActionPayload(row.payload_json),
+        createdAt: iso(row.created_at) ?? "",
+      })),
+    connectedBotIds: connected.filter((row) => !isExcludedBot(row.id, row.name)).map((row) => row.id),
   };
 }
 
@@ -335,8 +344,13 @@ export async function applyRoutinesPush(push: RoutinesPush): Promise<{ pendingAc
   const sql = await db();
   const seenBots = new Set<string>();
   const botNames = new Map<string, string>();
+  const excludedIds = new Set<string>();
 
   for (const bot of push.bots) {
+    if (isExcludedBot(bot.id, bot.name)) {
+      excludedIds.add(bot.id);
+      continue;
+    }
     seenBots.add(bot.id);
     botNames.set(bot.id, bot.name);
     const internal = isInternalBot(bot.id, bot.name);
@@ -349,13 +363,14 @@ export async function applyRoutinesPush(push: RoutinesPush): Promise<{ pendingAc
          present = true,
          last_seen_at = now(),
          updated_at = now()`,
-      // descriptor is intentionally omitted so sync upserts never overwrite a custom value.
+      // descriptor and display_name are intentionally omitted so sync upserts never overwrite a custom value.
       [bot.id, bot.name, internal],
     );
   }
 
   const seenRoutines = new Set<string>();
   for (const routine of push.routines) {
+    if (excludedIds.has(routine.botId) || isExcludedBot(routine.botId, botNames.get(routine.botId) ?? "")) continue;
     seenRoutines.add(routine.id);
     if (!seenBots.has(routine.botId)) {
       const fallbackName = botNames.get(routine.botId) || routine.botId;
@@ -427,11 +442,13 @@ export async function applyRoutinesPush(push: RoutinesPush): Promise<{ pendingAc
 
   const routineBotIds = await readRoutineBotIds();
   for (const run of push.runs) {
+    if (excludedIds.has(run.botId) || isExcludedBot(run.botId, botNames.get(run.botId) ?? "")) continue;
     if (isManualRun(run) && routineBotIds.has(run.botId)) continue;
     await insertRoutineRun(run);
   }
 
   for (const routine of push.routines) {
+    if (excludedIds.has(routine.botId) || isExcludedBot(routine.botId, botNames.get(routine.botId) ?? "")) continue;
     const lastRunAt = routine.lastRunAt?.trim() ?? "";
     const lastRunStatus = routine.lastRunStatus ? normalizeRunStatus(routine.lastRunStatus) : "";
     if (!lastRunAt || !lastRunStatus || !Number.isFinite(Date.parse(lastRunAt))) continue;
@@ -454,6 +471,7 @@ export async function applyRoutinesPush(push: RoutinesPush): Promise<{ pendingAc
   }
 
   for (const message of push.messages) {
+    if (excludedIds.has(message.botId) || isExcludedBot(message.botId, botNames.get(message.botId) ?? "")) continue;
     await sql.query(
       `insert into bot_messages (id, bot_id, action_id, direction, body, created_at)
        values ($1,$2,$3,'from_bot',$4, coalesce($5::timestamptz, now()))
@@ -461,6 +479,8 @@ export async function applyRoutinesPush(push: RoutinesPush): Promise<{ pendingAc
       [message.id, message.botId, message.actionId ?? null, message.body, message.createdAt ?? null],
     );
   }
+
+  await purgeExcludedBots();
 
   await sql.query(
     `insert into grok_sync_state (id, last_synced_at, last_status, last_error)
@@ -501,6 +521,8 @@ async function applyAck(ack: AckAction): Promise<void> {
       [row.routine_id, ack.id],
     );
   }
+  const { applyNeedsYouAck } = await import("./projects-store.server.ts");
+  await applyNeedsYouAck(ack);
 }
 
 export async function queueBotAction(input: {
@@ -660,6 +682,27 @@ export async function setGrokBotConnected(botId: string, connected: boolean): Pr
 export async function setGrokBotDescriptor(botId: string, descriptor: string | null): Promise<void> {
   const sql = await db();
   await sql.query("update grok_bots set descriptor = $2, updated_at = now() where id = $1", [botId, descriptor]);
+}
+
+export async function setGrokBotDisplayName(botId: string, displayName: string | null): Promise<void> {
+  const sql = await db();
+  await sql.query("update grok_bots set display_name = $2, updated_at = now() where id = $1", [botId, displayName]);
+}
+
+export async function purgeExcludedBots(): Promise<void> {
+  const sql = await db();
+  const excluded = await sql.query<{ id: string; name: string | null }>(
+    "select id, name from grok_bots where id in ('0e007f9c-a22a-4303-8c14-a0089a4526b9', '3080200e-c9e9-4992-97c5-7783f0d7e997') or lower(trim(name)) = 'x growth builder'",
+  );
+  const ids = new Set(excluded.map((row) => row.id));
+  ids.add("0e007f9c-a22a-4303-8c14-a0089a4526b9");
+  ids.add("3080200e-c9e9-4992-97c5-7783f0d7e997");
+  for (const id of ids) {
+    await sql.query("delete from grok_routine_runs where bot_id = $1", [id]);
+    await sql.query("delete from bot_messages where bot_id = $1", [id]);
+    await sql.query("delete from bot_action_outbox where bot_id = $1", [id]);
+    await sql.query("delete from grok_bots where id = $1", [id]);
+  }
 }
 
 export async function setGrokRoutineVisible(routineId: string, showInGrove: boolean): Promise<void> {

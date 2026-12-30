@@ -9,7 +9,18 @@ export const INTERNAL_ROUTINE_IDS = [
   "grove-routines-sync",
 ] as const;
 
-export const BOT_ACTIONS = ["run_now", "pause", "resume", "update_schedule", "send_message", "sync_now"] as const;
+export const BOT_ACTIONS = [
+  "run_now",
+  "pause",
+  "resume",
+  "update_schedule",
+  "send_message",
+  "sync_now",
+  "needs_you_response",
+] as const;
+
+export const NEEDS_YOU_RESPONSES = ["confirm", "not_necessary"] as const;
+export type NeedsYouResponseKind = (typeof NEEDS_YOU_RESPONSES)[number];
 export const ACTION_STATUSES = ["pending", "delivered", "applied", "failed", "expired"] as const;
 export const ROUTINE_STATES = ["enabled", "paused"] as const;
 export const TRIGGER_KINDS = ["cron", "webhook", "event", "other"] as const;

@@ -357,6 +357,96 @@ describe("routines store", () => {
     await pg.close();
   });
 
+  it("persists a Grove display name and keeps it across routine sync upserts", async () => {
+    const { store, pg } = await openRoutinesStore();
+    await store.applyRoutinesPush({
+      syncedAt: "2026-12-21T12:00:00.000Z",
+      bots: [{ id: "bot-1", name: "Pip" }],
+      routines: [],
+      runs: [],
+      ackActions: [],
+      messages: [],
+    });
+    await store.setGrokBotDisplayName("bot-1", "Pippin");
+    let snapshot = await store.readGrokBotsSnapshot();
+    assert.equal(snapshot.bots.find((bot) => bot.id === "bot-1")?.displayName, "Pippin");
+    assert.equal(snapshot.bots.find((bot) => bot.id === "bot-1")?.name, "Pip");
+
+    await store.applyRoutinesPush({
+      syncedAt: "2026-12-21T13:00:00.000Z",
+      bots: [{ id: "bot-1", name: "Pip renamed" }],
+      routines: [],
+      runs: [],
+      ackActions: [],
+      messages: [],
+    });
+    snapshot = await store.readGrokBotsSnapshot();
+    const pip = snapshot.bots.find((bot) => bot.id === "bot-1");
+    assert.equal(pip?.name, "Pip renamed");
+    assert.equal(pip?.displayName, "Pippin");
+
+    const { mapLiveBots } = await import("./live-bots.ts");
+    const mapped = mapLiveBots({
+      ...snapshot,
+      bots: snapshot.bots.map((bot) => ({ ...bot, connected: true, present: true })),
+    });
+    assert.equal(mapped.find((bot) => bot.id === "bot-1")?.name, "Pippin");
+
+    await store.setGrokBotDisplayName("bot-1", null);
+    snapshot = await store.readGrokBotsSnapshot();
+    assert.equal(snapshot.bots.find((bot) => bot.id === "bot-1")?.displayName, null);
+
+    store.setRoutinesSqlForTests(null);
+    await pg.close();
+  });
+
+  it("ignores excluded bots on routines sync and drops their rows", async () => {
+    const { store, pg } = await openRoutinesStore();
+    await store.applyRoutinesPush({
+      syncedAt: "2026-12-21T12:00:00.000Z",
+      bots: [
+        { id: "bot-1", name: "Pip" },
+        { id: "0e007f9c-a22a-4303-8c14-a0089a4526b9", name: "Grok Bot" },
+        { id: "growth-x", name: "X Growth Builder" },
+      ],
+      routines: [
+        {
+          id: "routine-1",
+          botId: "bot-1",
+          name: "Morning brief",
+          state: "enabled",
+          triggerKind: "cron",
+        },
+        {
+          id: "grok-routine",
+          botId: "0e007f9c-a22a-4303-8c14-a0089a4526b9",
+          name: "Daily note",
+          state: "enabled",
+          triggerKind: "cron",
+        },
+      ],
+      runs: [
+        {
+          id: "run-grok",
+          routineId: "grok-routine",
+          botId: "0e007f9c-a22a-4303-8c14-a0089a4526b9",
+          status: "success",
+          startedAt: "2026-12-21T14:00:00.000Z",
+        },
+      ],
+      ackActions: [],
+      messages: [],
+    });
+    const snapshot = await store.readGrokBotsSnapshot();
+    assert.equal(snapshot.bots.some((bot) => bot.id === "bot-1"), true);
+    assert.equal(snapshot.bots.some((bot) => bot.name === "Grok Bot" || bot.name === "X Growth Builder"), false);
+    assert.equal(snapshot.routines.some((routine) => routine.id === "grok-routine"), false);
+    assert.equal(snapshot.runs.some((run) => run.botId === "0e007f9c-a22a-4303-8c14-a0089a4526b9"), false);
+
+    store.setRoutinesSqlForTests(null);
+    await pg.close();
+  });
+
   it("records lastRun into grok_routine_runs and keeps run_count idempotent across syncs", async () => {
     const { store, pg } = await openRoutinesStore();
     const push = {
@@ -576,6 +666,10 @@ async function openRoutinesStore() {
   await pg.exec(await readFile(new URL("../../../migrations/0003_calendar_event_color.sql", import.meta.url), "utf8"));
   await pg.exec(await readFile(new URL("../../../migrations/0004_grok_bot_routines.sql", import.meta.url), "utf8"));
   await pg.exec(await readFile(new URL("../../../migrations/0005_grok_bot_descriptor.sql", import.meta.url), "utf8"));
+  await pg.exec(await readFile(new URL("../../../migrations/0007_bot_dispatches.sql", import.meta.url), "utf8"));
+  await pg.exec(await readFile(new URL("../../../migrations/0008_bot_live_status.sql", import.meta.url), "utf8"));
+  await pg.exec(await readFile(new URL("../../../migrations/0014_projects.sql", import.meta.url), "utf8"));
+  await pg.exec(await readFile(new URL("../../../migrations/0015_grove_bot_overrides.sql", import.meta.url), "utf8"));
   const sql = Object.assign(
     async () => {
       throw new Error("tagged SQL is unused in this test");
@@ -586,5 +680,7 @@ async function openRoutinesStore() {
   );
   const store = await import("./routines-store.server.ts");
   store.setRoutinesSqlForTests(sql as never);
+  const projects = await import("./projects-store.server.ts");
+  projects.setProjectSqlForTests(sql as never);
   return { store, pg };
 }

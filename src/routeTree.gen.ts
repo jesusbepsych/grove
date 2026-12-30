@@ -13,7 +13,9 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as BotsRouteImport } from './routes/bots'
 import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as MemoireRouteImport } from './routes/memoire'
+import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as ApiProjectsRouteImport } from './routes/api/projects'
 import { Route as ApiBotsStatusRouteImport } from './routes/api/bots/status'
 import { Route as ApiCryptoChartRouteImport } from './routes/api/crypto/chart'
 import { Route as ApiCryptoSearchRouteImport } from './routes/api/crypto/search'
@@ -30,6 +32,7 @@ import { Route as ApiBotsDispatchesIndexRouteImport } from './routes/api/bots/di
 import { Route as ApiBotsDispatchesReadRouteImport } from './routes/api/bots/dispatches/read'
 import { Route as ApiBotsDispatchesSyncRouteImport } from './routes/api/bots/dispatches/sync'
 import { Route as ApiBotsInvoicesSyncRouteImport } from './routes/api/bots/invoices/sync'
+import { Route as ApiBotsProjectsSyncRouteImport } from './routes/api/bots/projects/sync'
 import { Route as ApiInvoicesInvoiceIdPdfRouteImport } from './routes/api/invoices/$invoiceId/pdf'
 
 const IndexRoute = IndexRouteImport.update({
@@ -52,9 +55,19 @@ const MemoireRoute = MemoireRouteImport.update({
   path: '/memoire',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProjectsRoute = ApiProjectsRouteImport.update({
+  id: '/api/projects',
+  path: '/api/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBotsStatusRoute = ApiBotsStatusRouteImport.update({
@@ -137,6 +150,11 @@ const ApiBotsInvoicesSyncRoute = ApiBotsInvoicesSyncRouteImport.update({
   path: '/api/bots/invoices/sync',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBotsProjectsSyncRoute = ApiBotsProjectsSyncRouteImport.update({
+  id: '/api/bots/projects/sync',
+  path: '/api/bots/projects/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiInvoicesInvoiceIdPdfRoute = ApiInvoicesInvoiceIdPdfRouteImport.update({
   id: '/pdf',
   path: '/pdf',
@@ -148,7 +166,9 @@ export interface FileRoutesByFullPath {
   '/bots': typeof BotsRoute
   '/marketplace': typeof MarketplaceRoute
   '/memoire': typeof MemoireRoute
+  '/projects': typeof ProjectsRoute
   '/settings': typeof SettingsRoute
+  '/api/projects': typeof ApiProjectsRoute
   '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/crypto/chart': typeof ApiCryptoChartRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
@@ -164,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/api/bots/dispatches/read': typeof ApiBotsDispatchesReadRoute
   '/api/bots/dispatches/sync': typeof ApiBotsDispatchesSyncRoute
   '/api/bots/invoices/sync': typeof ApiBotsInvoicesSyncRoute
+  '/api/bots/projects/sync': typeof ApiBotsProjectsSyncRoute
   '/api/invoices/$invoiceId/pdf': typeof ApiInvoicesInvoiceIdPdfRoute
   '/api/bots/dispatches/': typeof ApiBotsDispatchesIndexRoute
 }
@@ -172,7 +193,9 @@ export interface FileRoutesByTo {
   '/bots': typeof BotsRoute
   '/marketplace': typeof MarketplaceRoute
   '/memoire': typeof MemoireRoute
+  '/projects': typeof ProjectsRoute
   '/settings': typeof SettingsRoute
+  '/api/projects': typeof ApiProjectsRoute
   '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/crypto/chart': typeof ApiCryptoChartRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
@@ -188,6 +211,7 @@ export interface FileRoutesByTo {
   '/api/bots/dispatches/read': typeof ApiBotsDispatchesReadRoute
   '/api/bots/dispatches/sync': typeof ApiBotsDispatchesSyncRoute
   '/api/bots/invoices/sync': typeof ApiBotsInvoicesSyncRoute
+  '/api/bots/projects/sync': typeof ApiBotsProjectsSyncRoute
   '/api/invoices/$invoiceId/pdf': typeof ApiInvoicesInvoiceIdPdfRoute
   '/api/bots/dispatches': typeof ApiBotsDispatchesIndexRoute
 }
@@ -197,7 +221,9 @@ export interface FileRoutesById {
   '/bots': typeof BotsRoute
   '/marketplace': typeof MarketplaceRoute
   '/memoire': typeof MemoireRoute
+  '/projects': typeof ProjectsRoute
   '/settings': typeof SettingsRoute
+  '/api/projects': typeof ApiProjectsRoute
   '/api/bots/status': typeof ApiBotsStatusRoute
   '/api/crypto/chart': typeof ApiCryptoChartRoute
   '/api/crypto/search': typeof ApiCryptoSearchRoute
@@ -213,6 +239,7 @@ export interface FileRoutesById {
   '/api/bots/dispatches/read': typeof ApiBotsDispatchesReadRoute
   '/api/bots/dispatches/sync': typeof ApiBotsDispatchesSyncRoute
   '/api/bots/invoices/sync': typeof ApiBotsInvoicesSyncRoute
+  '/api/bots/projects/sync': typeof ApiBotsProjectsSyncRoute
   '/api/invoices/$invoiceId/pdf': typeof ApiInvoicesInvoiceIdPdfRoute
   '/api/bots/dispatches/': typeof ApiBotsDispatchesIndexRoute
 }
@@ -223,7 +250,9 @@ export interface FileRouteTypes {
     | '/bots'
     | '/marketplace'
     | '/memoire'
+    | '/projects'
     | '/settings'
+    | '/api/projects'
     | '/api/bots/status'
     | '/api/crypto/chart'
     | '/api/crypto/search'
@@ -239,6 +268,7 @@ export interface FileRouteTypes {
     | '/api/bots/dispatches/read'
     | '/api/bots/dispatches/sync'
     | '/api/bots/invoices/sync'
+    | '/api/bots/projects/sync'
     | '/api/invoices/$invoiceId/pdf'
     | '/api/bots/dispatches/'
   fileRoutesByTo: FileRoutesByTo
@@ -247,7 +277,9 @@ export interface FileRouteTypes {
     | '/bots'
     | '/marketplace'
     | '/memoire'
+    | '/projects'
     | '/settings'
+    | '/api/projects'
     | '/api/bots/status'
     | '/api/crypto/chart'
     | '/api/crypto/search'
@@ -263,6 +295,7 @@ export interface FileRouteTypes {
     | '/api/bots/dispatches/read'
     | '/api/bots/dispatches/sync'
     | '/api/bots/invoices/sync'
+    | '/api/bots/projects/sync'
     | '/api/invoices/$invoiceId/pdf'
     | '/api/bots/dispatches'
   id:
@@ -271,7 +304,9 @@ export interface FileRouteTypes {
     | '/bots'
     | '/marketplace'
     | '/memoire'
+    | '/projects'
     | '/settings'
+    | '/api/projects'
     | '/api/bots/status'
     | '/api/crypto/chart'
     | '/api/crypto/search'
@@ -287,6 +322,7 @@ export interface FileRouteTypes {
     | '/api/bots/dispatches/read'
     | '/api/bots/dispatches/sync'
     | '/api/bots/invoices/sync'
+    | '/api/bots/projects/sync'
     | '/api/invoices/$invoiceId/pdf'
     | '/api/bots/dispatches/'
   fileRoutesById: FileRoutesById
@@ -296,7 +332,9 @@ export interface RootRouteChildren {
   BotsRoute: typeof BotsRoute
   MarketplaceRoute: typeof MarketplaceRoute
   MemoireRoute: typeof MemoireRoute
+  ProjectsRoute: typeof ProjectsRoute
   SettingsRoute: typeof SettingsRoute
+  ApiProjectsRoute: typeof ApiProjectsRoute
   ApiBotsStatusRoute: typeof ApiBotsStatusRoute
   ApiCryptoChartRoute: typeof ApiCryptoChartRoute
   ApiCryptoSearchRoute: typeof ApiCryptoSearchRoute
@@ -312,6 +350,7 @@ export interface RootRouteChildren {
   ApiBotsDispatchesReadRoute: typeof ApiBotsDispatchesReadRoute
   ApiBotsDispatchesSyncRoute: typeof ApiBotsDispatchesSyncRoute
   ApiBotsInvoicesSyncRoute: typeof ApiBotsInvoicesSyncRoute
+  ApiBotsProjectsSyncRoute: typeof ApiBotsProjectsSyncRoute
   ApiBotsDispatchesIndexRoute: typeof ApiBotsDispatchesIndexRoute
 }
 
@@ -345,11 +384,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MemoireRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/projects': {
+      id: '/api/projects'
+      path: '/api/projects'
+      fullPath: '/api/projects'
+      preLoaderRoute: typeof ApiProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/bots/status': {
@@ -464,6 +517,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBotsInvoicesSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/bots/projects/sync': {
+      id: '/api/bots/projects/sync'
+      path: '/api/bots/projects/sync'
+      fullPath: '/api/bots/projects/sync'
+      preLoaderRoute: typeof ApiBotsProjectsSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/invoices/$invoiceId/pdf': {
       id: '/api/invoices/$invoiceId/pdf'
       path: '/pdf'
@@ -490,7 +550,9 @@ const rootRouteChildren: RootRouteChildren = {
   BotsRoute: BotsRoute,
   MarketplaceRoute: MarketplaceRoute,
   MemoireRoute: MemoireRoute,
+  ProjectsRoute: ProjectsRoute,
   SettingsRoute: SettingsRoute,
+  ApiProjectsRoute: ApiProjectsRoute,
   ApiBotsStatusRoute: ApiBotsStatusRoute,
   ApiCryptoChartRoute: ApiCryptoChartRoute,
   ApiCryptoSearchRoute: ApiCryptoSearchRoute,
@@ -506,6 +568,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBotsDispatchesReadRoute: ApiBotsDispatchesReadRoute,
   ApiBotsDispatchesSyncRoute: ApiBotsDispatchesSyncRoute,
   ApiBotsInvoicesSyncRoute: ApiBotsInvoicesSyncRoute,
+  ApiBotsProjectsSyncRoute: ApiBotsProjectsSyncRoute,
   ApiBotsDispatchesIndexRoute: ApiBotsDispatchesIndexRoute,
 }
 export const routeTree = rootRouteImport

@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { parseISO } from "date-fns";
 import { personalityFor, scheduledCompletions, stageRank, stageFor } from "./model";
 import { normalizeBotDescriptor } from "./bot-descriptor";
+import { normalizeBotDisplayName, shownBotName } from "./bot-display-name";
 import { findKnownBot, routinesFor, seedBots, seedJots, stripSeedJots } from "./seed";
 import { removeJotAt, restoreJotAt } from "./jot-remove";
 import type {
@@ -89,6 +90,7 @@ type GroveState = {
   noteInteraction: (id: string) => void;
   applyRoutine: (botId: string, routine: Routine) => boolean;
   setBotDescriptor: (botId: string, descriptor: string | null) => void;
+  setBotDisplayName: (botId: string, displayName: string | null) => void;
   runRoutine: (botId: string, routineId: string) => boolean;
   settleRuns: (now: Date) => void;
   retireBot: (id: string, now: Date) => "memoire" | "released" | "missing";
@@ -308,6 +310,20 @@ export const useGrove = create<GroveState>()(
           bots: get().bots.map((bot) =>
             bot.id === botId ? { ...bot, descriptor: normalizeBotDescriptor(descriptor) } : bot,
           ),
+        }),
+      setBotDisplayName: (botId, displayName) =>
+        set({
+          bots: get().bots.map((bot) => {
+            if (bot.id !== botId) return bot;
+            const next = normalizeBotDisplayName(displayName);
+            const syncedName = bot.syncedName ?? bot.name;
+            return {
+              ...bot,
+              syncedName,
+              displayName: next,
+              name: shownBotName(syncedName, next),
+            };
+          }),
         }),
       runRoutine: (botId, routineId) => {
         const current = get().bots.find((bot) => bot.id === botId);

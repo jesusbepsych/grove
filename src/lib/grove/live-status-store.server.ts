@@ -1,4 +1,5 @@
 import type { Sql } from "../db.ts";
+import { isExcludedBot } from "./excluded-bots.ts";
 import {
   effectiveLiveStatus,
   type BotLiveStatus,
@@ -68,6 +69,9 @@ export async function writeBotLiveStatus(
   input: BotLiveStatusWrite,
   now = new Date(),
 ): Promise<BotLiveStatus> {
+  if (isExcludedBot(input.botId, input.botName)) {
+    throw new Error("That bot is not tracked in Grove.");
+  }
   const sql = await db();
   const stamp = (input.at ? new Date(input.at) : now).toISOString();
   const updatedAt = now.toISOString();
@@ -184,6 +188,6 @@ export async function listBotLiveStatuses(now = new Date()): Promise<{
   const nowMs = now.getTime();
   return {
     serverTime: now.toISOString(),
-    statuses: rows.map((row) => effectiveLiveStatus(rowToStatus(row), nowMs)),
+    statuses: rows.filter((row) => !isExcludedBot(row.bot_id, row.bot_name)).map((row) => effectiveLiveStatus(rowToStatus(row), nowMs)),
   };
 }

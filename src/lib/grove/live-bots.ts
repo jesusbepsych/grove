@@ -5,6 +5,8 @@ import {
   normalizeCronSchedule,
   weeklyCronToSchedule,
 } from "./cron-schedule.ts";
+import { shownBotName } from "./bot-display-name.ts";
+import { isExcludedBot } from "./excluded-bots.ts";
 import { isManualOnlyBot, isManualRun } from "./routines-sync.ts";
 import type { GrokBotsSnapshot } from "./routines-types.ts";
 import type { Bot, BotRole, Report, Routine } from "./types.ts";
@@ -22,8 +24,9 @@ export function mapLiveBots(
 ): Bot[] {
   const showInternal = options?.showInternal === true;
   return snapshot.bots
-    .filter((bot) => bot.present && bot.connected)
+    .filter((bot) => bot.present && bot.connected && !isExcludedBot(bot.id, bot.name))
     .map((bot) => {
+      const shownName = shownBotName(bot.name, bot.displayName);
       const routines = snapshot.routines
         .filter((routine) => routine.botId === bot.id && routine.present)
         .filter((routine) => showInternal || (!routine.internal && routine.showInGrove))
@@ -37,7 +40,7 @@ export function mapLiveBots(
           (action.botId === bot.id || routines.some((routine) => routine.id === action.routineId)) &&
           (action.status === "pending" || action.status === "delivered"),
       );
-      const reports = liveReports(bot.name, runs, messages);
+      const reports = liveReports(shownName, runs, messages);
       const role = roleFor(bot.id);
       const extraManual = (snapshot.manualRuns ?? []).filter((row) => row.botId === bot.id);
       const manualFromRuns = allRuns.filter((run) => isManualRun(run));
@@ -62,7 +65,9 @@ export function mapLiveBots(
         .reduce((sum, routine) => sum + (routine.runCount ?? 0), 0);
       return {
         id: bot.id,
-        name: bot.name,
+        name: shownName,
+        syncedName: bot.name,
+        displayName: bot.displayName ?? null,
         grokId: bot.id,
         role,
         personality: personalityFor(role),

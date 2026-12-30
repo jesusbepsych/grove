@@ -37,6 +37,7 @@ import { useBotLiveStatus } from "@/lib/grove/use-bot-live-status";
 import { LiveRunQuestTag } from "./live-run";
 import type { Bot, Routine } from "@/lib/grove/types";
 import { BotDescriptor } from "./bot-descriptor";
+import { BotName } from "./bot-name";
 import { useNow } from "./clock";
 import { Robot } from "./robot";
 import { Button, fieldClass, useEscape } from "./ui";
@@ -92,7 +93,7 @@ export function BotPanel() {
               <Robot bot={bot} now={now} status={status} roam="portrait" className="size-16" />
             </motion.div>
             <div>
-              <h2 className="font-display text-3xl leading-none">{bot.name}</h2>
+              <BotName bot={bot} nameClassName="font-display text-3xl leading-none" />
               {liveStatus?.status === "running" ? <LiveRunQuestTag status={liveStatus} nowMs={live.nowMs} /> : null}
               <BotDescriptor bot={bot} />
             </div>

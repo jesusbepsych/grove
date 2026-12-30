@@ -77,6 +77,10 @@ export type Bot = {
   pending?: boolean;
   /** Custom descriptor shown under the bot name. Null/undefined uses the role default. */
   descriptor?: string | null;
+  /** Name from the last routines sync, before a Grove display-name override. */
+  syncedName?: string;
+  /** Grove-side display name override. Null/undefined uses the synced name. */
+  displayName?: string | null;
   /** Manual chat/session runs that are not already counted on a visible routine. */
   manualRunCount?: number;
   lastManualRunAt?: string;

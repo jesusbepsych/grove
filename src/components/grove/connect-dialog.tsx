@@ -43,7 +43,7 @@ function LiveConnectDialog({ onClose }: { onClose: () => void }) {
           {bots.map((bot) => (
             <li key={bot.id} className="flex items-center gap-3 rounded-2xl bg-cream px-3 py-2">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{bot.name}</span>
+                <span className="block truncate text-sm font-medium">{bot.displayName?.trim() || bot.name}</span>
                 <span className="block text-xs text-mute">
                   {routineCount(bot.id)} {routineCount(bot.id) === 1 ? "routine" : "routines"}
                   {bot.internal ? " · Internal" : ""}
@@ -53,7 +53,7 @@ function LiveConnectDialog({ onClose }: { onClose: () => void }) {
                 type="button"
                 role="switch"
                 aria-checked={bot.connected}
-                aria-label={`${bot.connected ? "Disconnect" : "Connect"} ${bot.name}`}
+                aria-label={`${bot.connected ? "Disconnect" : "Connect"} ${bot.displayName?.trim() || bot.name}`}
                 disabled={busyId === bot.id}
                 onClick={() => {
                   setBusyId(bot.id);

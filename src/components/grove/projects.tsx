@@ -26,14 +26,14 @@ import { fieldClass } from "./ui";
 import { ProjectStageIcon } from "./project-stage-icons";
 
 export function ProjectsPage() {
-  const { status, error, feed, previous, changed } = useProjectsFeed();
+  const { status, error, feed, previous, changed, reload } = useProjectsFeed();
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6" data-projects-page="true">
       <header>
         <p className="text-xs uppercase tracking-[0.18em] text-mute">Projects</p>
         <h1 className="font-display text-4xl">What the bots are building</h1>
         <p className="mt-1 max-w-2xl text-sm text-mute">
-          A view-only board of Project stage, blockers, and the accounts those projects use.
+          Project stage, blockers, and the accounts those projects use. Needs you items can be dismissed or answered.
         </p>
       </header>
       {status === "pages" ? (
@@ -45,7 +45,7 @@ export function ProjectsPage() {
       {status === "loading" ? <div className="h-40 rounded-3xl bg-paper shadow-card" /> : null}
       {status === "ready" || status === "pages" ? (
         <>
-          <NeedsYouStrip feed={feed} previous={previous} animate={changed} />
+          <NeedsYouStrip feed={feed} previous={previous} animate={changed} onChanged={reload} />
           <BotGroups feed={feed} previous={previous} animate={changed} />
           <AccountsTable feed={feed} previous={previous} animate={changed} />
         </>
@@ -58,14 +58,38 @@ function NeedsYouStrip({
   feed,
   previous,
   animate,
+  onChanged,
 }: {
   feed: ProjectFeed;
   previous: ProjectFeed | null;
   animate: boolean;
+  onChanged: () => Promise<void>;
 }) {
   const reduce = useReducedMotion();
   const items = needsYouItems(feed);
   const previousIds = new Set(previous ? needsYouItems(previous).map((item) => item.blockerId) : []);
+  const [busyId, setBusyId] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  const runAction = async (blockerId: string, action: "dismiss" | "confirm" | "not_necessary") => {
+    setBusyId(blockerId);
+    setActionError("");
+    try {
+      const response = await fetch("/api/projects/needs-you", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ blockerId, action }),
+      });
+      const body = (await response.json()) as { ok?: boolean; error?: string };
+      if (!response.ok || body.ok === false) throw new Error(body.error || "Could not update that item.");
+      await onChanged();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not update that item.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   return (
     <section className="rounded-3xl bg-paper p-4 shadow-card sm:p-5" data-needs-you="true">
       <div className="flex items-center gap-2">
@@ -73,6 +97,7 @@ function NeedsYouStrip({
         <h2 className="font-display text-2xl">Needs you</h2>
       </div>
       {items.length === 0 ? <p className="mt-3 text-sm text-mute">Nothing needs you.</p> : null}
+      {actionError ? <p className="mt-2 text-sm text-clay">{actionError}</p> : null}
       <ul className="mt-3 space-y-2">
         <AnimatePresence initial={false}>
           {items.map((item) => {
@@ -86,6 +111,7 @@ function NeedsYouStrip({
                 exit={reduce ? { opacity: 1 } : { opacity: 0, y: -10 }}
                 transition={{ duration: reduce ? 0 : entering ? 0.22 : 0.18, ease: "easeOut" }}
                 className="flex items-start gap-3 rounded-2xl bg-sand px-3 py-3"
+                data-needs-you-item={item.blockerId}
               >
                 <BotAvatar botId={item.botId} name={item.botName} size={36} />
                 <div className="min-w-0 flex-1">
@@ -94,7 +120,39 @@ function NeedsYouStrip({
                     <span className="ml-2 rounded-full bg-clay px-2 py-0.5 text-[11px] font-medium text-paper">Needs you</span>
                   </p>
                   <p className="mt-1 text-sm text-ink">{item.summary}</p>
-                  <p className="mt-1 text-xs text-mute">Opened {formatPacific(item.openedAt)} PT</p>
+                  <p className="mt-1 text-xs text-mute">
+                    {item.botName} · Opened {formatPacific(item.openedAt)} PT
+                  </p>
+                  {item.error ? <p className="mt-1 text-xs text-clay">Could not deliver that answer: {item.error}</p> : null}
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="h-9 rounded-full bg-teal px-3 text-xs font-medium text-paper disabled:opacity-40"
+                      disabled={busyId === item.blockerId}
+                      data-needs-you-confirm={item.blockerId}
+                      onClick={() => void runAction(item.blockerId, "confirm")}
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      className="h-9 rounded-full bg-paper px-3 text-xs font-medium text-ink shadow-card disabled:opacity-40"
+                      disabled={busyId === item.blockerId}
+                      data-needs-you-not-necessary={item.blockerId}
+                      onClick={() => void runAction(item.blockerId, "not_necessary")}
+                    >
+                      Not necessary
+                    </button>
+                    <button
+                      type="button"
+                      className="h-9 rounded-full px-3 text-xs text-mute hover:text-ink disabled:opacity-40"
+                      disabled={busyId === item.blockerId}
+                      data-needs-you-dismiss={item.blockerId}
+                      onClick={() => void runAction(item.blockerId, "dismiss")}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
                 </div>
               </motion.li>
             );

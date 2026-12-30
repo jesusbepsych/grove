@@ -314,10 +314,10 @@ function GrokBotSettings() {
                       onChange={() => {
                         void setGrokBotConnected({ data: { botId: bot.id, connected: !bot.connected } }).then(() => refresh());
                       }}
-                      aria-label={`Connect ${bot.name}`}
+                      aria-label={`Connect ${bot.displayName?.trim() || bot.name}`}
                     />
                     <span className="min-w-0 flex-1 truncate">
-                      {bot.name}
+                      {bot.displayName?.trim() || bot.name}
                       {bot.internal ? " · Internal" : ""}
                     </span>
                   </label>

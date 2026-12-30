@@ -205,6 +205,10 @@ export function fallbackBotCharacter(query: BotCharacterQuery): BotCharacter {
   return BOT_CHARACTERS[index]!;
 }
 
+export function matchKnownBotCharacter(query: BotCharacterQuery): BotCharacter | null {
+  return matchKnownCharacter(queryParts(query));
+}
+
 export function resolveBotCharacter(query: BotCharacterQuery): BotCharacter {
   const parts = queryParts(query);
   return matchKnownCharacter(parts) ?? fallbackBotCharacter(query);
